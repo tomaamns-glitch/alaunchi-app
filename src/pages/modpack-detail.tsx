@@ -1,5 +1,5 @@
 import { Hint } from "@/components/hint";
-import { memo, useEffect, useState, useCallback, useRef, useMemo } from "react";
+import { memo, useDeferredValue, useEffect, useLayoutEffect, useState, useCallback, useRef, useMemo } from "react";
 import { useLocation, useParams } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { createPortal } from "react-dom";
@@ -88,10 +88,14 @@ import {
 } from "lucide-react";
 import { SnapshotEntry, fetchSnapshot, snapshotBaseUrl, type SnapshotManifest } from "@/services/github";
 import { OptionalContentView } from "@/components/optional-content-view";
+import { ModDisclosuresBadge, ModSideBadge } from "@/components/mod-env-badges";
+import { InfoCard, InfoList, InfoTip, infoCardSurface } from "@/components/info-card";
 import { splitOptionalGroups } from "@/components/optional-groups-dialog";
 import {
   identifyModrinthFiles,
   getLatestVersion,
+  getLatestVersionsByHash,
+  getProjectFlags,
   getProjectDetail,
   getProjectInfo,
   getProjectsInfo,
@@ -106,6 +110,7 @@ import {
   guessTitle,
   SEARCH_PAGE_SIZE,
   type ModrinthMatch,
+  type ModrinthProjectFlags,
   type ModrinthUpdate,
   type ModrinthProjectDetail,
   type ModrinthSearchHit,
@@ -208,14 +213,53 @@ const CATEGORY_META: Record<Category, { label: string; icon: typeof Package }> =
 
 // Mod descriptions on Modrinth often embed raw HTML (social-button rows, centered
 // banners) — HTML_SANITIZE_SCHEMA keeps the inline style/align they rely on.
+// Module constants: new arrays on every render made react-markdown redo work.
+const MD_REMARK = [remarkGfm];
+const MD_REHYPE: any[] = [rehypeRaw, [rehypeSanitize, HTML_SANITIZE_SCHEMA]];
+const MD_COMPONENTS = {
+  // Off the main thread and only when scrolled to: a long page carries dozens.
+  img: ({ node: _node, ...props }: any) => <img {...props} loading="lazy" decoding="async" />,
+};
+
+/**
+ * A description in markdown (+ the page's raw HTML), for a mod's page and an
+ * online schematic. Memoized: parsing a long Modrinth page (markdown, raw
+ * HTML, sanitize) takes tens of ms and used to run again on EVERY render of
+ * the manager — scrolling, hovering the tabs band, any state change. Deferred:
+ * the first pass is empty and the real one is a low-priority render React can
+ * interrupt, so it doesn't freeze the panel's slide-in; switching between the
+ * translation and the original keeps the old text until the new one is ready.
+ */
+const MarkdownDescription = memo(function MarkdownDescription({ text }: { text: string }) {
+  const shown = useDeferredValue(text, "");
+  return (
+    <div
+      // Images inside a paragraph or a link go back to being inline, as on
+      // Modrinth's own page: Tailwind's base CSS makes every <img> a block, so a
+      // centered row of social buttons (<p align="center"><a><img>…) or of
+      // shields.io badges stacked one per line. Big banners still take their own
+      // line (they fill the width). Linked ones lose prose's 1.7em top/bottom
+      // margin (their inline style, if any, still wins).
+      className={`prose prose-sm prose-invert max-w-none prose-img:rounded-md prose-a:text-accent select-text [&_p_img]:inline-block [&_p_img]:align-middle [&_a_img]:inline-block [&_a_img]:align-middle [&_a_img]:my-0 transition-opacity duration-200 ${
+        shown ? "opacity-100" : "opacity-0"
+      }`}
+    >
+      {shown && (
+        <ReactMarkdown remarkPlugins={MD_REMARK} rehypePlugins={MD_REHYPE} components={MD_COMPONENTS}>
+          {shown}
+        </ReactMarkdown>
+      )}
+    </div>
+  );
+});
 
 
 // Stability color scale for a version's release channel — green is the most
 // stable (release), red the least (alpha) — with a single-letter badge.
-const VERSION_TYPE_META: Record<"release" | "beta" | "alpha", { letter: string; className: string }> = {
-  release: { letter: "R", className: "bg-green-500/15 text-green-400 border-green-500/30" },
-  beta: { letter: "B", className: "bg-amber-500/15 text-amber-400 border-amber-500/30" },
-  alpha: { letter: "A", className: "bg-red-500/15 text-red-400 border-red-500/30" },
+const VERSION_TYPE_META: Record<"release" | "beta" | "alpha", { letter: string; label: string; className: string }> = {
+  release: { letter: "R", label: "Estable (release)", className: "bg-green-500/15 text-green-400 border-green-500/30" },
+  beta: { letter: "B", label: "Beta: puede tener fallos", className: "bg-amber-500/15 text-amber-400 border-amber-500/30" },
+  alpha: { letter: "A", label: "Alfa: experimental", className: "bg-red-500/15 text-red-400 border-red-500/30" },
 };
 
 /** Hides X-ray-named content from the add-content search when the pack has
@@ -255,13 +299,12 @@ interface InstalledContentRowProps {
   external: boolean;
   title: string;
   match: ModrinthMatch | undefined;
+  /** Where it runs + what its author declares (Modrinth), once fetched. */
+  flags: ModrinthProjectFlags | undefined;
   update: ModrinthUpdate | undefined;
   busy: boolean;
   /** Titles of the installed mods that require this one, if any. */
   dependentTitles: string[] | undefined;
-  /** Mount with the shared-layout ids from the start — the row the mod panel
-   *  was last opened from, so closing the panel animates back into it. */
-  sharedLayout: boolean;
   /** Required dependencies of this mod that aren't installed. */
   missingDeps: MissingDep[] | undefined;
   /** Shows the on/off switch (optional mods of an unlocked instance). */
@@ -320,39 +363,42 @@ function MissingDepsWarning({
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <Hint label="Faltan dependencias">
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setOpen((v) => !v);
-            }}
-            onPointerEnter={show}
-            onPointerLeave={hideSoon}
-            aria-label="Faltan dependencias"
-            className="h-5 w-5 flex items-center justify-center rounded text-yellow-400 hover:bg-yellow-400/15 shrink-0"
-          >
-            <AlertTriangle className="h-4 w-4" />
-          </button>
-        </PopoverTrigger>
-      </Hint>
+      {/* No Hint tooltip: the card itself opens on hover and says it all. */}
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setOpen((v) => !v);
+          }}
+          onPointerEnter={show}
+          onPointerLeave={hideSoon}
+          aria-label="Faltan dependencias"
+          className="h-5 w-5 flex items-center justify-center rounded text-yellow-400 hover:bg-yellow-400/15 shrink-0"
+        >
+          <AlertTriangle className="h-4 w-4" />
+        </button>
+      </PopoverTrigger>
       <PopoverContent
         side="bottom"
         align="start"
-        className="w-72 p-3"
+        sideOffset={6}
+        className={infoCardSurface("warning")}
         onPointerEnter={show}
         onPointerLeave={hideSoon}
         onClick={(e) => e.stopPropagation()}
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
-        <p className="text-xs font-semibold mb-2 flex items-center gap-1.5">
-          <AlertTriangle className="h-3.5 w-3.5 text-yellow-400" />
-          {deps.length === 1 ? "Le falta una dependencia:" : `Le faltan ${deps.length} dependencias:`}
-        </p>
-        <div className="flex flex-col gap-1.5 mb-3">
+        <InfoCard
+          tone="warning"
+          icon={AlertTriangle}
+          title={deps.length === 1 ? "Le falta una dependencia" : `Le faltan ${deps.length} dependencias`}
+        >
+          Sin {deps.length === 1 ? "ella" : "ellas"} este mod no arranca y el juego puede cerrarse al abrirlo.
+        </InfoCard>
+        <div className="mt-3 flex flex-col gap-1 rounded-md border border-white/10 bg-white/[0.03] p-1.5">
           {deps.map((d) => (
-            <div key={d.projectId} className="flex items-center gap-2 min-w-0">
+            <div key={d.projectId} className="flex items-center gap-2 min-w-0 px-1 py-0.5">
               {d.iconUrl ? (
                 <img src={d.iconUrl} alt="" className="h-6 w-6 rounded shrink-0 object-cover bg-black/30" />
               ) : (
@@ -360,11 +406,11 @@ function MissingDepsWarning({
                   <Package className="h-3.5 w-3.5 text-muted-foreground" />
                 </div>
               )}
-              <span className="text-xs truncate">{d.title}</span>
+              <span className="text-xs text-gray-200 truncate">{d.title}</span>
             </div>
           ))}
         </div>
-        <Button size="sm" className="w-full h-8 text-xs" disabled={installing}
+        <Button size="sm" className="mt-3 w-full h-8 text-xs bg-accent text-accent-foreground hover:bg-accent/90" disabled={installing}
           onClick={async () => {
             setInstalling(true);
             try {
@@ -382,12 +428,6 @@ function MissingDepsWarning({
   );
 }
 
-/** One row of the installed-content list. Memoized (with stable callbacks from
- *  the page) so a 200-mod list doesn't re-render on every unrelated state change
- *  of the page. The icon/title only become framer-motion `layoutId` elements
- *  once the row is pressed (or when `sharedLayout`): with every row carrying
- *  them, framer measured hundreds of nodes on each mount/update and switching
- *  tabs froze the UI for seconds. Not on hover either — see `armed`. */
 const SCHEMATIC_EXT = /\.(litematic|schematic|schem|nbt)$/i;
 
 const SCHEMATIC_TYPE: Record<string, string> = {
@@ -466,6 +506,9 @@ function SchematicRow({
   );
 }
 
+/** One row of the installed-content list. Memoized (with stable callbacks from
+ *  the page) so a 200-mod list doesn't re-render on every unrelated state change
+ *  of the page. No framer-motion inside: plain elements, opened with a click. */
 const InstalledContentRow = memo(function InstalledContentRow({
   path,
   category,
@@ -473,10 +516,10 @@ const InstalledContentRow = memo(function InstalledContentRow({
   external,
   title,
   match,
+  flags,
   update,
   busy,
   dependentTitles,
-  sharedLayout,
   missingDeps,
   canToggle,
   toggleLockedReason,
@@ -493,14 +536,6 @@ const InstalledContentRow = memo(function InstalledContentRow({
   selecting,
   onMarkToggle,
 }: InstalledContentRowProps) {
-  // Shared-layout ids only from the moment the row is pressed (the click that
-  // opens the mod panel always starts with a press). It used to be on hover,
-  // but scrolling the list with the wheel moves rows under a still cursor:
-  // every row crossing it re-rendered, mounted framer layout nodes (layout
-  // reads + a projection pass) and sometimes flew its icon in from where it
-  // was before the scroll — that was the jank while scrolling long lists.
-  const [armed, setArmed] = useState(false);
-  const shared = sharedLayout || armed;
   // The mark check shows on hover through CSS (group-hover), no state.
   const showCheck = marked || selecting;
   const CategoryIcon = CATEGORY_META[category].icon;
@@ -509,8 +544,6 @@ const InstalledContentRow = memo(function InstalledContentRow({
     <ContentContextMenu onSave={() => onSave(category, path)} onShare={() => onShare(category, path)}>
     <div
       data-flip-key={path}
-      onPointerDown={() => setArmed(true)}
-      onPointerLeave={armed ? () => setArmed(false) : undefined}
       className="group/row flex items-center gap-3 px-3 py-2.5 text-xs bg-card/50 rounded-md w-full [content-visibility:auto] [contain-intrinsic-size:auto_66px] relative border border-accent/15 hover:border-accent/35 transition-colors before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:content-[''] before:bg-[linear-gradient(to_right,transparent,hsl(var(--accent)/0.55),transparent)]"
     >
       {/* The mark check: no width while hidden (the -mr cancels the row's gap),
@@ -538,33 +571,13 @@ const InstalledContentRow = memo(function InstalledContentRow({
         {/* Dependency: a chain seal on the icon's corner (who needs it: the counter by the name). */}
         <div className="relative shrink-0">
         {match?.iconUrl ? (
-          shared ? (
-            <motion.img
-              layoutId={`icon-${path}`}
-              src={match.iconUrl}
-              alt=""
-              className="h-11 w-11 rounded shrink-0 object-cover bg-black/30"
-            />
-          ) : (
-            <img
-              src={match.iconUrl}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              className="h-11 w-11 rounded shrink-0 object-cover bg-black/30"
-            />
-          )
-        ) : match && shared ? (
-          <motion.div
-            layoutId={`icon-${path}`}
-            className="h-11 w-11 rounded shrink-0 bg-black/30 flex items-center justify-center"
-          >
-            <CategoryIcon className="h-5 w-5 text-muted-foreground" />
-          </motion.div>
-        ) : match ? (
-          <div className="h-11 w-11 rounded shrink-0 bg-black/30 flex items-center justify-center">
-            <CategoryIcon className="h-5 w-5 text-muted-foreground" />
-          </div>
+          <img
+            src={match.iconUrl}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            className="h-11 w-11 rounded shrink-0 object-cover bg-black/30"
+          />
         ) : (
           <div className="h-11 w-11 rounded shrink-0 bg-black/30 flex items-center justify-center">
             <CategoryIcon className="h-5 w-5 text-muted-foreground" />
@@ -581,24 +594,21 @@ const InstalledContentRow = memo(function InstalledContentRow({
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 min-w-0">
-            {match && shared ? (
-              <motion.p layoutId={`title-${path}`} className="text-gray-100 font-medium text-base truncate">
-                {match.title}
-              </motion.p>
-            ) : (
-              <p className="text-gray-100 font-medium text-base truncate">{title}</p>
-            )}
+            <p className="text-gray-100 font-medium text-base truncate">{title}</p>
             {external && !notInstalled && (
-              <Tooltip>
-                <TooltipTrigger asChild>
+              <InfoTip
+                tone="danger"
+                icon={AlertTriangle}
+                title="Fuera del catálogo"
+                trigger={
                   <span className="inline-flex shrink-0 cursor-default text-red-500" aria-label="No es de Modrinth ni de ALaunchi">
                     <AlertTriangle className="h-4 w-4" strokeWidth={2.5} />
                   </span>
-                </TooltipTrigger>
-                <TooltipContent side="bottom" className="max-w-xs">
-                  Este archivo no es de Modrinth ni de ALaunchi: el launcher no puede darle actualizaciones ni descargarlo.
-                </TooltipContent>
-              </Tooltip>
+                }
+              >
+                Este archivo no es de Modrinth ni de ALaunchi: el launcher no puede buscarle actualizaciones ni volver a
+                descargarlo.
+              </InfoTip>
             )}
             {(disabled || notInstalled) && (
               <span className="rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-medium text-muted-foreground shrink-0">
@@ -608,23 +618,23 @@ const InstalledContentRow = memo(function InstalledContentRow({
             {!disabled && !notInstalled && !!missingDeps?.length && (
               <MissingDepsWarning deps={missingDeps} onInstall={onInstallMissing} />
             )}
+            {flags && <ModDisclosuresBadge disclosures={flags.disclosures} />}
+            {flags && category === "mods" && <ModSideBadge environment={flags.environment} />}
             {isDependency && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span className="inline-flex items-center gap-1 rounded-md border border-white/15 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground shrink-0 cursor-default">
+              <InfoTip
+                tone="info"
+                icon={Link2}
+                title={dependentTitles!.length === 1 ? "Lo necesita 1 mod" : `Lo necesitan ${dependentTitles!.length} mods`}
+                trigger={
+                  <span className="inline-flex items-center gap-1 rounded-md border border-white/15 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground hover:text-gray-200 hover:border-white/25 transition-colors shrink-0 cursor-default">
                     <CornerUpLeft className="h-3 w-3 shrink-0" />
                     {dependentTitles!.length === 1 ? "1 mod" : `${dependentTitles!.length} mods`}
                   </span>
-                </TooltipTrigger>
-                <TooltipContent side="bottom" className="max-w-xs">
-                  <p className="font-semibold mb-1">Lo necesitan:</p>
-                  <ul className="list-disc pl-4">
-                    {dependentTitles!.map((t, i) => (
-                      <li key={i}>{t}</li>
-                    ))}
-                  </ul>
-                </TooltipContent>
-              </Tooltip>
+                }
+              >
+                Si lo quitas o lo desactivas, estos dejarán de funcionar:
+                <InfoList items={dependentTitles!} />
+              </InfoTip>
             )}
           </div>
           <p className="text-muted-foreground text-[11px] font-mono truncate select-text">{fileName(path)}</p>
@@ -846,6 +856,30 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
     });
   const [modrinthMatches, setModrinthMatches] = useState<Map<string, ModrinthMatch>>(new Map());
   const [updates, setUpdates] = useState<Map<string, ModrinthUpdate>>(new Map());
+  // Where each identified project runs (client/server) and what its author
+  // declares (AI, telemetry, paid features) — by projectId, one batched
+  // search for every project not fetched yet.
+  const [projectFlags, setProjectFlags] = useState<Record<string, ModrinthProjectFlags>>({});
+  useEffect(() => {
+    const ids = Array.from(
+      new Set(
+        Array.from(modrinthMatches.values())
+          .map((m) => m.projectId)
+          .filter((pid) => pid && !isLibraryProjectId(pid) && !(pid in projectFlags))
+      )
+    );
+    if (ids.length === 0) return;
+    let cancelled = false;
+    getProjectFlags(ids).then((found) => {
+      if (cancelled || Object.keys(found).length === 0) return;
+      setProjectFlags((prev) => ({ ...prev, ...found }));
+    });
+    return () => {
+      cancelled = true;
+    };
+    // projectFlags is read only to skip ids already fetched.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modrinthMatches]);
   // For each installed mod (by path), the projectIds its current version
   // requires — drives the "Requerido por…" badge, the delete warning and the
   // orphaned-dependency cleanup offer on the installed list.
@@ -933,9 +967,6 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
   // Mod detail view (opened by clicking a row's icon/name).
   const [selectedModPath, setSelectedModPath] = useState<string | null>(null);
   const [panelDirection, setPanelDirection] = useState(1);
-  // Row the mod panel was last opened from — keeps its shared-layout ids so
-  // closing the panel animates back into it (see InstalledContentRow).
-  const [lastOpenedPath, setLastOpenedPath] = useState<string | null>(null);
   // The list and a mod's page (or Contenido adicional) share the card's
   // scroll. Leaving the list keeps where it was; the other view starts at its top
   // and coming back puts the list where it was (applied once the sweep swaps the
@@ -961,6 +992,25 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
     const el = cardScrollRef.current;
     if (el) el.scrollTop = inCardListRef.current ? listScrollTopRef.current : 0;
   };
+  // The card's views: the pack's content list, a mod's page, Contenido
+  // adicional. The list is NEVER unmounted while you look at a mod — it's
+  // swept out and hidden (display:none), and shown again on the way back.
+  // Re-mounting a 150-mod list cost ~200–300 ms of blocked main thread right in
+  // the middle of the sweep (measured): that was the stutter going in and out.
+  // `packShown` lags behind the target view: false only once the list's
+  // sweep-out ended, true again once the other view's sweep-out ended.
+  const [packShown, setPackShown] = useState(true);
+  const cardTargetViewRef = useRef<"pack" | "mod" | "extras">("pack");
+  const packShownMountedRef = useRef(false);
+  useLayoutEffect(() => {
+    if (!packShownMountedRef.current) {
+      packShownMountedRef.current = true;
+      return;
+    }
+    // Back on the list: where it was; on another view: its top.
+    restoreCardScroll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [packShown]);
   const [modDetailTab, setModDetailTab] = useState<ModDetailTab>("description");
   const [modDetailLoading, setModDetailLoading] = useState(false);
   const [projectDetail, setProjectDetail] = useState<ModrinthProjectDetail | null>(null);
@@ -1035,6 +1085,14 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
   const [versionsOpen, setVersionsOpen] = useState(false);
   // A top-level section other than Contenido: its tabs and actions don't apply.
   const otherSectionOpen = screenshotsOpen || summaryOpen || versionsOpen;
+  /** Emotes / Esquemas / Capturas / Resumen / Versiones instead of a content list. */
+  const sectionOpen = emotesOpen || schematicsOpen || otherSectionOpen;
+  /** Content lists already shown for this instance: they stay mounted (hidden)
+   *  from then on — see where the lists are rendered. */
+  const visitedCategoriesRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    visitedCategoriesRef.current = new Set();
+  }, [id]);
   const [screenshots, setScreenshots] = useState<ScreenshotFile[]>([]);
   const [screenshotsLoading, setScreenshotsLoading] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<{ src: string; title?: string } | null>(null);
@@ -1249,7 +1307,6 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
   const openMod = (path: string) => {
     setPanelDirection(1);
     setSelectedModPath(path);
-    setLastOpenedPath(path);
     setModHistory([]);
   };
   const closeMod = () => {
@@ -1358,20 +1415,30 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
 
       if (pack && optionalFiles.length > 0) {
         const updateEntries = new Map<string, ModrinthUpdate>();
-        await Promise.all(
-          optionalFiles.map(async (f) => {
-            const match = matches.get(f.path);
-            if (!match) return;
-            const cat = categoryOf(f.path);
-            if (!cat) return;
-            const latest = isLibraryProjectId(match.projectId)
-              ? (await libraryVersionsFor(match.projectId, pack.minecraftVersion, pack.loaderType))[0] ?? null
-              : await getLatestVersion(match.projectId, pack.loaderType, pack.minecraftVersion, cat);
-            if (latest && latest.versionId !== match.versionId) {
-              updateEntries.set(f.path, latest);
-            }
-          })
-        );
+        // Modrinth files: every latest version in one batched request (by
+        // hash); our own library's mods aren't on Modrinth, one by one.
+        const fromModrinth: Array<{ path: string; sha1: string; category: InstallableCategory }> = [];
+        const fromLibrary: Array<{ path: string; projectId: string }> = [];
+        for (const f of optionalFiles) {
+          const match = matches.get(f.path);
+          const cat = categoryOf(f.path);
+          if (!match || !cat) continue;
+          if (isLibraryProjectId(match.projectId)) fromLibrary.push({ path: f.path, projectId: match.projectId });
+          else if (f.sha1) fromModrinth.push({ path: f.path, sha1: f.sha1, category: cat });
+        }
+        const [latestByHash] = await Promise.all([
+          getLatestVersionsByHash(fromModrinth, pack.loaderType, pack.minecraftVersion),
+          Promise.all(
+            fromLibrary.map(async ({ path, projectId }) => {
+              const latest = (await libraryVersionsFor(projectId, pack.minecraftVersion, pack.loaderType))[0] ?? null;
+              if (latest && latest.versionId !== matches.get(path)?.versionId) updateEntries.set(path, latest);
+            })
+          ),
+        ]);
+        for (const { path, sha1 } of fromModrinth) {
+          const latest = latestByHash.get(sha1);
+          if (latest && latest.versionId !== matches.get(path)?.versionId) updateEntries.set(path, latest);
+        }
         if (!cancelled) setUpdates(updateEntries);
       }
     })().catch((e) => {
@@ -2037,6 +2104,9 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
   const hasExtras =
     pack.source !== "custom" && !!pack.installed && !!extraGroups &&
     extraGroups.groups.length + extraGroups.selectable.length > 0;
+  // Which view the card should end up on (see `packShown`).
+  const cardTargetView: "pack" | "mod" | "extras" = selectedModPath ? "mod" : extrasOpen && hasExtras ? "extras" : "pack";
+  cardTargetViewRef.current = cardTargetView;
 
   /** Re-runs the snapshot install with the new group choice: downloads the
    *  newly picked groups, removes the dropped ones (see mc:install-snapshot). */
@@ -2478,6 +2548,8 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
   const contentLocked = !!pack.lockContent && pack.source !== "custom" && !sameRepo(pack.repoUrl, getMySource()?.repoUrl);
 
   const effectiveCategory = categories.includes(activeCategory) ? activeCategory : categories[0];
+  if (!searchMode && !sectionOpen && effectiveCategory) visitedCategoriesRef.current.add(effectiveCategory);
+  const visitedCategories = visitedCategoriesRef.current;
   const selectedCategory = selectedModPath ? categoryOf(selectedModPath) ?? effectiveCategory : null;
   const selectedMatch = selectedModPath ? modrinthMatches.get(selectedModPath) : null;
   const selectedRow =
@@ -2488,6 +2560,8 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
   const selectedUpToDate = !!selectedRow && !selectedLocked && !selectedUpdate;
   const selectedActionable = !selectedLocked && !selectedUpToDate && !contentLocked;
   // Locked content: nothing to install, so no button for a mod that isn't installed.
+  // Our group library's mods aren't Modrinth projects: no favorites for them.
+  const canFavoriteSelected = !!selectedModPath && !!selectedMatch && !isLibraryProjectId(selectedMatch.projectId);
   const showHeaderAction = !!selectedModPath && !!selectedMatch && !!selectedCategory && !(contentLocked && !selectedRow);
   const selectedBusy = selectedModPath ? busyPaths.has(selectedModPath) : false;
 
@@ -3139,11 +3213,16 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
             }
           >
             {selectedModPath && selectedMatch ? (
+                // A plain fade + small rise (transform/opacity only). It used to
+                // fly the row's icon and title up here with shared-layout ids:
+                // framer had to measure both ends and swap elements on press,
+                // and it never looked smooth next to the card's sweep.
                 <motion.div
-                  key="mod-header"
+                  key={`mod-header-${selectedModPath}`}
                   className="flex items-center gap-4 min-w-0 flex-1"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.22, ease: "easeOut" }}
                 >
                   <Hint label="Volver al pack">
                     <button
@@ -3154,10 +3233,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                       <ArrowLeft className="h-4 w-4" />
                     </button>
                   </Hint>
-                  <motion.div
-                    layoutId={`icon-${selectedModPath}`}
-                    className="h-20 w-20 rounded-md border-2 border-background bg-black/70 overflow-hidden shrink-0 shadow-2xl"
-                  >
+                  <div className="h-20 w-20 rounded-md border-2 border-background bg-black/70 overflow-hidden shrink-0 shadow-2xl">
                     {selectedMatch.iconUrl ? (
                       <img src={selectedMatch.iconUrl} alt="" className="w-full h-full object-cover" />
                     ) : (
@@ -3165,32 +3241,12 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                         {selectedMatch.title.charAt(0)}
                       </div>
                     )}
-                  </motion.div>
+                  </div>
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-baseline gap-2 min-w-0">
-                      <motion.h2 layoutId={`title-${selectedModPath}`} className="text-2xl font-bold text-white truncate">
-                        {selectedMatch.title}
-                      </motion.h2>
+                      <h2 className="text-2xl font-bold text-white truncate">{selectedMatch.title}</h2>
                       {selectedRow && (
                         <span className="text-sm text-muted-foreground shrink-0">v{selectedMatch.versionNumber}</span>
-                      )}
-                      {!isLibraryProjectId(selectedMatch.projectId) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = toggleFavorite({
-                            projectId: selectedMatch.projectId,
-                            title: selectedMatch.title,
-                            iconUrl: selectedMatch.iconUrl ?? undefined,
-                            category: selectedCategory ?? effectiveCategory,
-                          });
-                          setIsModFavorited(next);
-                        }}
-                        aria-label={isModFavorited ? "Quitar de favoritos" : "Añadir a favoritos"}
-                        className="shrink-0 text-gray-400 hover:text-accent transition-colors"
-                      >
-                        <Heart className={`h-4 w-4 ${isModFavorited ? "fill-accent text-accent" : ""}`} />
-                      </button>
                       )}
                     </div>
                     {!!projectDetail?.description && (
@@ -3202,9 +3258,17 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                       </div>
                     ) : (
                     <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-                      <span>{(projectDetail?.downloads ?? 0).toLocaleString()} descargas</span>
-                      <span className="opacity-50">•</span>
-                      <span>{(projectDetail?.followers ?? 0).toLocaleString()} me gusta</span>
+                      {/* A tag like the categories, but neutral (not the accent) so it
+                          doesn't read as one of them; the arrow says "descargas". */}
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] gap-1 bg-white/[0.06] text-gray-200 border-white/15"
+                        title="Descargas"
+                        aria-label={`${(projectDetail?.downloads ?? 0).toLocaleString()} descargas`}
+                      >
+                        <Download className="h-3 w-3" strokeWidth={2.5} />
+                        {(projectDetail?.downloads ?? 0).toLocaleString()}
+                      </Badge>
                       {!!projectDetail?.categories?.length && (
                         <>
                           <span className="opacity-50">•</span>
@@ -3289,7 +3353,38 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                   </div>
                 </motion.div>
               )}
-            {showHeaderAction && (
+            {/* Favorite + install/update, side by side (the size under install). */}
+            {(showHeaderAction || canFavoriteSelected) && (
+              <div className="flex items-start gap-2 shrink-0">
+              {canFavoriteSelected && selectedMatch && (
+                <div className="flex flex-col items-center gap-1 shrink-0">
+                <Hint label={isModFavorited ? "Quitar de favoritos" : "Añadir a favoritos"}>
+                  <Button
+                    size="icon"
+                    onClick={() => {
+                      const next = toggleFavorite({
+                        projectId: selectedMatch.projectId,
+                        title: selectedMatch.title,
+                        iconUrl: selectedMatch.iconUrl ?? undefined,
+                        category: selectedCategory ?? effectiveCategory,
+                      });
+                      setIsModFavorited(next);
+                    }}
+                    aria-label={isModFavorited ? "Quitar de favoritos" : "Añadir a favoritos"}
+                    aria-pressed={isModFavorited}
+                    // Always red (not the instance's accent), like a "like" anywhere.
+                    className={`h-10 w-10 border transition-colors ${
+                      isModFavorited
+                        ? "bg-red-500/15 hover:bg-red-500/25 text-red-500 border-red-500/35"
+                        : "bg-white/5 hover:bg-white/10 text-gray-300 hover:text-red-400 border-white/10"
+                    }`}
+                  >
+                    <Heart className={`h-4 w-4 ${isModFavorited ? "fill-current" : ""}`} />
+                  </Button>
+                </Hint>
+                </div>
+              )}
+              {showHeaderAction && (
               <div className="flex flex-col items-center gap-1 shrink-0">
                 <Button
                   size="icon"
@@ -3317,6 +3412,8 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                 {selectedRow && (
                   <span className="text-[10px] text-muted-foreground whitespace-nowrap">{formatBytes(selectedRow.size)}</span>
                 )}
+              </div>
+              )}
               </div>
             )}
             {!embedded && !selectedModPath && !searchMode && playGroup}
@@ -3417,9 +3514,18 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                 edge); here the band can reach the edge. */}
             <div className="p-4">
             {/* This card is the scroll container — the sticky tabs/sort band sticks to its top. */}
-            <AnimatePresence mode="wait" initial={false} custom={panelDirection} onExitComplete={restoreCardScroll}>
+            <AnimatePresence
+              mode="wait"
+              initial={false}
+              custom={panelDirection}
+              onExitComplete={() => {
+                if (cardTargetViewRef.current === "pack") setPackShown(true);
+                else restoreCardScroll();
+              }}
+            >
+              {!packShown && cardTargetView !== "pack" && (
               <motion.div
-                key={selectedModPath ? "mod" : extrasOpen && hasExtras ? "extras" : "pack"}
+                key={cardTargetView}
                 custom={panelDirection}
                 variants={sweepVariants}
                 initial="enter"
@@ -3427,7 +3533,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                 exit="exit"
                 transition={{ duration: 0.22, ease: "easeOut" }}
               >
-            {selectedModPath && selectedCategory ? (
+            {cardTargetView === "mod" && selectedModPath && selectedCategory ? (
               <Tabs value={modDetailTab} onValueChange={(v) => setModDetailTab(v as ModDetailTab)}>
                 <div className="flex items-center justify-between gap-2">
                   <TabsList className="bg-card/50 border border-white/5">
@@ -3466,14 +3572,9 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                       <Loader2 className="h-5 w-5 animate-spin mr-2" /> Cargando...
                     </div>
                   ) : projectDetail?.body ? (
-                    <div className="prose prose-sm prose-invert max-w-none prose-img:rounded-md prose-a:text-accent select-text">
-                      <ReactMarkdown
-                        remarkPlugins={[remarkGfm]}
-                        rehypePlugins={[rehypeRaw, [rehypeSanitize, HTML_SANITIZE_SCHEMA]]}
-                      >
-                        {(showOriginalDescription ? projectDetail.body : translatedDescription ?? projectDetail.body)}
-                      </ReactMarkdown>
-                    </div>
+                    <MarkdownDescription
+                      text={showOriginalDescription ? projectDetail.body : translatedDescription ?? projectDetail.body}
+                    />
                   ) : (
                     <p className="text-sm text-gray-300">Sin descripción.</p>
                   )}
@@ -3504,6 +3605,8 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                           <img
                             src={g.url}
                             alt={g.title || ""}
+                            loading="lazy"
+                            decoding="async"
                             className="w-full aspect-video object-cover rounded-md border border-white/10 hover:border-white/30 transition-colors"
                           />
                         </button>
@@ -3524,11 +3627,10 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                     </div>
                   ) : (
                     <div className="space-y-2">
-                      <p className="text-xs text-muted-foreground">
-                        Elige qué versión instalar. El color del estado indica su estabilidad: verde es la más estable, rojo la menos.
-                      </p>
+                      {/* Same columns as the rows below (px-3, gap-3, the state column
+                          as wide as its label, the badge centered in it). */}
                       <div className="flex items-center gap-3 px-3 text-[10px] uppercase tracking-wide text-muted-foreground font-semibold">
-                        <span className="w-6 text-center shrink-0">Estado</span>
+                        <span className="w-12 text-center shrink-0">Estado</span>
                         <span className="flex-1">Nombre</span>
                         <span className="w-24 shrink-0">Fecha</span>
                         <span className="w-16 shrink-0">Descargas</span>
@@ -3545,11 +3647,14 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                               key={v.versionId}
                               className="flex items-center gap-3 px-3 py-2.5 text-xs bg-card/50 rounded-md w-full relative border border-accent/15 hover:border-accent/35 transition-colors before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:content-[''] before:bg-[linear-gradient(to_right,transparent,hsl(var(--accent)/0.55),transparent)]"
                             >
-                              <span
-                                className={`h-6 w-6 flex items-center justify-center rounded-md border text-[11px] font-bold shrink-0 ${typeMeta.className}`}
-                                title={v.versionType}
-                              >
-                                {typeMeta.letter}
+                              <span className="w-12 flex justify-center shrink-0">
+                                <Hint label={typeMeta.label}>
+                                  <span
+                                    className={`h-6 w-6 flex items-center justify-center rounded-md border text-[11px] font-bold cursor-default ${typeMeta.className}`}
+                                  >
+                                    {typeMeta.letter}
+                                  </span>
+                                </Hint>
                               </span>
                               <p className="text-gray-100 font-medium text-sm truncate flex-1 min-w-0">v{v.versionNumber}</p>
                               <span className="text-muted-foreground text-[11px] w-24 shrink-0">{formatDate(v.datePublished)}</span>
@@ -3651,7 +3756,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                   )}
                 </TabsContent>
               </Tabs>
-            ) : extrasOpen && hasExtras && packManifest ? (
+            ) : cardTargetView === "extras" && packManifest ? (
               <OptionalContentView
                 key={contentReloadKey}
                 manifest={packManifest}
@@ -3661,7 +3766,22 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                 onApply={applyGroupChoice}
                 onBack={() => setExtrasOpen(false)}
               />
-            ) : loading ? (
+            ) : null}
+              </motion.div>
+              )}
+            </AnimatePresence>
+            <motion.div
+              custom={panelDirection}
+              variants={sweepVariants}
+              initial={false}
+              animate={packShown && cardTargetView === "pack" ? "center" : "exit"}
+              transition={{ duration: 0.22, ease: "easeOut" }}
+              onAnimationComplete={(def) => {
+                if (def === "exit" && cardTargetViewRef.current !== "pack") setPackShown(false);
+              }}
+              style={packShown ? undefined : { display: "none" }}
+            >
+            {loading ? (
               <div className="flex items-center justify-center py-16 text-muted-foreground">
                 <Loader2 className="h-5 w-5 animate-spin mr-2" /> Cargando contenido...
               </div>
@@ -4009,7 +4129,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                   </div>
                 )}
 
-                {searchMode ? (
+                {searchMode &&
                   (() => {
                     const results = searchQuery.trim() ? searchResults : popularResults;
                     const CategoryIcon = CATEGORY_META[effectiveCategory].icon;
@@ -4151,10 +4271,12 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                     )}
                     </>
                     );
-                  })()
-                ) : (
+                  })()}
+                {/* Emotes, Esquemas, Capturas, Resumen, Versiones: mounted only
+                    while open (they load their own content when opened). */}
+                {!searchMode && sectionOpen && (
                 <motion.div
-                  key={versionsOpen ? "versions" : summaryOpen ? "summary" : screenshotsOpen ? "screenshots" : emotesOpen ? "emotes" : schematicsOpen ? "schematics" : effectiveCategory}
+                  key={versionsOpen ? "versions" : summaryOpen ? "summary" : screenshotsOpen ? "screenshots" : emotesOpen ? "emotes" : "schematics"}
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.2, ease: "easeOut" }}
@@ -4200,6 +4322,8 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                               <img
                                 src={`data:image/png;base64,${emote.thumbnailBase64}`}
                                 alt={emote.displayName}
+                                loading="lazy"
+                                decoding="async"
                                 className="w-full h-full object-cover"
                               />
                             ) : (
@@ -4295,6 +4419,8 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                                   <img
                                     src={hit.thumbnailUrl}
                                     alt=""
+                                    loading="lazy"
+                                    decoding="async"
                                     className="h-14 w-14 rounded shrink-0 object-cover bg-black/30"
                                   />
                                 ) : (
@@ -4410,7 +4536,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                         >
                           <div className="h-24 w-full rounded bg-black/30 overflow-hidden flex items-center justify-center shrink-0">
                             {shot.thumbnailDataUrl ? (
-                              <img src={shot.thumbnailDataUrl} alt={shot.fileName} className="h-full w-full object-cover" />
+                              <img src={shot.thumbnailDataUrl} alt={shot.fileName} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                             ) : (
                               <Camera className="h-6 w-6 text-muted-foreground" />
                             )}
@@ -4423,10 +4549,26 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                       ))}
                     </div>
                   )
-                ) : (
-                categories.map((c) => (
-                  <TabsContent key={c} value={c} className="mt-0">
-                    <div data-tour="manager-list">
+                ) : null}
+                </motion.div>
+                )}
+                {/* The content lists (Mods, Shaders, Resource packs) stay mounted
+                    once seen, hidden while another tab, a section or the search is
+                    showing: re-mounting a 150-mod list took ~200–300 ms of blocked
+                    main thread (measured) on every tab switch and on leaving the
+                    search. Showing one again only replays the small fade-in. */}
+                <div className={searchMode || sectionOpen ? "hidden" : undefined}>
+                {categories.map((c) => {
+                  const listActive = !searchMode && !sectionOpen && c === effectiveCategory;
+                  if (!listActive && !visitedCategories.has(c)) return null;
+                  return (
+                  <TabsContent key={c} value={c} forceMount className="mt-0 data-[state=inactive]:hidden">
+                    <motion.div
+                      data-tour={listActive ? "manager-list" : undefined}
+                      initial={false}
+                      animate={listActive ? { opacity: 1, y: 0 } : { opacity: 0, y: 6, transition: { duration: 0 } }}
+                      transition={{ duration: 0.2, ease: "easeOut" }}
+                    >
                       {(() => {
                         const sorted = rowsFor(c)
                           .map((row) => ({ row, title: titleFor(row.path) }))
@@ -4455,6 +4597,10 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                               external={!loading && !modrinthMatches.has(row.path)}
                               title={title}
                               match={modrinthMatches.get(row.path)}
+                              flags={(() => {
+                                const pid = modrinthMatches.get(row.path)?.projectId;
+                                return pid ? projectFlags[pid] : undefined;
+                              })()}
                               update={contentLocked ? undefined : updates.get(row.path)}
                               busy={busyPaths.has(row.path)}
                               dependentTitles={c === "mods" ? dependentTitlesByPath.get(row.path) : undefined}
@@ -4465,7 +4611,6 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                               disabled={row.disabled}
                               onToggle={onRowToggle}
                               onInstallMissing={onRowInstallMissing}
-                              sharedLayout={row.path === lastOpenedPath}
                               onOpen={onRowOpen}
                               onUpdate={onRowUpdate}
                               onDelete={onRowDelete}
@@ -4481,16 +4626,14 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                       </>
                         );
                       })()}
-                    </div>
+                    </motion.div>
                   </TabsContent>
-                ))
-                )}
-                </motion.div>
-                )}
+                  );
+                })}
+                </div>
               </Tabs>
             )}
-              </motion.div>
-            </AnimatePresence>
+            </motion.div>
             </div>
           </div>
         </div>
@@ -4817,14 +4960,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                     )}
                   </p>
                   {onlinePostDetail.descriptionMd && (
-                    <div className="prose prose-sm prose-invert max-w-none prose-img:rounded-md prose-a:text-accent select-text">
-                      <ReactMarkdown
-                        remarkPlugins={[remarkGfm]}
-                        rehypePlugins={[rehypeRaw, [rehypeSanitize, HTML_SANITIZE_SCHEMA]]}
-                      >
-                        {onlinePostDetail.descriptionMd}
-                      </ReactMarkdown>
-                    </div>
+                    <MarkdownDescription text={onlinePostDetail.descriptionMd} />
                   )}
                 </>
               )}

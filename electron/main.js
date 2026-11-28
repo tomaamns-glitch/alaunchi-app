@@ -3461,6 +3461,19 @@ function isModrinthCdnUrl(url) {
   }
 }
 
+// CurseForge's download CDN — only files whose author allows third-party
+// distribution are ever referenced (the renderer's publish gate checks it).
+const CURSEFORGE_CDN_HOSTS = new Set(["edge.forgecdn.net", "mediafilez.forgecdn.net"]);
+function isCurseForgeCdnUrl(url) {
+  if (typeof url !== "string") return false;
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && CURSEFORGE_CDN_HOSTS.has(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
 function validateManifest(manifest) {
   if (!manifest || typeof manifest !== "object") throw new Error("Manifiesto inválido");
   if (manifest.schemaVersion !== 2) throw new Error("Versión de manifiesto no soportada");
@@ -3479,9 +3492,13 @@ function validateManifest(manifest) {
     if (typeof f.hash !== "string" || !HASH_RE.test(f.hash)) throw new Error(`hash inválido en ${f.path}`);
     if (typeof f.size !== "number" || !Number.isFinite(f.size) || f.size < 0) throw new Error(`size inválido en ${f.path}`);
     // Third-party files go by reference (never re-hosted in the release): only
-    // Modrinth's CDN, and the sha256 in `hash` is still verified on download.
+    // Modrinth's or CurseForge's CDN, and the sha256 in `hash` is still verified on download.
     if (f.source !== undefined && f.source !== null) {
-      if (typeof f.source !== "object" || f.source.type !== "modrinth" || !isModrinthCdnUrl(f.source.url)) {
+      const ok =
+        typeof f.source === "object" &&
+        ((f.source.type === "modrinth" && isModrinthCdnUrl(f.source.url)) ||
+          (f.source.type === "curseforge" && isCurseForgeCdnUrl(f.source.url)));
+      if (!ok) {
         throw new Error(`origen externo no válido en ${f.path}`);
       }
     }

@@ -3,6 +3,8 @@ import { ref as storageRef, uploadString, getDownloadURL } from "firebase/storag
 import { rtdb, storage } from "@/lib/firebase";
 import { isImageBase64, uploadModeratedSharedImage } from "@/services/image-moderation";
 import { resolveModrinthFiles } from "@/services/modrinth";
+import { CfNotDistributableError, resolveCurseForgeFiles } from "@/services/curseforge";
+import { cfFingerprint } from "@/lib/cf-fingerprint";
 
 export type ContentCategory =
   | "mods"
@@ -56,6 +58,8 @@ export interface SharedContent {
  * configs, emotes, schematics — goes to our content-object store, deduplicated
  * by hash in RTDB (`contentObjects/{sha1}`), so sharing it twice never
  * re-uploads it. Throws if Modrinth can't be asked (ModrinthLookupError).
+ * CurseForge files are linked from its CDN, or refused (CfNotDistributableError)
+ * if their author doesn't allow third-party distribution.
  */
 export async function uploadSharedContent(fileBase64: string, sha1: string): Promise<string> {
   // Images (screenshots, skins) are seen by the recipient, so they go through
@@ -64,6 +68,19 @@ export async function uploadSharedContent(fileBase64: string, sha1: string): Pro
 
   const onModrinth = (await resolveModrinthFiles([sha1])).get(sha1.toLowerCase());
   if (onModrinth) return onModrinth.url;
+
+  // CurseForge, by fingerprint: linked from its CDN if the author allows it,
+  // never uploaded either way. Throws (CurseForgeError) if it can't be asked.
+  // Only zip archives (jars, resource/shader packs) can be CurseForge projects.
+  if (fileBase64.startsWith("UEsD")) {
+    const bytes = Uint8Array.from(atob(fileBase64), (c) => c.charCodeAt(0));
+    const fp = cfFingerprint(bytes);
+    const onCurseForge = (await resolveCurseForgeFiles([fp])).get(fp);
+    if (onCurseForge) {
+      if (onCurseForge.url) return onCurseForge.url;
+      throw new CfNotDistributableError([onCurseForge.modName]);
+    }
+  }
 
   const registryRef = dbRef(rtdb, `contentObjects/${sha1}`);
   const existing = await get(registryRef);

@@ -337,6 +337,115 @@ export async function getLatestVersion(
   return versions[0] ?? null;
 }
 
+/**
+ * Latest version of every file's project for a loader + Minecraft version, in
+ * ONE request per few hundred files (POST /version_files/update) instead of a
+ * listVersions() per file. Keyed by the file's sha1; files Modrinth doesn't
+ * know, or with nothing compatible, are absent. Same pick as getLatestVersion
+ * (newest of any type) — checked against the live API. Shaders/resource packs
+ * go without the loader filter, like listVersions.
+ */
+export async function getLatestVersionsByHash(
+  files: Array<{ sha1: string; category: InstallableCategory }>,
+  loader: string,
+  gameVersion: string
+): Promise<Map<string, ModrinthUpdate>> {
+  const out = new Map<string, ModrinthUpdate>();
+  const groups: Array<{ hashes: string[]; loaders?: string[] }> = [
+    { hashes: files.filter((f) => f.category === "mods").map((f) => f.sha1), loaders: [loader] },
+    { hashes: files.filter((f) => f.category !== "mods").map((f) => f.sha1) },
+  ];
+  const CHUNK = 500;
+  const requests: Promise<void>[] = [];
+  for (const group of groups) {
+    const unique = Array.from(new Set(group.hashes.filter(Boolean)));
+    for (let i = 0; i < unique.length; i += CHUNK) {
+      const hashes = unique.slice(i, i + CHUNK);
+      requests.push(
+        (async () => {
+          try {
+            const res = await fetch(`${API}/version_files/update`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                hashes,
+                algorithm: "sha1",
+                game_versions: [gameVersion],
+                ...(group.loaders ? { loaders: group.loaders } : {}),
+              }),
+            });
+            if (!res.ok) return;
+            const data: Record<string, ModrinthVersionFull> = await res.json();
+            for (const h of hashes) {
+              const v = data[h] ? mapVersionFull(data[h]) : null;
+              if (v) out.set(h, v);
+            }
+          } catch {
+            // No updates shown for this batch, like a failed listVersions().
+          }
+        })()
+      );
+    }
+  }
+  await Promise.all(requests);
+  return out;
+}
+
+/** Where a mod runs and what its author declares about it (Modrinth). */
+export interface ModrinthProjectFlags {
+  /** e.g. "client_only", "server_only", "client_and_server",
+   *  "client_or_server_prefers_both", "singleplayer_only"… — one per distinct
+   *  value across the project's versions (usually just one). */
+  environment: string[];
+  /** e.g. "ai_content_code", "telemetry_always_active", "paid_features"… */
+  disclosures: string[];
+}
+
+const flagsCache = new Map<string, ModrinthProjectFlags | null>();
+
+/**
+ * Environment + author disclosures of several projects. Disclosures only come
+ * in search results (not /project nor /projects), so this asks the search with
+ * a project_id facet per id — up to 100 projects per request. A project the
+ * search doesn't list (unlisted, removed) is simply absent.
+ */
+export async function getProjectFlags(projectIds: string[]): Promise<Record<string, ModrinthProjectFlags>> {
+  const unique = Array.from(new Set(projectIds.filter(Boolean)));
+  const uncached = unique.filter((id) => !flagsCache.has(id));
+  const CHUNK = 100;
+  await Promise.all(
+    Array.from({ length: Math.ceil(uncached.length / CHUNK) }, async (_, i) => {
+      const ids = uncached.slice(i * CHUNK, (i + 1) * CHUNK);
+      try {
+        const params = new URLSearchParams({
+          facets: JSON.stringify([ids.map((id) => `project_id:${id}`)]),
+          limit: String(ids.length),
+        });
+        const res = await fetch(`${API}/search?${params}`);
+        if (!res.ok) return; // not cached: retried next time
+        const data: { hits: Array<{ project_id: string; environment?: string[]; disclosure_types?: string[] }> } =
+          await res.json();
+        const byId = new Map(data.hits.map((h) => [h.project_id, h]));
+        for (const id of ids) {
+          const h = byId.get(id);
+          flagsCache.set(
+            id,
+            h ? { environment: h.environment ?? [], disclosures: h.disclosure_types ?? [] } : null
+          );
+        }
+      } catch {
+        // Not cached: retried next time.
+      }
+    })
+  );
+  const out: Record<string, ModrinthProjectFlags> = {};
+  for (const id of unique) {
+    const f = flagsCache.get(id);
+    if (f) out[id] = f;
+  }
+  return out;
+}
+
 export interface ModrinthProjectDetail {
   description: string;
   body: string;

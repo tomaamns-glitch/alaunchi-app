@@ -11,7 +11,8 @@ import { readSettings, writeSettings } from "@/services/electron";
 
 const LIGHTS_KEY = "alaunchi_christmas_lights";
 const SNOW_KEY = "alaunchi_christmas_snow";
-/** Dev builds only: "1" in localStorage turns the season on to test it. */
+/** Dev builds only, to test it out of season: `npm run electron:dev:navidad`
+ *  (VITE_DEV_CHRISTMAS=1), or "1" under this key in localStorage. */
 const DEV_FORCE_KEY = "alaunchi_dev_christmas";
 
 /** 1 December – 1 January (both included), in local time. */
@@ -22,6 +23,7 @@ export function isChristmasSeason(date = new Date()): boolean {
 
 function devForced(): boolean {
   if (!import.meta.env.DEV) return false;
+  if (import.meta.env.VITE_DEV_CHRISTMAS === "1") return true;
   try {
     return localStorage.getItem(DEV_FORCE_KEY) === "1";
   } catch {

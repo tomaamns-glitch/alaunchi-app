@@ -323,7 +323,7 @@ export default function Hub() {
             {/* Importar, Explorar and Nueva instancia; search, filters and tile size are in the toolbar below. */}
             <div className="flex flex-col items-end gap-1 shrink-0">
               <div className="flex items-center gap-3">
-                {/* Importar instancias de CurseForge (hidden for now: CURSEFORGE_IMPORT_ENABLED). */}
+                {/* Importar instancias de CurseForge (CURSEFORGE_IMPORT_ENABLED). */}
                 {CURSEFORGE_IMPORT_ENABLED && (
                 <Button
                   variant="outline"

@@ -31,6 +31,14 @@ export function FlipList({
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
+    // Hidden (display:none — the content manager keeps its list mounted behind
+    // a mod's page): every offsetTop reads 0. Forget the old positions instead
+    // of storing zeros, so the next change after it shows again doesn't animate
+    // every row from the top.
+    if (el.offsetParent === null) {
+      tops.current = new Map();
+      return;
+    }
     const rows = Array.from(el.children) as HTMLElement[];
     const next = new Map<string, number>();
     for (const row of rows) {

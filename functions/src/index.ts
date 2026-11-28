@@ -255,3 +255,6 @@ export { submitReport, listReports, setReportStatus } from "./reports";
 
 // "Borrar mis datos" (Ajustes → Privacidad): see account.ts.
 export { deleteMyData } from "./account";
+
+// CurseForge API proxy (the key is a Secret Manager secret): see curseforge.ts.
+export { curseforge } from "./curseforge";
