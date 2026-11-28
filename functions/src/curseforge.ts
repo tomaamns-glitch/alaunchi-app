@@ -17,11 +17,36 @@ import { HttpsError, onCall } from "firebase-functions/v2/https";
  *
  * Call: httpsCallable("curseforge")({ op: "search", params: {...} }) → the
  * CurseForge JSON response as is ({ data, pagination? }).
+ *
+ * Deploy: firebase functions:secrets:set CURSEFORGE_API_KEY (once), then
+ * firebase deploy --only functions:curseforge
+ *
+ * Op names are shared by both clients (src/services/curseforge.ts and
+ * curseforge-explore.ts): "modFiles" lists a mod's files, "files" looks files
+ * up by id.
  */
 
 const CURSEFORGE_API_KEY = defineSecret("CURSEFORGE_API_KEY");
 const API = "https://api.curseforge.com";
 const MINECRAFT = 432;
+
+// Light per-user throttle (per instance; maxInstances caps the rest).
+const WINDOW_MS = 60_000;
+const MAX_CALLS_PER_WINDOW = 120;
+const calls = new Map<string, { start: number; n: number }>();
+
+function throttle(uid: string) {
+  const now = Date.now();
+  const c = calls.get(uid);
+  if (!c || now - c.start > WINDOW_MS) {
+    calls.set(uid, { start: now, n: 1 });
+    if (calls.size > 5000) calls.clear();
+    return;
+  }
+  if (++c.n > MAX_CALLS_PER_WINDOW) {
+    throw new HttpsError("resource-exhausted", "Demasiadas consultas a CurseForge. Espera un momento.");
+  }
+}
 
 // ── validation helpers ──────────────────────────────────────────────────────
 
@@ -101,7 +126,8 @@ const OPS: Record<string, (p: Record<string, unknown>) => Request> = {
 
   description: (p) => ({ method: "GET", path: `/v1/mods/${int(p.modId, "modId")}/description` }),
 
-  files: (p) => ({
+  /** A mod's files (paged), newest first. */
+  modFiles: (p) => ({
     method: "GET",
     path: `/v1/mods/${int(p.modId, "modId")}/files` + query({
       gameVersion: str(p.gameVersion, "gameVersion", GAME_VERSION_RE),
@@ -113,8 +139,8 @@ const OPS: Record<string, (p: Record<string, unknown>) => Request> = {
 
   file: (p) => ({ method: "GET", path: `/v1/mods/${int(p.modId, "modId")}/files/${int(p.fileId, "fileId")}` }),
 
-  /** Batch lookup — what a modpack manifest (projectID/fileID pairs) needs. */
-  filesByIds: (p) => ({ method: "POST", path: "/v1/mods/files", body: { fileIds: intList(p.fileIds, "fileIds", 500) } }),
+  /** Batch lookup by file id — what a modpack manifest (projectID/fileID pairs) needs. */
+  files: (p) => ({ method: "POST", path: "/v1/mods/files", body: { fileIds: intList(p.fileIds, "fileIds", 500) } }),
 
   /** data: the URL, or null when the author doesn't allow third-party downloads. */
   downloadUrl: (p) => ({ method: "GET", path: `/v1/mods/${int(p.modId, "modId")}/files/${int(p.fileId, "fileId")}/download-url` }),
@@ -144,11 +170,13 @@ const OPS: Record<string, (p: Record<string, unknown>) => Request> = {
 export const curseforge = onCall(
   { memory: "256MiB", timeoutSeconds: 30, invoker: "public", secrets: [CURSEFORGE_API_KEY] },
   async (req) => {
-    if (!req.auth?.uid) throw new HttpsError("unauthenticated", "Inicia sesión en ALaunchi para usar CurseForge.");
+    const uid = req.auth?.uid;
+    if (!uid) throw new HttpsError("unauthenticated", "Inicia sesión en ALaunchi para usar CurseForge.");
     const { op, params } = (req.data ?? {}) as { op?: unknown; params?: unknown };
     const build = typeof op === "string" && Object.prototype.hasOwnProperty.call(OPS, op) ? OPS[op] : null;
     if (!build) throw new HttpsError("invalid-argument", "Operación de CurseForge desconocida.");
     const p = params && typeof params === "object" && !Array.isArray(params) ? (params as Record<string, unknown>) : {};
+    throttle(uid);
     const r = build(p);
 
     let res: Response;
@@ -156,7 +184,7 @@ export const curseforge = onCall(
       res = await fetch(API + r.path, {
         method: r.method,
         headers: {
-          "x-api-key": CURSEFORGE_API_KEY.value(),
+          "x-api-key": CURSEFORGE_API_KEY.value().trim(),
           Accept: "application/json",
           ...(r.body ? { "Content-Type": "application/json" } : {}),
           "User-Agent": "ALaunchi-Functions",

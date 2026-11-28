@@ -30,10 +30,10 @@ const LOADER_LABEL: Record<CurseForgeInstance["loaderType"], string> = {
   unknown: "Desconocido",
 };
 
-/** "Importar de CurseForge" (in the Hub's Nueva instancia arrow menu) and its
- *  curiosity. Careful: an imported instance's .jar files that aren't on Modrinth
- *  could still end up re-hosted (publishing, sharing, chat), which goes against
- *  `allowModDistribution` — sharing CurseForge files by reference is pending. */
+/** "Importar de CurseForge" (Hub button + its curiosity). Safe now that the
+ *  CurseForge API is approved: publishing or sharing an imported .jar goes
+ *  through the CurseForge gate (resolveCurseForgeFiles), which links it from
+ *  CurseForge's CDN or refuses it if its author forbids redistribution. */
 export const CURSEFORGE_IMPORT_ENABLED = true;
 
 /** CurseForge's anvil mark, drawn simply (no bundled brand asset). */

@@ -1,4 +1,6 @@
 import { resolveModrinthFiles } from "./modrinth";
+import { CfNotDistributableError, resolveCurseForgeFiles } from "./curseforge";
+import { cfFingerprint, isCfCheckable } from "@/lib/cf-fingerprint";
 
 import { t } from "@/i18n";
 export interface Modpack {
@@ -79,7 +81,14 @@ export interface SnapshotEntry {
    *  objects release, players download it from Modrinth's CDN (always
    *  https://cdn.modrinth.com/…; `hash` is still checked). Absent = our own
    *  object in the release, as before. */
-  source?: { type: "modrinth"; projectId: string; versionId: string; url: string };
+  source?:
+    | { type: "modrinth"; projectId: string; versionId: string; url: string }
+    /** CurseForge file whose author allows third-party distribution: from its CDN
+     *  (edge/mediafilez.forgecdn.net). One that doesn't allow it is never published. */
+    | { type: "curseforge"; modId: number; fileId: number; url: string };
+  /** CurseForge fingerprint (lib/cf-fingerprint.ts) of .jar/.zip files, kept in the
+   *  manifest so later publishes can re-check carried-forward entries without their bytes. */
+  cfFingerprint?: number;
 }
 
 export interface ChangelogEntry {
@@ -528,6 +537,7 @@ export async function publishModpackUpdate(
       const buf = await w.file.arrayBuffer();
       const [hash, hash1] = await Promise.all([sha256(buf), sha1(buf)]);
       entries[i] = { path: w.relativePath, hash, size: w.file.size, sha1: hash1, required: w.required !== false };
+      if (isCfCheckable(w.relativePath)) entries[i].cfFingerprint = cfFingerprint(buf);
       hashed++;
       onProgress({
         stage: "hashing",
@@ -554,6 +564,23 @@ export async function publishModpackUpdate(
       const ref = refs.get(e.sha1!.toLowerCase());
       if (ref) e.source = { type: "modrinth", projectId: ref.projectId, versionId: ref.versionId, url: ref.url };
     }
+  }
+  // Same for CurseForge, by fingerprint (it has no sha1 lookup). A file whose
+  // author forbids third-party distribution blocks the publish: it can't be
+  // uploaded and can't be linked. Carried-forward entries are only checked if
+  // an earlier publish stored their fingerprint. Throws if CurseForge can't be asked.
+  const cfCheck = [...entries, ...unchangedEntries].filter((e) => !e.source && typeof e.cfFingerprint === "number" && e.size > 0);
+  if (cfCheck.length > 0) {
+    onProgress({ stage: "hashing", done: files.length, total: files.length, currentFile: t("Buscando en CurseForge…") });
+    const refs = await resolveCurseForgeFiles(cfCheck.map((e) => e.cfFingerprint!));
+    const blocked: string[] = [];
+    for (const e of cfCheck) {
+      const ref = refs.get(e.cfFingerprint!);
+      if (!ref) continue;
+      if (ref.url) e.source = { type: "curseforge", modId: ref.modId, fileId: ref.fileId, url: ref.url };
+      else blocked.push(`${ref.modName} (${e.path})`);
+    }
+    if (blocked.length > 0) throw new CfNotDistributableError(blocked);
   }
   const external = (e: SnapshotEntry) => !!e.source;
 

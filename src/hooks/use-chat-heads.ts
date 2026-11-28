@@ -200,7 +200,7 @@ export type HeaderOverlay = "profile" | "presence" | "presence-all-instance" | n
 /** Which screen the account menu shows. Lives here (not in the menu itself) so
  *  other footer popups can open it straight on a given screen — e.g. the
  *  players panel's "Amigos" heading opens it on "friends". */
-export type ProfileView = "menu" | "skin" | "friends" | "profile" | "user" | "online" | "servers" | "library";
+export type ProfileView = "menu" | "skin" | "friends" | "profile" | "user" | "online" | "servers" | "library" | "league" | "achievements";
 
 interface HeaderOverlayState {
   active: HeaderOverlay;

@@ -2,13 +2,19 @@ import { httpsCallable } from "firebase/functions";
 import { firebaseAuth, functions } from "@/lib/firebase";
 import { curseForgeFingerprints } from "@/services/electron";
 import type { ModrinthDependency, ModrinthProjectDetail, ModrinthUpdate } from "@/services/modrinth";
+import { t, tn } from "@/i18n";
 
 // CurseForge API through our Cloud Function (functions/src/curseforge.ts): the
 // API key lives in Secret Manager and never reaches the app. Only players
 // signed in to Firebase can call it.
+//
+// Third-party content rule (CLAUDE.md #15): a CurseForge file is only ever
+// shared by reference, and one whose author disallows distribution
+// (allowModDistribution false / downloadUrl null) is never re-hosted — the gate
+// is resolveCurseForgeFiles, at the end of this file.
 
 type CurseForgeOp =
-  | "search" | "mod" | "mods" | "description" | "files" | "file" | "filesByIds"
+  | "search" | "mod" | "mods" | "description" | "modFiles" | "file" | "files"
   | "downloadUrl" | "fingerprints" | "categories" | "minecraftVersions" | "modloaders" | "modloader";
 
 const curseforgeFn = httpsCallable<{ op: CurseForgeOp; params?: Record<string, unknown> }, { data: any; pagination?: any }>(
@@ -64,6 +70,25 @@ interface CfMod {
   links?: { websiteUrl?: string | null } | null;
 }
 
+/** /fingerprints in chunks of 1000 (the function's limit). */
+async function matchFingerprints<F>(fingerprints: number[]): Promise<Array<{ id: number; file: F }>> {
+  const out: Array<{ id: number; file: F }> = [];
+  for (let i = 0; i < fingerprints.length; i += 1000) {
+    const r = await call<{ exactMatches?: Array<{ id: number; file: F }> }>("fingerprints", {
+      fingerprints: fingerprints.slice(i, i + 1000),
+    });
+    out.push(...(r.exactMatches ?? []).filter((m) => m?.file));
+  }
+  return out;
+}
+
+/** /mods in chunks of 100 (the function's limit). */
+async function modsByIds<M>(modIds: number[]): Promise<M[]> {
+  const out: M[] = [];
+  for (let i = 0; i < modIds.length; i += 100) out.push(...(await call<M[]>("mods", { modIds: modIds.slice(i, i + 100) })));
+  return out;
+}
+
 // Per session: fingerprint → match (null = CurseForge doesn't know it). A jar
 // keeps its fingerprint, so reopening an instance doesn't ask again.
 const byFingerprint = new Map<number, CurseForgeMatch | null>();
@@ -81,10 +106,9 @@ export async function identifyCurseForgeFiles(modpackId: string, paths: string[]
     const unknown = [...new Set(Object.values(fps))].filter((fp) => !byFingerprint.has(fp));
 
     if (unknown.length > 0) {
-      const res = await call<{ exactMatches?: Array<{ file: CfFile }> }>("fingerprints", { fingerprints: unknown });
-      const files = (res.exactMatches ?? []).map((m) => m.file).filter(Boolean);
+      const files = (await matchFingerprints<CfFile>(unknown)).map((m) => m.file);
       const modIds = [...new Set(files.map((f) => f.modId))];
-      const mods = modIds.length > 0 ? await call<CfMod[]>("mods", { modIds }) : [];
+      const mods = modIds.length > 0 ? await modsByIds<CfMod>(modIds) : [];
       const modById = new Map(mods.map((m) => [m.id, m]));
       for (const fp of unknown) byFingerprint.set(fp, null);
       for (const f of files) {
@@ -218,7 +242,7 @@ export async function latestCurseForgeFile(
   loader: string,
   gameVersion: string
 ): Promise<CurseForgeFile | null> {
-  const files = await call<CfFileFull[]>("files", {
+  const files = await call<CfFileFull[]>("modFiles", {
     modId,
     gameVersion,
     modLoaderType: category === "mods" ? LOADER_TYPE[loader] : undefined,
@@ -247,7 +271,7 @@ const projectCache = new Map<number, CurseForgeSearchHit>();
 export async function curseForgeProjects(modIds: number[]): Promise<Map<number, CurseForgeSearchHit>> {
   const unique = [...new Set(modIds)];
   if (unique.length === 0) return new Map();
-  const mods = await call<CfSearchMod[]>("mods", { modIds: unique });
+  const mods = await modsByIds<CfSearchMod>(unique);
   const out = new Map(
     mods.map((m): [number, CurseForgeSearchHit] => [
       m.id,
@@ -346,7 +370,7 @@ export async function listCurseForgeVersions(
   gameVersion: string
 ): Promise<ModrinthUpdate[]> {
   try {
-    const files = await call<Array<CfFileFull & { downloadCount?: number }>>("files", {
+    const files = await call<Array<CfFileFull & { downloadCount?: number }>>("modFiles", {
       modId,
       gameVersion,
       modLoaderType: category === "mods" ? LOADER_TYPE[loader] : undefined,
@@ -386,3 +410,78 @@ export async function curseForgeDependencies(modIds: number[] | undefined): Prom
 
 /** Last known info of a project (from any search / lookup this session). */
 export const cachedCurseForgeProject = (modId: number): CurseForgeSearchHit | undefined => projectCache.get(modId);
+
+// ── Third-party gate (publishing, chat, overlay, Biblioteca de mods) ────────
+
+/** A CurseForge call failed: "couldn't check" — never the same as "not CurseForge's". */
+export class CurseForgeError extends Error {
+  constructor(message: string, readonly code?: string) {
+    super(message);
+    this.name = "CurseForgeError";
+  }
+}
+
+/** Hosts CurseForge serves downloads from (also the only ones main.js' validateManifest accepts). */
+export const CF_CDN_HOSTS = new Set(["edge.forgecdn.net", "mediafilez.forgecdn.net"]);
+
+export const isCfCdnUrl = (url: string | null | undefined) => {
+  if (!url) return false;
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && CF_CDN_HOSTS.has(u.hostname);
+  } catch {
+    return false;
+  }
+};
+
+export interface CfFileRef {
+  modId: number;
+  fileId: number;
+  modName: string;
+  /** CurseForge CDN url; null when the author doesn't allow third-party distribution. */
+  url: string | null;
+}
+
+/** A file is on CurseForge but its author forbids redistributing it outside CurseForge. */
+export class CfNotDistributableError extends Error {
+  constructor(readonly names: string[]) {
+    super(
+      tn(
+        names.length,
+        "El autor de \"{names}\" no permite distribuirlo fuera de CurseForge, así que ALaunchi no puede subirlo ni compartirlo.",
+        "Sus autores no permiten distribuir estos archivos fuera de CurseForge, así que ALaunchi no puede subirlos ni compartirlos: {names}.",
+        { names: names.join(", ") }
+      )
+    );
+    this.name = "CfNotDistributableError";
+  }
+}
+
+/**
+ * Third-party gate for CurseForge (the Modrinth one is resolveModrinthFiles):
+ * fingerprint → the CurseForge file it is, if any. `url` is set only when the
+ * file may be fetched automatically by reference; null means "CurseForge's,
+ * but never upload it". Throws CurseForgeError if CurseForge can't be asked —
+ * never treat "couldn't check" as "not CurseForge's", or the jar would be uploaded.
+ */
+export async function resolveCurseForgeFiles(fingerprints: number[]): Promise<Map<number, CfFileRef>> {
+  const out = new Map<number, CfFileRef>();
+  const unique = Array.from(new Set(fingerprints));
+  if (unique.length === 0) return out;
+  type GateFile = { id: number; displayName: string; fileFingerprint: number; downloadUrl: string | null };
+  type GateMod = { id: number; name: string; allowModDistribution: boolean | null };
+  try {
+    const matches = await matchFingerprints<GateFile>(unique);
+    if (matches.length === 0) return out;
+    const mods = await modsByIds<GateMod>(Array.from(new Set(matches.map((m) => m.id))));
+    const modById = new Map(mods.map((m) => [m.id, m]));
+    for (const { id, file } of matches) {
+      const mod = modById.get(id);
+      const canFetch = !!file.downloadUrl && mod?.allowModDistribution !== false && isCfCdnUrl(file.downloadUrl);
+      out.set(file.fileFingerprint, { modId: id, fileId: file.id, modName: mod?.name || file.displayName, url: canFetch ? file.downloadUrl : null });
+    }
+    return out;
+  } catch (e: any) {
+    throw new CurseForgeError(e?.message || t("No se pudo consultar CurseForge."), e?.code);
+  }
+}

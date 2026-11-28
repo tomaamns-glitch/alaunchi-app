@@ -307,7 +307,7 @@ export async function cfExploreFiles(
   filter?: { gameVersion?: string | null; loader?: string | null }
 ): Promise<CfExploreFile[]> {
   try {
-    const { data } = await callCurseForgeRaw<CfFileRaw[]>("files", {
+    const { data } = await callCurseForgeRaw<CfFileRaw[]>("modFiles", {
       modId,
       gameVersion: filter?.gameVersion || undefined,
       modLoaderType: filter?.loader ? CF_LOADER_TYPE[filter.loader] : undefined,

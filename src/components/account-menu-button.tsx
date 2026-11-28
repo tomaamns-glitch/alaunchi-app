@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { AnimatePresence, motion } from "framer-motion";
-import { Shirt, Settings, Users, Globe, Server, ChevronLeft, ChevronDown, ChevronRight, BookMarked, type LucideIcon } from "lucide-react";
+import { Shirt, Settings, Users, Globe, Server, ChevronLeft, ChevronDown, ChevronRight, BookMarked, Trophy, Medal, type LucideIcon } from "lucide-react";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 // Loaded on demand (three.js) — see components/lazy-heavy.tsx.
 import { SkinManagerPanel } from "@/components/lazy-heavy";
@@ -14,6 +14,9 @@ import { ProfileBannerCard, ProfileMenuPanel } from "@/components/profile-menu-p
 import { OnlineInstancesPanel } from "@/components/online-instances-panel";
 import { ServersPanel } from "@/components/servers-panel";
 import { PersonalLibraryPanel } from "@/components/personal-library-panel";
+import { LeaguePanel } from "@/components/league-panel";
+import { AchievementsPanel } from "@/components/achievements-panel";
+import { recordAppDay } from "@/hooks/use-achievements";
 import { useSavedServers } from "@/lib/saved-servers";
 import { useInvites } from "@/hooks/use-invites";
 import { UserProfileMenuView } from "@/components/user-profile-menu-panel";
@@ -61,7 +64,7 @@ type ViewDir = "forward" | "back" | "instant";
 /** How deep a view is: the menu, a section of it, someone's profile (opened
  *  from a section). Going to a shallower one is "back". */
 function VIEW_DEPTH(view: string): number {
-  return view === "menu" ? 0 : view === "user" ? 2 : 1;
+  return view === "menu" ? 0 : view === "user" || view === "achievements" ? 2 : 1;
 }
 
 /** Forward: the new view comes in from the right, the old one fades out.
@@ -190,6 +193,11 @@ export function AccountMenuButton({ uuid, username }: AccountMenuButtonProps) {
     if (uuid) useSavedServers.getState().init(uuid);
   }, [uuid]);
 
+  // "Fiel" and the seasonal medals count the days the app was opened.
+  useEffect(() => {
+    if (uuid) recordAppDay(uuid);
+  }, [uuid]);
+
   useEffect(() => {
     if (!uuid) return;
     return subscribeIncomingRequests(uuid, (requests) => setPendingRequests(Object.keys(requests).length));
@@ -286,7 +294,8 @@ export function AccountMenuButton({ uuid, username }: AccountMenuButtonProps) {
                       <MenuTile icon={Globe} label={t("Instancias online")} badge={inviteCount} tourId="account-online" onClick={() => setProfileView("online")} />
                       <MenuTile icon={Server} label={t("Servers")} onClick={() => setProfileView("servers")} />
                       <MenuTile icon={BookMarked} label={t("Biblioteca")} onClick={() => setProfileView("library")} />
-                      <MenuTile icon={Settings} label={t("Configuración")} onClick={() => go("/settings")} className="col-span-2" />
+                      <MenuTile icon={Trophy} label={t("Liga")} onClick={() => setProfileView("league")} />
+                      <MenuTile icon={Settings} label={t("Configuración")} onClick={() => go("/settings")} />
                     </div>
                   </div>
                 </motion.div>
@@ -382,6 +391,34 @@ export function AccountMenuButton({ uuid, username }: AccountMenuButtonProps) {
                     <PersonalLibraryPanel />
                   </motion.div>
                 </motion.div>
+              ) : profileView === "league" ? (
+                <motion.div
+                  key="league"
+                  custom={viewDir}
+                  variants={VIEW_VARIANTS}
+                  initial="enter"
+                  animate="center"
+                  exit="exit"
+                  className="flex flex-col gap-3 p-6"
+                >
+                  <div className="w-[30rem] h-[440px]">
+                    <LeaguePanel uuid={uuid} />
+                  </div>
+                </motion.div>
+              ) : profileView === "achievements" ? (
+                <motion.div
+                  key="achievements"
+                  custom={viewDir}
+                  variants={VIEW_VARIANTS}
+                  initial="enter"
+                  animate="center"
+                  exit="exit"
+                  className="flex flex-col gap-3 p-6"
+                >
+                  <div className="w-[30rem] h-[440px]">
+                    <AchievementsPanel uuid={uuid} />
+                  </div>
+                </motion.div>
               ) : profileView === "user" && viewedUserUuid ? (
                 // EXPERIMENTAL: someone else's profile inside the menu; /profile/:uuid is untouched.
                 <motion.div
@@ -426,7 +463,20 @@ export function AccountMenuButton({ uuid, username }: AccountMenuButtonProps) {
 
             {/* The button itself, grown — clicking it again collapses the panel. */}
             <div className="relative flex items-center border-t border-white/5 bg-white/[0.03] hover:bg-white/[0.06] transition-colors rounded-b-md">
-              {/* En línea / Ausente, bottom-left, level with the collapse arrow. */}
+              {/* En línea / Ausente, bottom-left, level with the collapse arrow —
+                  except in Liga, where Logros takes its place. */}
+              {profileView === "league" ? (
+                <div className="ml-6 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setProfileView("achievements")}
+                    className="h-7 px-3 flex items-center gap-2 rounded-md border border-white/10 bg-white/[0.05] text-xs font-semibold text-gray-200 hover:bg-white/[0.1] transition-colors"
+                  >
+                    <Medal className="h-3.5 w-3.5 text-accent" />
+                    {t("Logros")}
+                  </button>
+                </div>
+              ) : (
               <div className="ml-6 shrink-0">
                 <Hint
                   label={
@@ -464,6 +514,7 @@ export function AccountMenuButton({ uuid, username }: AccountMenuButtonProps) {
                   </button>
                 </Hint>
               </div>
+              )}
               <button
                 type="button"
                 onClick={() => setProfileOpen(false)}
@@ -479,7 +530,11 @@ export function AccountMenuButton({ uuid, username }: AccountMenuButtonProps) {
                 {profileView === "menu" ? (
                   <ChevronDown className="h-4 w-4 text-gray-400 pointer-events-none" />
                 ) : (
-                  <BackButton onClick={() => setProfileView(profileView === "user" ? userProfileFrom : "menu")} />
+                  <BackButton
+                    onClick={() =>
+                      setProfileView(profileView === "user" ? userProfileFrom : profileView === "achievements" ? "league" : "menu")
+                    }
+                  />
                 )}
               </div>
             </div>
