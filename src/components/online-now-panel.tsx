@@ -6,6 +6,7 @@ import { playingNow } from "@/hooks/use-instances-presence";
 import type { PresenceEntry } from "@/services/presence";
 import type { Modpack } from "@/services/github";
 
+import { t } from "@/i18n";
 /**
  * Right side of Inicio's drawer view: everyone playing one of your online
  * instances right now, grouped by instance (only instances with someone in
@@ -37,7 +38,7 @@ export function OnlineNowPanel({
     <aside className="flex flex-col max-h-full rounded-md border border-transparent bg-gray-500/10 backdrop-blur-md overflow-hidden">
       <div className="shrink-0 flex items-center gap-2 px-4 py-3 border-b border-white/5">
         <Users className="h-4 w-4 text-accent" />
-        <h3 className="text-sm font-semibold text-white">Jugando ahora</h3>
+        <h3 className="text-sm font-semibold text-white">{t("Jugando ahora")}</h3>
         {total > 0 && (
           <span className="ml-auto flex items-center gap-1.5 text-[11px] text-green-400">
             <span className="h-2 w-2 rounded-full bg-green-500" />
@@ -49,7 +50,7 @@ export function OnlineNowPanel({
       <div className="min-h-0 overflow-y-auto p-2 space-y-2">
         {groups.length === 0 ? (
           <p className="text-xs text-muted-foreground text-center py-6 px-2">
-            Nadie está jugando a tus instancias online ahora mismo.
+            {t("Nadie está jugando a tus instancias online ahora mismo.")}
           </p>
         ) : (
           groups.map(({ pack, players }) => (

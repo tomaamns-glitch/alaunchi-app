@@ -4,6 +4,7 @@ import { ensureRepoOwnerFile } from "@/services/github";
 import { ensureFirebaseSession, firebaseUid } from "@/services/firebase-session";
 import { grantKey } from "@/services/access-codes";
 
+import { t } from "@/i18n";
 /**
  * Records in Firebase that this player is the creator of some instances of
  * their repo (instanceOwners/{grantKey}/{uuid}), which the access-code
@@ -24,7 +25,7 @@ export async function claimMyInstances(opts: {
   const pending = opts.modpackIds.filter((id) => !claimed.has(grantKey(opts.repoUrl, id)));
   if (pending.length === 0) return;
   await ensureFirebaseSession();
-  if (!firebaseUid()) throw new Error("No se pudo iniciar sesión en el servidor de ALaunchi. Inténtalo de nuevo en un momento.");
+  if (!firebaseUid()) throw new Error(t("No se pudo iniciar sesión en el servidor de ALaunchi. Inténtalo de nuevo en un momento."));
   await ensureRepoOwnerFile(opts.repoUrl, opts.adminToken, opts.uuid);
   const claim = httpsCallable<{ repoUrl: string; readToken?: string; modpackIds: string[] }, { claimed: number }>(
     functions,

@@ -9,6 +9,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { DecoratedIcon } from "@/components/icon-decoration";
 import { usePlayerHeadUrl } from "@/hooks/use-player-head";
 
+import { t } from "@/i18n";
 /** Your head with a given (not yet saved) icon decoration — the preview. */
 function DraftHead({ uuid, username, decoration, colors }: { uuid: string; username: string; decoration: string; colors: string | null }) {
   const headUrl = usePlayerHeadUrl(uuid);
@@ -87,7 +88,7 @@ export function ProfileBannerVisual({
                 <EditableStatus value={bio} onChange={onBioChange} />
               ) : (
                 <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1 min-h-[1rem]">
-                  {bio.trim() || <span className="italic opacity-70">Sin estado</span>}
+                  {bio.trim() || <span className="italic opacity-70">{t("Sin estado")}</span>}
                 </p>
               )}
             </div>
@@ -132,7 +133,7 @@ function EditableStatus({ value, onChange }: { value: string; onChange: (v: stri
           ref={inputRef}
           value={value}
           maxLength={STATUS_MAX}
-          placeholder="¿Qué estás haciendo?"
+          placeholder={t("¿Qué estás haciendo?")}
           onChange={(e) => onChange(e.target.value)}
           onBlur={() => setEditing(false)}
           onKeyDown={(e) => {
@@ -154,13 +155,13 @@ function EditableStatus({ value, onChange }: { value: string; onChange: (v: stri
     <button
       type="button"
       onClick={() => setEditing(true)}
-      title="Escribe tu estado"
+      title={t("Escribe tu estado")}
       className="group/status mt-0.5 flex max-w-full items-center gap-1.5 rounded px-1 -mx-1 text-left text-xs transition-colors hover:bg-white/10"
     >
       {value.trim() ? (
         <span className="truncate text-muted-foreground">{value}</span>
       ) : (
-        <span className="truncate italic text-accent/90">Añade un estado…</span>
+        <span className="truncate italic text-accent/90">{t("Añade un estado…")}</span>
       )}
       <Pencil className="h-3 w-3 shrink-0 text-muted-foreground opacity-60 transition-opacity group-hover/status:opacity-100" />
     </button>

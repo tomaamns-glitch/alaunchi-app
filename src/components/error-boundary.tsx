@@ -3,6 +3,7 @@ import { AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { reportRenderError } from "@/services/error-reporter";
 
+import { t } from "@/i18n";
 interface Props {
   children: ReactNode;
 }
@@ -27,12 +28,12 @@ export class ErrorBoundary extends Component<Props, State> {
       return (
         <div className="h-full w-full flex flex-col items-center justify-center gap-3 bg-background text-foreground text-center px-6 py-16">
           <AlertTriangle className="h-8 w-8 text-destructive" />
-          <p className="text-lg font-medium">Algo ha fallado.</p>
+          <p className="text-lg font-medium">{t("Algo ha fallado.")}</p>
           <p className="text-sm text-muted-foreground max-w-md">
-            Se ha enviado un reporte automático para que lo revisemos.
+            {t("Se ha enviado un reporte automático para que lo revisemos.")}
           </p>
           <Button variant="outline" onClick={() => window.location.reload()}>
-            Recargar
+            {t("Recargar")}
           </Button>
         </div>
       );

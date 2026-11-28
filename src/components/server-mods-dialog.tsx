@@ -11,6 +11,7 @@ import { installServerModFromUrl, joinRemotePath, listServerDirectory, readServe
 import { listVersions, searchProjects, type ModrinthSearchHit, type ModrinthUpdate } from "@/services/modrinth";
 import { LIBRARY_LOADER_LABELS, subscribeLibraryMods, type LibraryBuild, type LibraryLoader, type LibraryMod } from "@/services/mod-library";
 
+import { t, tn } from "@/i18n";
 // Mods straight onto a server (FTP/SFTP): the same Modrinth search and group
 // library as the instance manager, but the destination is the server's mods/
 // folder. A server has no instance meta, so the Minecraft version and the
@@ -180,7 +181,7 @@ export function ServerModsDialog({
         seen.add(pid);
         const version = await pickVersion(pid);
         if (!version) {
-          if (pid === hit.projectId) throw new Error(`${hit.title} no tiene versión para ${target.mc} (${target.loader}).`);
+          if (pid === hit.projectId) throw new Error(t("{title} no tiene versión para {mc} ({loader}).", { title: hit.title, mc: target.mc, loader: target.loader }));
           continue; // a dependency we can't match: the server will say so when it starts
         }
         if (!have.has(version.filename)) {
@@ -197,14 +198,14 @@ export function ServerModsDialog({
       onChanged();
       notify.success(
         installed.length > 1
-          ? `${hit.title} instalado, con ${installed.length - 1} dependencia${installed.length === 2 ? "" : "s"}.`
+          ? tn(installed.length - 1, "{title} instalado, con {n} dependencia.", "{title} instalado, con {n} dependencias.", { title: hit.title })
           : installed.length === 1
-            ? `${hit.title} instalado.`
-            : `${hit.title} ya estaba en el servidor.`,
-        { description: installed.length ? "Reinicia el servidor para cargarlo." : undefined }
+            ? t("{title} instalado.", { title: hit.title })
+            : t("{title} ya estaba en el servidor.", { title: hit.title }),
+        { description: installed.length ? t("Reinicia el servidor para cargarlo.") : undefined }
       );
     } catch (e: any) {
-      toast.error(e?.message || `No se pudo instalar ${hit.title}.`);
+      toast.error(e?.message || t("No se pudo instalar {title}.", { title: hit.title }));
     } finally {
       setBusy((s) => {
         const next = new Set(s);
@@ -243,25 +244,25 @@ export function ServerModsDialog({
         <DialogContent className="sm:max-w-2xl h-[80vh] flex flex-col gap-4 border-transparent bg-gray-500/15 backdrop-blur-xl shadow-[0_8px_24px_rgba(0,0,0,0.35)] sm:rounded-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Package className="h-5 w-5 text-accent" /> Mods de {serverName}
+              <Package className="h-5 w-5 text-accent" /> {t("Mods de {serverName}", { serverName })}
             </DialogTitle>
             <DialogDescription>
-              Se instalan en <code className="text-xs">{modsDir}</code>. {remoteMods.length} mod{remoteMods.length === 1 ? "" : "s"} en el servidor.
+              {t("Se instalan en")} <code className="text-xs">{modsDir}</code>{tn(remoteMods.length, ". {n} mod en el servidor.", ". {n} mods en el servidor.")}
             </DialogDescription>
           </DialogHeader>
 
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-muted-foreground">Servidor en</span>
+            <span className="text-xs text-muted-foreground">{t("Servidor en")}</span>
             <Input
               value={target.mc}
               onChange={(e) => updateTarget({ mc: e.target.value.trim() })}
               placeholder="1.20.1"
               className="h-8 w-24 text-xs"
-              aria-label="Versión de Minecraft del servidor"
+              aria-label={t("Versión de Minecraft del servidor")}
             />
             <Select value={target.loader || undefined} onValueChange={(v) => updateTarget({ loader: v as LibraryLoader })}>
-              <SelectTrigger className="h-8 w-36 text-xs" aria-label="Modloader del servidor">
-                <SelectValue placeholder="Modloader" />
+              <SelectTrigger className="h-8 w-36 text-xs" aria-label={t("Modloader del servidor")}>
+                <SelectValue placeholder={t("Modloader")} />
               </SelectTrigger>
               <SelectContent>
                 {LOADERS.map((l) => (
@@ -276,7 +277,7 @@ export function ServerModsDialog({
             </Select>
             {detecting && (
               <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-                <Loader2 className="h-3 w-3 animate-spin" /> Detectando…
+                <Loader2 className="h-3 w-3 animate-spin" /> {t("Detectando…")}
               </span>
             )}
             <Button
@@ -286,15 +287,15 @@ export function ServerModsDialog({
               disabled={!ready}
               onClick={() => setLibraryOpen(true)}
             >
-              <Library className="mr-1.5 h-3.5 w-3.5" /> Biblioteca
+              <Library className="mr-1.5 h-3.5 w-3.5" /> {t("Biblioteca")}
             </Button>
           </div>
 
           {!ready ? (
             <p className="flex-1 text-center text-sm text-muted-foreground pt-10">
               {detecting
-                ? "Mirando qué versión y modloader usa el servidor…"
-                : "No se pudo saber qué versión y modloader usa el servidor. Indícalos arriba para buscar mods compatibles."}
+                ? t("Mirando qué versión y modloader usa el servidor…")
+                : t("No se pudo saber qué versión y modloader usa el servidor. Indícalos arriba para buscar mods compatibles.")}
             </p>
           ) : (
             <>
@@ -303,7 +304,7 @@ export function ServerModsDialog({
                 <Input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Buscar mods en Modrinth (solo los que funcionan en servidor)"
+                  placeholder={t("Buscar mods en Modrinth (solo los que funcionan en servidor)")}
                   className="h-9 pl-8 text-sm"
                 />
               </div>
@@ -313,7 +314,7 @@ export function ServerModsDialog({
                     <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
                   </div>
                 ) : hits.length === 0 ? (
-                  <p className="py-12 text-center text-sm text-muted-foreground">Nada compatible con {target.mc} y {LIBRARY_LOADER_LABELS[target.loader as LibraryLoader]}.</p>
+                  <p className="py-12 text-center text-sm text-muted-foreground">{t("Nada compatible con {mc} y {value}.", { mc: target.mc, value: LIBRARY_LOADER_LABELS[target.loader as LibraryLoader] })}</p>
                 ) : (
                   hits.map((hit) => {
                     const isBusy = busy.has(hit.projectId);
@@ -333,12 +334,12 @@ export function ServerModsDialog({
                         </div>
                         {isDone ? (
                           <span className="inline-flex shrink-0 items-center gap-1 text-xs text-accent">
-                            <Check className="h-3.5 w-3.5" /> Instalado
+                            <Check className="h-3.5 w-3.5" /> {t("Instalado")}
                           </span>
                         ) : (
                           <Button size="sm" className="h-8 shrink-0 text-xs" disabled={isBusy} onClick={() => installModrinth(hit)}>
                             {isBusy ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Download className="mr-1.5 h-3.5 w-3.5" />}
-                            Instalar
+                            {t("Instalar")}
                           </Button>
                         )}
                       </div>
@@ -358,7 +359,7 @@ export function ServerModsDialog({
           pack={{ id: serverId, name: serverName, minecraftVersion: target.mc, loaderType: target.loader }}
           installedMods={libraryInstalled}
           onInstall={installLibrary}
-          subtitle={`Mods del grupo para el servidor ${serverName}`}
+          subtitle={t("Mods del grupo para el servidor {serverName}", { serverName })}
         />
       )}
     </>

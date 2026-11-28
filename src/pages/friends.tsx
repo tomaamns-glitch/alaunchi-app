@@ -5,6 +5,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useChatHeads, useHeaderOverlay } from "@/hooks/use-chat-heads";
 import { FriendsPanel } from "@/components/friends-panel";
 
+import { t } from "@/i18n";
 export default function Friends() {
   const { isAuthenticated, uuid, username } = useAuth();
   const [, setLocation] = useLocation();
@@ -22,7 +23,7 @@ export default function Friends() {
         <div className="max-w-3xl w-full mx-auto flex-1 min-h-0 flex flex-col gap-4">
           <h1 className="text-xl font-bold leading-tight flex items-center gap-2 shrink-0">
             <Users className="h-5 w-5 text-accent" />
-            Amigos
+            {t("Amigos")}
           </h1>
           <div className="flex-1 min-h-0">
             <FriendsPanel

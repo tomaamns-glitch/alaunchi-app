@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getCachedPlayerSkin, renderHeadIcon } from "@/services/skin";
 
+import { t } from "@/i18n";
 // Players' skins and head icons, shared by every place that shows them (account
 // menu, friends, chat, Actividad, members…).
 //
@@ -61,7 +62,7 @@ function loadSkin(uuid: string): Promise<Skin | null> {
   if (pending) return pending;
   const p = (async () => {
     const entry = await getCachedPlayerSkin(uuid);
-    if (!entry) throw new Error("skin no disponible");
+    if (!entry) throw new Error(t("skin no disponible"));
     const skin = toSkin(entry);
     skins.set(uuid, skin);
     failures.delete(uuid);

@@ -16,6 +16,7 @@ import {
 import { useAuth } from "./use-auth";
 import { claimMyInstances } from "../services/instance-ownership";
 
+import { t } from "@/i18n";
 const eAPI = (window as any).electronAPI;
 const isElectron = !!eAPI;
 
@@ -58,7 +59,7 @@ function sweepXrayContent(modpacks: Modpack[]) {
     purgeXrayFiles(mp.id)
       .then((deleted) => {
         if (deleted.length > 0) {
-          toast.warning(`${mp.name}: se eliminaron ${deleted.length} archivo(s) con nombre sospechoso de X-ray.`);
+          toast.warning(t("{name}: se eliminaron {count} archivo(s) con nombre sospechoso de X-ray.", { name: mp.name, count: deleted.length }));
         }
       })
       .catch(() => {});
@@ -186,7 +187,7 @@ export function findPackSource(pack: Modpack | string | undefined): { repoUrl: s
  *  without knowing which repo to download from. */
 export function requirePackSource(pack: Modpack | string | undefined): { repoUrl: string; token?: string } {
   const source = findPackSource(pack);
-  if (!source) throw new Error("No se sabe de qué repositorio viene esta instancia online. Recarga la lista.");
+  if (!source) throw new Error(t("No se sabe de qué repositorio viene esta instancia online. Recarga la lista."));
   return source;
 }
 
@@ -275,7 +276,7 @@ export const useModpacks = create<ModpackState>((set, get) => ({
           const key = repoKey(sources[i]);
           if (key) catalogIdsByRepo.set(key, new Set(r.value.map((mp) => mp.id)));
         } else {
-          sourceErrors[sources[i]] = r.reason?.message ?? "Error al cargar el repositorio";
+          sourceErrors[sources[i]] = r.reason?.message ?? t("Error al cargar el repositorio");
         }
       });
       // Only a full-screen error when nothing could be read at all.
@@ -331,7 +332,7 @@ export const useModpacks = create<ModpackState>((set, get) => ({
       applyContentLocks(visible);
       claimOwnInstances(visible, uuid);
     } catch (e: any) {
-      set({ loaded: true, loading: false, error: e?.message ?? "Error al cargar modpacks" });
+      set({ loaded: true, loading: false, error: e?.message ?? t("Error al cargar modpacks") });
     }
   },
 
@@ -343,9 +344,9 @@ export const useModpacks = create<ModpackState>((set, get) => ({
 
   leaveInstance: async (pack, keepFiles) => {
     const uuid = useAuth.getState().uuid;
-    if (!uuid || !pack.repoUrl) throw new Error("No se puede salir de esta instancia.");
+    if (!uuid || !pack.repoUrl) throw new Error(t("No se puede salir de esta instancia."));
     if (sameRepo(pack.repoUrl, getMySource()?.repoUrl)) {
-      throw new Error("Es una instancia tuya: no puedes salir de ella (puedes archivarla).");
+      throw new Error(t("Es una instancia tuya: no puedes salir de ella (puedes archivarla)."));
     }
     // Files first: if the game is running this fails, and nothing has changed yet.
     if (!keepFiles && pack.installed && isElectron) {
@@ -361,17 +362,17 @@ export const useModpacks = create<ModpackState>((set, get) => ({
 
   removeInstance: async (pack, keepFiles) => {
     const uuid = useAuth.getState().uuid;
-    if (!uuid) throw new Error("No se puede eliminar esta instancia.");
+    if (!uuid) throw new Error(t("No se puede eliminar esta instancia."));
     const isPast = !!pack.outOfNetwork;
     if (!isPast && sameRepo(pack.repoUrl, getMySource()?.repoUrl)) {
-      throw new Error("Es una instancia tuya: no puedes eliminarla de aquí (puedes archivarla).");
+      throw new Error(t("Es una instancia tuya: no puedes eliminarla de aquí (puedes archivarla)."));
     }
     // Files first: if the game is running this fails, and nothing has changed yet.
     if (!keepFiles && pack.installed && isElectron) {
       await eAPI.deleteOnlineInstanceFiles({ id: pack.id });
     }
     if (!isPast) {
-      if (!pack.repoUrl) throw new Error("No se puede eliminar esta instancia.");
+      if (!pack.repoUrl) throw new Error(t("No se puede eliminar esta instancia."));
       await revokeAccess(pack.repoUrl, pack.id, uuid);
     }
     const history = readOnlineHistory(uuid);

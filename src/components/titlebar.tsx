@@ -12,6 +12,7 @@ import { useCarouselModpacks, useModpacks } from "@/hooks/use-modpacks";
 import { useAuth } from "@/hooks/use-auth";
 import { ONLINE_DRAWER_AVAILABLE, useOnlineViewMode } from "@/lib/online-view-mode";
 
+import { t } from "@/i18n";
 const api = (window as any).electronAPI;
 
 const dragStyle = { WebkitAppRegion: "drag" } as React.CSSProperties;
@@ -44,9 +45,9 @@ function AppUpdateBanner() {
 
   const install = async () => {
     setInstalling(true);
-    const result = await installAppUpdate().catch(() => ({ ok: false, reason: "No se pudo iniciar la instalación." }));
+    const result = await installAppUpdate().catch(() => ({ ok: false, reason: t("No se pudo iniciar la instalación.") }));
     if (!result.ok) {
-      toast.error(result.reason || "No se pudo iniciar la instalación.");
+      toast.error(result.reason || t("No se pudo iniciar la instalación."));
       setInstalling(false);
     }
     // ok: the launcher closes and reopens on its own — nothing else to do.
@@ -59,7 +60,7 @@ function AppUpdateBanner() {
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" />
           <span className="relative inline-flex h-2 w-2 rounded-full bg-accent" />
         </span>
-        <span className="text-[11px] font-semibold text-gray-100 whitespace-nowrap">Nueva actualización</span>
+        <span className="text-[11px] font-semibold text-gray-100 whitespace-nowrap">{t("Nueva actualización")}</span>
         {version && <span className="text-[10px] font-mono text-muted-foreground">v{version}</span>}
         <button
           type="button"
@@ -68,7 +69,7 @@ function AppUpdateBanner() {
           className="h-6 px-2.5 flex items-center gap-1 rounded bg-accent text-accent-foreground text-[11px] font-bold hover:bg-accent/90 transition-colors disabled:opacity-70"
         >
           {installing ? <Loader2 className="h-3 w-3 animate-spin" /> : <Download className="h-3 w-3" />}
-          {installing ? "Instalando…" : "Instalar"}
+          {installing ? t("Instalando…") : t("Instalar")}
         </button>
       </div>
       <div className="w-px h-4 bg-white/10" />
@@ -135,16 +136,16 @@ export function Titlebar() {
         <div className="flex items-center gap-1 px-2">
           {onHub && !hasCarousel ? (
             <div className="h-7 w-7 flex items-center justify-center" data-tour="titlebar-carousel">
-              <img src="./logo.png" alt="ALaunchi" className="h-5 w-5 object-contain" draggable={false} />
+              <img src="./logo.png" alt={t("ALaunchi")} className="h-5 w-5 object-contain" draggable={false} />
             </div>
           ) : (
-            <Hint label={onHub ? "Instancias online" : showBack ? "Volver" : "Panel"}>
+            <Hint label={onHub ? t("Instancias online") : showBack ? t("Volver") : t("Panel")}>
               <button
                 style={noDragStyle}
                 data-tour="titlebar-carousel"
                 onClick={() => setLocation(onHub ? "/" : showBack ? backTarget : "/hub")}
                 className="h-7 w-7 flex items-center justify-center rounded text-gray-400 hover:bg-white/10 hover:text-white transition-colors"
-                aria-label={onHub ? "Ir a las instancias online" : showBack ? "Volver" : "Panel"}
+                aria-label={onHub ? t("Ir a las instancias online") : showBack ? t("Volver") : t("Panel")}
               >
                 {onHub ? (
                   <GalleryHorizontal className="h-4 w-4" />
@@ -159,7 +160,7 @@ export function Titlebar() {
           <span className="relative font-bold tracking-tight text-white text-sm">
             {/* December: a Santa hat tipped over the "A" (lib/christmas.ts). */}
             <SantaHat className="absolute -left-[7px] -top-[11px] h-[15px] w-[17px] -rotate-[18deg]" />
-            <span className="text-accent">AL</span>aunchi
+            <span className="text-accent">{t("AL")}</span>{t("aunchi")}
           </span>
         </div>
         <div style={noDragStyle} className="flex items-center h-full">
@@ -172,16 +173,16 @@ export function Titlebar() {
                 onClick={() => setLocation("/admin")}
                 className="h-full px-3 flex items-center justify-center text-[10px] font-mono font-bold text-gray-400 hover:bg-white/10 hover:text-white transition-colors"
               >
-                ADMIN
+                {t("ADMIN")}
               </button>
               <div className="w-px h-4 bg-white/10" />
             </>
           )}
           {/* Personalizar: the launcher's look (theme, background, sounds) in a window. */}
-          <Hint label="Personalizar">
+          <Hint label={t("Personalizar")}>
             <button
               onClick={() => setCustomizeOpen(true)}
-              aria-label="Personalizar"
+              aria-label={t("Personalizar")}
               className="h-full w-11 flex items-center justify-center text-gray-400 hover:bg-white/10 hover:text-white transition-colors"
             >
               <Paintbrush className="h-3.5 w-3.5" />
@@ -192,12 +193,12 @@ export function Titlebar() {
             <>
               {/* Carousel ⇄ drawer view of the online instances (lib/online-view-mode.ts).
                   The icon is the view you'd switch to. */}
-              <Hint label={onlineViewMode === "carousel" ? "Ver como cajón" : "Ver como carrusel"}>
+              <Hint label={onlineViewMode === "carousel" ? t("Ver como cajón") : t("Ver como carrusel")}>
                 <button
                   onClick={toggleOnlineViewMode}
                   data-tour="titlebar-view-mode"
                   className="h-full w-11 flex items-center justify-center text-gray-400 hover:bg-white/10 hover:text-white transition-colors"
-                  aria-label={onlineViewMode === "carousel" ? "Ver como cajón" : "Ver como carrusel"}
+                  aria-label={onlineViewMode === "carousel" ? t("Ver como cajón") : t("Ver como carrusel")}
                 >
                   {onlineViewMode === "carousel" ? <LayoutGrid className="h-3.5 w-3.5" /> : <GalleryHorizontal className="h-3.5 w-3.5" />}
                 </button>
@@ -205,29 +206,29 @@ export function Titlebar() {
               <div className="w-px h-4 bg-white/10" />
             </>
           )}
-          <Hint label="Minimizar">
+          <Hint label={t("Minimizar")}>
             <button
               onClick={() => api.minimize()}
               className="h-full w-11 flex items-center justify-center text-gray-400 hover:bg-white/10 hover:text-white transition-colors"
-              aria-label="Minimizar"
+              aria-label={t("Minimizar")}
             >
               <Minus className="h-3.5 w-3.5" />
             </button>
           </Hint>
-          <Hint label={maximized ? "Restaurar" : "Pantalla completa"}>
+          <Hint label={maximized ? t("Restaurar") : t("Pantalla completa")}>
             <button
               onClick={() => api.maximize()}
               className="h-full w-11 flex items-center justify-center text-gray-400 hover:bg-white/10 hover:text-white transition-colors"
-              aria-label={maximized ? "Restaurar" : "Pantalla completa"}
+              aria-label={maximized ? t("Restaurar") : t("Pantalla completa")}
             >
               {maximized ? <Copy className="h-3 w-3" /> : <Square className="h-3 w-3" />}
             </button>
           </Hint>
-          <Hint label="Cerrar">
+          <Hint label={t("Cerrar")}>
             <button
               onClick={() => api.close()}
               className="h-full w-11 flex items-center justify-center text-gray-400 hover:bg-red-600 hover:text-white transition-colors"
-              aria-label="Cerrar"
+              aria-label={t("Cerrar")}
             >
               <X className="h-3.5 w-3.5" />
             </button>

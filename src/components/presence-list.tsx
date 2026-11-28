@@ -7,6 +7,7 @@ import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { ProfileBannerRow } from "@/components/profile-banner-row";
 import { PlayerDecoratedIcon } from "@/components/icon-decoration";
 
+import { t } from "@/i18n";
 interface PresenceListProps {
   players: [string, PresenceEntry][];
   /** Shown when players is empty — defaults to the per-modpack presence
@@ -30,7 +31,7 @@ export function PresenceList({ players, emptyMessage, banners = false }: Presenc
   if (players.length === 0) {
     return (
       <p className="text-xs text-muted-foreground">
-        {emptyMessage ?? "Nadie ha jugado esto en los últimos 7 días."}
+        {emptyMessage ?? t("Nadie ha jugado esto en los últimos 7 días.")}
       </p>
     );
   }
@@ -40,15 +41,15 @@ export function PresenceList({ players, emptyMessage, banners = false }: Presenc
       {players.map(([uuid, entry]) => {
         const nickname = nicknames[uuid];
         const label = nickname || entry.username;
-        const playingText = entry.playing ? (entry.playingName ? `Jugando a ${entry.playingName}` : "Jugando") : null;
+        const playingText = entry.playing ? (entry.playingName ? t("Jugando a {playingName}", { playingName: entry.playingName }) : "Jugando") : null;
         const statusText = entry.online
           ? entry.away
             ? playingText
-              ? `Ausente · ${playingText}`
+              ? t("Ausente · {playingText}", { playingText })
               : "Ausente"
-            : playingText ?? "En línea"
+            : playingText ?? t("En línea")
           : entry.lastSeen
-            ? `Visto hace ${formatCompactAgo(entry.lastSeen)}`
+            ? t("Visto hace {lastSeen}", { lastSeen: formatCompactAgo(entry.lastSeen) })
             : "Desconectado";
 
         if (banners) {
@@ -74,7 +75,7 @@ export function PresenceList({ players, emptyMessage, banners = false }: Presenc
                 type="button"
                 onClick={() => openChat(uuid)}
                 className="text-white hover:text-accent truncate text-left transition-colors"
-                aria-label={`Chat con ${label}`}
+                aria-label={t("Chat con {label}", { label })}
               >
                 {label}
               </button>
@@ -109,7 +110,7 @@ function BannerRow({
   onOpenChat: () => void;
 }) {
   return (
-    <ProfileBannerRow uuid={uuid} onClick={onOpenChat} ariaLabel={`Chat con ${label}`} className="h-12">
+    <ProfileBannerRow uuid={uuid} onClick={onOpenChat} ariaLabel={t("Chat con {label}", { label })} className="h-12">
       <PlayerAvatar uuid={uuid} username={entry.username} online={entry.online} away={entry.away} large />
       <span className="min-w-0 flex flex-col leading-tight">
         <span className="text-sm font-medium text-white truncate drop-shadow">{label}</span>

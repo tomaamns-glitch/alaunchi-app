@@ -78,6 +78,7 @@ import { notifyAppReady, onContentLockPurged, onUpdateInstalled } from "@/servic
 import { useModpacks } from "@/hooks/use-modpacks";
 import { toast } from "@/lib/toast";
 
+import { t } from "@/i18n";
 const queryClient = new QueryClient();
 
 // Shown while the initial session check (reading the persisted Microsoft/MC
@@ -88,7 +89,7 @@ function AppSplash() {
     <div className="h-full w-full flex flex-col items-center justify-center gap-4 bg-background">
       <img
         src="./logo.png"
-        alt="ALaunchi"
+        alt={t("ALaunchi")}
         className="h-14 object-contain opacity-90"
         onError={(e) => {
           e.currentTarget.style.display = "none";
@@ -167,7 +168,7 @@ function StartupView() {
  *       amigos, servers;
  *   2 — a modpack inside Admin (/admin/:id).
  * Going deeper zooms in, coming back zooms out, and anything else (same depth,
- * or the login screen) cross-fades.
+ * the login screen, or entering/leaving /modpack/:id) cross-fades.
  */
 type TransitionKind = "toHub" | "toHome" | "forward" | "back" | "fade" | "none";
 
@@ -192,6 +193,9 @@ function routeDepth(path: string): number | null {
 function transitionFor(from: string, to: string): TransitionKind {
   if (from === "/" && to === "/hub") return "toHub";
   if (from === "/hub" && to === "/") return "toHome";
+  // Entering or leaving an instance's content manager: a plain cross-fade,
+  // no zoom — it's the most frequent jump and the zoom felt heavy there.
+  if (from.startsWith("/modpack/") || to.startsWith("/modpack/")) return "fade";
   const a = routeDepth(from);
   const b = routeDepth(to);
   if (a === null || b === null || a === b) return "fade";
@@ -320,7 +324,7 @@ function App() {
     () =>
       onContentLockPurged(({ modpackId, deleted }) => {
         const name = useModpacks.getState().modpacks.find((m) => m.id === modpackId)?.name ?? modpackId;
-        toast.warning(`${name}: contenido bloqueado por el creador — se quitaron ${deleted.length} archivo(s) añadidos a mano.`);
+        toast.warning(t("{name}: contenido bloqueado por el creador — se quitaron {deletedCount} archivo(s) añadidos a mano.", { name, deletedCount: deleted.length }));
       }),
     []
   );

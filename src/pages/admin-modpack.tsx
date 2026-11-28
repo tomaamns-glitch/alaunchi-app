@@ -90,6 +90,7 @@ import {
   type LibraryMod,
 } from "@/services/mod-library";
 
+import { t, tn } from "@/i18n";
 // Minecraft instance top-level folders. When the picked/dropped folder's own name
 // matches one of these, it IS the destination folder (e.g. dragging in "shaderpacks"
 // should publish as shaderpacks/..., not get unwrapped) — otherwise it's assumed to
@@ -336,7 +337,7 @@ export default function AdminModpack() {
       })
       .catch((e) => {
         if (cancelled) return;
-        toast.error(e?.message || "No se pudo cargar el manifiesto publicado.");
+        toast.error(e?.message || t("No se pudo cargar el manifiesto publicado."));
       })
       .finally(() => {
         if (!cancelled) setLoadingManifest(false);
@@ -562,7 +563,7 @@ export default function AdminModpack() {
       addedCount = additions.length;
       return [...prev, ...additions];
     });
-    toast.success(`${addedCount} archivo${addedCount !== 1 ? "s" : ""} nuevo${addedCount !== 1 ? "s" : ""}, ${replacedCount} reemplazo${replacedCount !== 1 ? "s" : ""} preparados.`);
+    toast.success(tn(addedCount, "{n} archivo nuevo", "{n} archivos nuevos") + ", " + tn(replacedCount, "{n} reemplazo preparados.", "{n} reemplazos preparados."));
   };
 
   const onFolderSelected = (fileList: FileList) => {
@@ -576,7 +577,7 @@ export default function AdminModpack() {
       walked.push({ file, relativePath: inner });
     }
     if (walked.length === 0) {
-      toast.error("La carpeta seleccionada no contiene archivos válidos.");
+      toast.error(t("La carpeta seleccionada no contiene archivos válidos."));
       return;
     }
     stageFolderFiles(walked);
@@ -709,7 +710,7 @@ export default function AdminModpack() {
    *  added by hand, swapping out another build of the same library mod. */
   const stageLibraryBuild = async (_mod: LibraryMod, build: LibraryBuild, replacePath?: string) => {
     const res = await fetch(build.downloadUrl);
-    if (!res.ok) throw new Error(`No se pudo descargar ${build.fileName} (HTTP ${res.status}).`);
+    if (!res.ok) throw new Error(t("No se pudo descargar {fileName} (HTTP {status}).", { fileName: build.fileName, status: res.status }));
     const file = new File([await res.blob()], build.fileName, { type: "application/java-archive" });
     const path = `mods/${build.fileName}`;
     setFileSha1((prev) => new Map(prev).set(file, build.sha1));
@@ -751,13 +752,13 @@ export default function AdminModpack() {
       const downloads = await downloadDependencies(planned);
       if (downloads.length > 0) {
         stageModrinthDownloads(downloads);
-        toast.success(`${downloads.map((d) => d.match.title).join(", ")} añadid${downloads.length === 1 ? "a" : "as"}.`);
+        toast.success(tn(downloads.length, "{join} añadida.", "{join} añadidas.", { join: downloads.map((d) => d.match.title).join(", ") }));
       }
       if (unavailable.length > 0) {
-        toast.warning(`${unavailable.map((u) => u.title).join(", ")}: sin versión para Minecraft ${packTarget.minecraftVersion} con ${packTarget.loader}.`);
+        toast.warning(t("{join}: sin versión para Minecraft {minecraftVersion} con {loader}.", { join: unavailable.map((u) => u.title).join(", "), minecraftVersion: packTarget.minecraftVersion, loader: packTarget.loader }));
       }
     } catch (e: any) {
-      toast.error(e?.message || "No se pudieron añadir las dependencias.");
+      toast.error(e?.message || t("No se pudieron añadir las dependencias."));
     } finally {
       setAddingDeps(null);
     }
@@ -897,7 +898,7 @@ export default function AdminModpack() {
   });
   const newOption = (n: number, paths: string[] = []): OptionalGroupOption => ({
     id: crypto.randomUUID(),
-    name: `Opción ${n}`,
+    name: t("Opción {n}", { n }),
     paths,
   });
 
@@ -960,16 +961,16 @@ export default function AdminModpack() {
     const token = getMySource()?.adminToken ?? "";
     const repoUrl = getMySource()?.repoUrl ?? "";
     if (!token) {
-      toast.error("Necesitas un token de GitHub en Ajustes antes de guardar.");
+      toast.error(t("Necesitas un token de GitHub en Ajustes antes de guardar."));
       return;
     }
     setSettingsSaving(true);
     try {
       await updateModpackMetadata(token, repoUrl, id, settingsForm);
-      toast.success("Ajustes guardados.");
+      toast.success(t("Ajustes guardados."));
       loadModpacks();
     } catch (e: any) {
-      toast.error(e?.message ?? "Error al guardar los ajustes.");
+      toast.error(e?.message ?? t("Error al guardar los ajustes."));
     } finally {
       setSettingsSaving(false);
     }
@@ -986,9 +987,9 @@ export default function AdminModpack() {
       setAccessCode(code);
       // Pending invitations carry the code — keep them working.
       if (accessCode) await updatePendingInviteCodes(mine.repoUrl, id, code).catch(() => {});
-      toast.success(accessCode ? "Código regenerado." : "Código creado.");
+      toast.success(accessCode ? t("Código regenerado.") : t("Código creado."));
     } catch (e: any) {
-      toast.error(e?.message ?? "No se pudo generar el código.");
+      toast.error(e?.message ?? t("No se pudo generar el código."));
     } finally {
       setAccessCodeLoading(false);
     }
@@ -997,8 +998,8 @@ export default function AdminModpack() {
   const handleCopyCode = () => {
     if (!accessCode) return;
     navigator.clipboard.writeText(formatCode(accessCode)).then(
-      () => toast.success("Código copiado."),
-      () => toast.error("No se pudo copiar.")
+      () => toast.success(t("Código copiado.")),
+      () => toast.error(t("No se pudo copiar."))
     );
   };
 
@@ -1007,9 +1008,9 @@ export default function AdminModpack() {
     if (!id || !repoUrl) return;
     try {
       await revokeAccess(repoUrl, id, grantUuid);
-      toast.success(`Acceso de ${grantUsername} eliminado.`);
+      toast.success(t("Acceso de {grantUsername} eliminado.", { grantUsername }));
     } catch (e: any) {
-      toast.error(e?.message ?? "No se pudo quitar el acceso.");
+      toast.error(e?.message ?? t("No se pudo quitar el acceso."));
     }
   };
 
@@ -1037,9 +1038,9 @@ export default function AdminModpack() {
         toUuid,
         toUsername,
       });
-      notify.success(`Invitación enviada a ${toUsername}.`);
+      notify.success(t("Invitación enviada a {toUsername}.", { toUsername }));
     } catch (e: any) {
-      toast.error(e?.message ?? "No se pudo enviar la invitación.");
+      toast.error(e?.message ?? t("No se pudo enviar la invitación."));
     }
   };
 
@@ -1048,9 +1049,9 @@ export default function AdminModpack() {
     if (!id || !repoUrl) return;
     try {
       await cancelInvite(repoUrl, id, toUuid);
-      toast.success(`Invitación a ${toUsername} cancelada.`);
+      toast.success(t("Invitación a {toUsername} cancelada.", { toUsername }));
     } catch (e: any) {
-      toast.error(e?.message ?? "No se pudo cancelar la invitación.");
+      toast.error(e?.message ?? t("No se pudo cancelar la invitación."));
     }
   };
 
@@ -1059,9 +1060,9 @@ export default function AdminModpack() {
     if (!id || !repoUrl) return;
     try {
       await banFromInstance(repoUrl, id, targetUuid, targetUsername);
-      notify.success(`${targetUsername} bloqueado: ya no puede entrar ni con código ni por invitación.`);
+      notify.success(t("{targetUsername} bloqueado: ya no puede entrar ni con código ni por invitación.", { targetUsername }));
     } catch (e: any) {
-      toast.error(e?.message ?? "No se pudo bloquear.");
+      toast.error(e?.message ?? t("No se pudo bloquear."));
     }
   };
 
@@ -1070,30 +1071,30 @@ export default function AdminModpack() {
     if (!id || !repoUrl) return;
     try {
       await unbanFromInstance(repoUrl, id, targetUuid);
-      toast.success(`${targetUsername} desbloqueado.`);
+      toast.success(t("{targetUsername} desbloqueado.", { targetUsername }));
     } catch (e: any) {
-      toast.error(e?.message ?? "No se pudo desbloquear.");
+      toast.error(e?.message ?? t("No se pudo desbloquear."));
     }
   };
 
   /** Why a player can't be invited (shown in the picker instead of the button). */
   const inviteBlockedReason = (target: string): string | null => {
-    if (target === uuid) return "Eres tú";
-    if (bans[target]) return "Bloqueado";
-    if (accessGrants[target]) return "Ya tiene acceso";
-    if (pendingInvites[target]) return "Ya invitado";
+    if (target === uuid) return t("Eres tú");
+    if (bans[target]) return t("Bloqueado");
+    if (accessGrants[target]) return t("Ya tiene acceso");
+    if (pendingInvites[target]) return t("Ya invitado");
     return null;
   };
   const banBlockedReason = (target: string): string | null => {
-    if (target === uuid) return "Eres tú";
-    if (bans[target]) return "Ya bloqueado";
+    if (target === uuid) return t("Eres tú");
+    if (bans[target]) return t("Ya bloqueado");
     return null;
   };
 
   const stageLabel: Record<PublishProgress["stage"], string> = {
-    hashing: "Calculando hashes (SHA-256)",
-    uploading: "Subiendo archivos nuevos a GitHub",
-    manifest: "Escribiendo manifiesto",
+    hashing: t("Calculando hashes (SHA-256)"),
+    uploading: t("Subiendo archivos nuevos a GitHub"),
+    manifest: t("Escribiendo manifiesto"),
     done: "Completado",
   };
 
@@ -1106,17 +1107,17 @@ export default function AdminModpack() {
   const handlePublish = async () => {
     if (!id || !hasChanges) return;
     if (!version.trim()) {
-      toast.error("Indica el número de versión.");
+      toast.error(t("Indica el número de versión."));
       return;
     }
     const token = getMySource()?.adminToken ?? "";
     const repoUrl = getMySource()?.repoUrl ?? "";
     if (!token) {
-      toast.error("Necesitas un token de GitHub en Ajustes antes de publicar.");
+      toast.error(t("Necesitas un token de GitHub en Ajustes antes de publicar."));
       return;
     }
     if (!repoUrl) {
-      toast.error("Configura la URL del repositorio en Ajustes.");
+      toast.error(t("Configura la URL del repositorio en Ajustes."));
       return;
     }
     const unchanged = existing
@@ -1143,7 +1144,7 @@ export default function AdminModpack() {
           // Selectable: options keep only current optional files; an option
           // left with nothing in it isn't offered.
           const options = g.options
-            .map((o) => ({ ...o, name: o.name.trim() || "Opción", paths: o.paths.filter((p) => validOptionalPaths.has(p)) }))
+            .map((o) => ({ ...o, name: o.name.trim() || t("Opción"), paths: o.paths.filter((p) => validOptionalPaths.has(p)) }))
             .filter((o) => o.paths.length > 0);
           return { ...g, options, paths: Array.from(new Set(options.flatMap((o) => o.paths))) };
         })
@@ -1160,12 +1161,12 @@ export default function AdminModpack() {
         (p) => setPublishProgress(p)
       );
       notify.success(
-        `Publicado v${version} · ${result.uploaded} subido${result.uploaded !== 1 ? "s" : ""} · ${result.reused} reutilizado${result.reused !== 1 ? "s" : ""}`
+        t("Publicado v{version}", { version }) + " · " + tn(result.uploaded, "{n} subido", "{n} subidos") + " · " + tn(result.reused, "{n} reutilizado", "{n} reutilizados")
       );
       loadModpacks();
       setLocation("/admin");
     } catch (e: any) {
-      toast.error(e?.message ?? "Error al publicar");
+      toast.error(e?.message ?? t("Error al publicar"));
     } finally {
       setPublishing(false);
       setPublishProgress(null);
@@ -1177,9 +1178,9 @@ export default function AdminModpack() {
   if (!pack) {
     return (
       <div className="h-full bg-background text-foreground flex flex-col items-center justify-center gap-4">
-        <p className="text-muted-foreground">Modpack no encontrado.</p>
+        <p className="text-muted-foreground">{t("Modpack no encontrado.")}</p>
         <Button variant="outline" onClick={() => setLocation("/admin")}>
-          <ArrowLeft className="mr-2 h-4 w-4" /> Volver
+          <ArrowLeft className="mr-2 h-4 w-4" /> {t("Volver")}
         </Button>
       </div>
     );
@@ -1187,9 +1188,9 @@ export default function AdminModpack() {
 
   const statusMeta: Record<RowStatus, { label: string; rowClass: string; textClass: string; badgeClass: string }> = {
     unchanged: { label: "", rowClass: "bg-white/[0.03] border-transparent hover:bg-white/[0.06]", textClass: "text-gray-100", badgeClass: "" },
-    added: { label: "Nuevo", rowClass: "bg-green-500/[0.07] border-green-500/20", textClass: "text-green-300", badgeClass: "bg-green-500/15 text-green-300" },
-    replaced: { label: "Reemplazado", rowClass: "bg-amber-500/[0.07] border-amber-500/20", textClass: "text-amber-300", badgeClass: "bg-amber-500/15 text-amber-300" },
-    removed: { label: "Eliminado", rowClass: "bg-red-500/[0.07] border-red-500/20 opacity-70", textClass: "text-red-300 line-through", badgeClass: "bg-red-500/15 text-red-300" },
+    added: { label: t("Nuevo"), rowClass: "bg-green-500/[0.07] border-green-500/20", textClass: "text-green-300", badgeClass: "bg-green-500/15 text-green-300" },
+    replaced: { label: t("Reemplazado"), rowClass: "bg-amber-500/[0.07] border-amber-500/20", textClass: "text-amber-300", badgeClass: "bg-amber-500/15 text-amber-300" },
+    removed: { label: t("Eliminado"), rowClass: "bg-red-500/[0.07] border-red-500/20 opacity-70", textClass: "text-red-300 line-through", badgeClass: "bg-red-500/15 text-red-300" },
   };
 
   const totalFiles = activeRows.length;
@@ -1252,21 +1253,21 @@ export default function AdminModpack() {
               <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground flex-wrap">
                 <span className="font-semibold text-gray-200">v{pack.version}</span>
                 <span className="opacity-40">·</span>
-                <span>Minecraft {pack.minecraftVersion}</span>
+                <span>{t("Minecraft {minecraftVersion}", { minecraftVersion: pack.minecraftVersion })}</span>
                 <span className="opacity-40">·</span>
                 <span className="flex items-center gap-1 capitalize">
                   <LoaderIcon loader={pack.loaderType} className="h-3.5 w-3.5" />
                   {pack.loaderType}
                 </span>
                 <span className="opacity-40">·</span>
-                <span>{totalFiles} archivo{totalFiles !== 1 ? "s" : ""}</span>
+                <span>{tn(totalFiles, "{n} archivo", "{n} archivos")}</span>
               </div>
             </div>
             {hasChanges && (
               <div className="hidden md:flex items-center gap-1.5 shrink-0">
-                {stagedAdds.length > 0 && <ChangeChip className="bg-green-500/15 text-green-300">+{stagedAdds.length} nuevo{stagedAdds.length !== 1 ? "s" : ""}</ChangeChip>}
-                {stagedReplacements.size > 0 && <ChangeChip className="bg-amber-500/15 text-amber-300">{stagedReplacements.size} reemplazo{stagedReplacements.size !== 1 ? "s" : ""}</ChangeChip>}
-                {removedPaths.size > 0 && <ChangeChip className="bg-red-500/15 text-red-300">−{removedPaths.size} eliminado{removedPaths.size !== 1 ? "s" : ""}</ChangeChip>}
+                {stagedAdds.length > 0 && <ChangeChip className="bg-green-500/15 text-green-300">{tn(stagedAdds.length, "+{n} nuevo", "+{n} nuevos")}</ChangeChip>}
+                {stagedReplacements.size > 0 && <ChangeChip className="bg-amber-500/15 text-amber-300">{tn(stagedReplacements.size, "{n} reemplazo", "{n} reemplazos")}</ChangeChip>}
+                {removedPaths.size > 0 && <ChangeChip className="bg-red-500/15 text-red-300">{tn(removedPaths.size, "−{n} eliminado", "−{n} eliminados")}</ChangeChip>}
               </div>
             )}
           </div>
@@ -1277,31 +1278,31 @@ export default function AdminModpack() {
             <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)} className="flex-1 min-h-0 flex flex-col gap-3">
               <TabsList className="self-start bg-card/50 border border-white/5">
                 <TabsTrigger value="files" className={TAB_TRIGGER}>
-                  <Files className="h-3.5 w-3.5" /> Archivos
+                  <Files className="h-3.5 w-3.5" /> {t("Archivos")}
                 </TabsTrigger>
                 <TabsTrigger
                   value="content"
                   className={TAB_TRIGGER}
                   disabled={optionalCount === 0}
-                  title={optionalCount === 0 ? "Marca algún archivo como opcional primero" : undefined}
+                  title={optionalCount === 0 ? t("Marca algún archivo como opcional primero") : undefined}
                 >
-                  <Layers className="h-3.5 w-3.5" /> Contenido adicional
+                  <Layers className="h-3.5 w-3.5" /> {t("Contenido adicional")}
                 </TabsTrigger>
                 <TabsTrigger value="changelog" className={TAB_TRIGGER}>
-                  <ScrollText className="h-3.5 w-3.5" /> ChangeLog
+                  <ScrollText className="h-3.5 w-3.5" /> {t("ChangeLog")}
                 </TabsTrigger>
                 <TabsTrigger value="settings" className={TAB_TRIGGER}>
-                  <Settings2 className="h-3.5 w-3.5" /> Ajustes
+                  <Settings2 className="h-3.5 w-3.5" /> {t("Ajustes")}
                 </TabsTrigger>
                 <TabsTrigger value="access" className={TAB_TRIGGER}>
-                  <Users className="h-3.5 w-3.5" /> Acceso
+                  <Users className="h-3.5 w-3.5" /> {t("Acceso")}
                 </TabsTrigger>
               </TabsList>
 
               <TabsContent value="files" className="flex-1 min-h-0 flex flex-col gap-3 mt-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <div className="flex items-center gap-1 text-xs text-muted-foreground flex-wrap px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-white/5 min-w-0">
-                    <Hint label="Carpeta raíz">
+                    <Hint label={t("Carpeta raíz")}>
                       <button
                         type="button"
                         onClick={() => setCurrentFolder([])}
@@ -1324,9 +1325,9 @@ export default function AdminModpack() {
                     ))}
                   </div>
                   {identifiedCount > 0 && (
-                    <span className="text-[11px] text-muted-foreground flex items-center gap-1" title="Archivos reconocidos por su hash en Modrinth">
+                    <span className="text-[11px] text-muted-foreground flex items-center gap-1" title={t("Archivos reconocidos por su hash en Modrinth")}>
                       <ModrinthGlyph className="h-3 w-3 text-[#1bd96a]" />
-                      {identifiedCount} identificado{identifiedCount !== 1 ? "s" : ""}
+                      {tn(identifiedCount, "{n} identificado", "{n} identificados")}
                     </span>
                   )}
                   <div className="ml-auto flex items-center gap-1.5">
@@ -1336,7 +1337,7 @@ export default function AdminModpack() {
                       disabled={publishing}
                       className="h-8 bg-accent hover:bg-accent/90 text-accent-foreground font-bold"
                     >
-                      <ModrinthGlyph className="mr-1.5 h-4 w-4" /> Añadir desde Modrinth
+                      <ModrinthGlyph className="mr-1.5 h-4 w-4" /> {t("Añadir desde Modrinth")}
                     </Button>
                     <Button
                       size="sm"
@@ -1345,13 +1346,13 @@ export default function AdminModpack() {
                       disabled={publishing}
                       className="h-8 border-white/10"
                     >
-                      <Library className="mr-1.5 h-3.5 w-3.5" /> Biblioteca
+                      <Library className="mr-1.5 h-3.5 w-3.5" /> {t("Biblioteca")}
                     </Button>
                     <Button size="sm" variant="outline" className="h-8 border-white/10" disabled={publishing} onClick={() => filesInputRef.current?.click()}>
-                      <FilePlus className="mr-1.5 h-3.5 w-3.5" /> Archivos
+                      <FilePlus className="mr-1.5 h-3.5 w-3.5" /> {t("Archivos")}
                     </Button>
                     <Button size="sm" variant="outline" className="h-8 border-white/10" disabled={publishing} onClick={() => folderInputRef.current?.click()}>
-                      <FolderUp className="mr-1.5 h-3.5 w-3.5" /> Carpeta
+                      <FolderUp className="mr-1.5 h-3.5 w-3.5" /> {t("Carpeta")}
                     </Button>
                   </div>
                 </div>
@@ -1369,7 +1370,7 @@ export default function AdminModpack() {
                         <div className="flex items-center gap-2">
                           <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0" />
                           <p className="text-sm font-semibold text-amber-200 flex-1">
-                            Faltan {missingDeps.length} dependencia{missingDeps.length !== 1 ? "s" : ""} necesaria{missingDeps.length !== 1 ? "s" : ""}
+                            {tn(missingDeps.length, "Falta {n} dependencia necesaria", "Faltan {n} dependencias necesarias")}
                           </p>
                           {missingDeps.length > 1 && (
                             <Button
@@ -1378,7 +1379,7 @@ export default function AdminModpack() {
                               disabled={!!addingDeps || publishing}
                               onClick={() => handleAddMissingDeps(missingDeps.map((d) => d.projectId))}
                             >
-                              {addingDeps === "all" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Añadir todas"}
+                              {addingDeps === "all" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : t("Añadir todas")}
                             </Button>
                           )}
                         </div>
@@ -1389,8 +1390,8 @@ export default function AdminModpack() {
                               <div key={d.projectId} className="flex items-center gap-2 pl-1.5 pr-1 py-1 rounded-lg bg-black/20 border border-white/5">
                                 <ProjectIcon url={info?.iconUrl} title={info?.title ?? "?"} className="h-6 w-6" />
                                 <div className="min-w-0">
-                                  <p className="text-xs font-medium text-gray-100 truncate max-w-[12rem]">{info?.title ?? "Cargando..."}</p>
-                                  <p className="text-[10px] text-muted-foreground truncate max-w-[12rem]">Para {d.requiredBy.join(", ")}</p>
+                                  <p className="text-xs font-medium text-gray-100 truncate max-w-[12rem]">{info?.title ?? t("Cargando...")}</p>
+                                  <p className="text-[10px] text-muted-foreground truncate max-w-[12rem]">{t("Para {join}", { join: d.requiredBy.join(", ") })}</p>
                                 </div>
                                 <Button
                                   size="sm"
@@ -1399,7 +1400,7 @@ export default function AdminModpack() {
                                   disabled={!!addingDeps || publishing}
                                   onClick={() => handleAddMissingDeps([d.projectId])}
                                 >
-                                  {addingDeps === d.projectId ? <Loader2 className="h-3 w-3 animate-spin" /> : <><Plus className="h-3 w-3 mr-0.5" />Añadir</>}
+                                  {addingDeps === d.projectId ? <Loader2 className="h-3 w-3 animate-spin" /> : <><Plus className="h-3 w-3 mr-0.5" />{t("Añadir")}</>}
                                 </Button>
                               </div>
                             );
@@ -1421,7 +1422,7 @@ export default function AdminModpack() {
                         <div className="text-xs text-red-200 space-y-0.5">
                           {conflicts.map((c, i) => (
                             <p key={i}>
-                              <span className="font-semibold">{c.a}</span> es incompatible con <span className="font-semibold">{c.b}</span>.
+                              <span className="font-semibold">{c.a}</span> {t("es incompatible con")} <span className="font-semibold">{c.b}</span>.
                             </p>
                           ))}
                         </div>
@@ -1441,18 +1442,18 @@ export default function AdminModpack() {
                 >
                   {loadingManifest ? (
                     <div className="flex items-center justify-center py-16 text-muted-foreground">
-                      <Loader2 className="h-5 w-5 animate-spin mr-2" /> Cargando archivos publicados...
+                      <Loader2 className="h-5 w-5 animate-spin mr-2" /> {t("Cargando archivos publicados...")}
                     </div>
                   ) : rows.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-2 text-center px-6">
                       <UploadCloud className="h-7 w-7" />
-                      <p className="text-sm">Este modpack no tiene archivos todavía.</p>
-                      <p className="text-xs">Arrastra aquí la carpeta de la instancia, súbela con "Carpeta" o añade mods desde Modrinth.</p>
+                      <p className="text-sm">{t("Este modpack no tiene archivos todavía.")}</p>
+                      <p className="text-xs">{t("Arrastra aquí la carpeta de la instancia, súbela con \"Carpeta\" o añade mods desde Modrinth.")}</p>
                     </div>
                   ) : currentLevel.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-2">
                       <Folder className="h-6 w-6" />
-                      <p className="text-sm">Carpeta vacía.</p>
+                      <p className="text-sm">{t("Carpeta vacía.")}</p>
                     </div>
                   ) : (
                     <div className="flex flex-col gap-1">
@@ -1473,12 +1474,12 @@ export default function AdminModpack() {
                               <span className="truncate flex-1 min-w-0 font-mono text-sm text-gray-100">{entry.name}</span>
                               {entry.changeCount > 0 && (
                                 <span className="text-[10px] font-semibold text-accent shrink-0 px-1.5 py-0.5 rounded-full bg-accent/10">
-                                  {entry.changeCount} cambio{entry.changeCount !== 1 ? "s" : ""}
+                                  {tn(entry.changeCount, "{n} cambio", "{n} cambios")}
                                 </span>
                               )}
-                              <span className="opacity-50 shrink-0">{entry.fileCount} archivo{entry.fileCount !== 1 ? "s" : ""}</span>
+                              <span className="opacity-50 shrink-0">{tn(entry.fileCount, "{n} archivo", "{n} archivos")}</span>
                             </button>
-                            <Hint label="Eliminar carpeta completa">
+                            <Hint label={t("Eliminar carpeta completa")}>
                               <button
                                 type="button"
                                 onClick={() => handleRemoveFolder([...currentFolder, entry.name].join("/"))}
@@ -1504,7 +1505,7 @@ export default function AdminModpack() {
                             return (
                               <div key={row.key} className={cn("flex items-center gap-3 px-3 py-2 text-xs rounded-lg w-full border transition-colors", meta.rowClass)}>
                                 {match && fromLibrary ? (
-                                  <span title="Biblioteca de mods" className="shrink-0">
+                                  <span title={t("Biblioteca de mods")} className="shrink-0">
                                     <ProjectIcon url={match.iconUrl} title={match.title} className="h-9 w-9" />
                                   </span>
                                 ) : match ? (
@@ -1512,7 +1513,7 @@ export default function AdminModpack() {
                                     href={`https://modrinth.com/project/${match.projectId}`}
                                     target="_blank"
                                     rel="noreferrer"
-                                    title="Ver en Modrinth"
+                                    title={t("Ver en Modrinth")}
                                     className="shrink-0"
                                   >
                                     <ProjectIcon url={match.iconUrl} title={match.title} className="h-9 w-9" />
@@ -1539,7 +1540,7 @@ export default function AdminModpack() {
                                         <span className="text-[10px] text-muted-foreground shrink-0 truncate max-w-[10rem]">{versionLabel(match.versionNumber)}</span>
                                         {fromLibrary && (
                                           <span className="shrink-0 flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-accent/15 text-accent">
-                                            <Library className="h-2.5 w-2.5" /> Biblioteca
+                                            <Library className="h-2.5 w-2.5" /> {t("Biblioteca")}
                                           </span>
                                         )}
                                       </div>
@@ -1552,13 +1553,13 @@ export default function AdminModpack() {
                                 {neededBy && row.status !== "removed" && (
                                   <span
                                     className="shrink-0 flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300"
-                                    title={`Necesaria para: ${neededBy.join(", ")}`}
+                                    title={t("Necesaria para: {join}", { join: neededBy.join(", ") })}
                                   >
-                                    <Link2 className="h-2.5 w-2.5" /> Dependencia
+                                    <Link2 className="h-2.5 w-2.5" /> {t("Dependencia")}
                                   </span>
                                 )}
                                 {!row.required && row.status !== "removed" && (
-                                  <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-500/10 text-amber-300">Opcional</span>
+                                  <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-500/10 text-amber-300">{t("Opcional")}</span>
                                 )}
                                 {meta.label && (
                                   <span className={cn("text-[10px] font-semibold uppercase shrink-0 px-1.5 py-0.5 rounded-full", meta.badgeClass)}>{meta.label}</span>
@@ -1573,7 +1574,7 @@ export default function AdminModpack() {
                                           : handleToggleRequired(row.path, row.required)
                                       }
                                       disabled={publishing}
-                                      title={row.required ? "Obligatorio — clic para marcar como opcional" : "Opcional — clic para marcar como obligatorio"}
+                                      title={row.required ? t("Obligatorio — clic para marcar como opcional") : t("Opcional — clic para marcar como obligatorio")}
                                       className={row.required ? "text-muted-foreground hover:text-accent hover:bg-accent/10" : "text-amber-300 hover:bg-amber-500/10"}
                                     >
                                       {row.required ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
@@ -1581,26 +1582,26 @@ export default function AdminModpack() {
                                   )}
                                   {row.status === "unchanged" && (
                                     <>
-                                      <IconAction onClick={() => handleReplaceClick(row.path)} disabled={publishing} title="Reemplazar contenido" className="text-muted-foreground hover:text-accent hover:bg-accent/10">
+                                      <IconAction onClick={() => handleReplaceClick(row.path)} disabled={publishing} title={t("Reemplazar contenido")} className="text-muted-foreground hover:text-accent hover:bg-accent/10">
                                         <RefreshCw className="h-3.5 w-3.5" />
                                       </IconAction>
-                                      <IconAction onClick={() => handleRemoveExisting(row.path)} disabled={publishing} title="Eliminar" className="text-muted-foreground hover:text-destructive hover:bg-destructive/10">
+                                      <IconAction onClick={() => handleRemoveExisting(row.path)} disabled={publishing} title={t("Eliminar")} className="text-muted-foreground hover:text-destructive hover:bg-destructive/10">
                                         <Trash className="h-3.5 w-3.5" />
                                       </IconAction>
                                     </>
                                   )}
                                   {row.status === "replaced" && (
-                                    <IconAction onClick={() => handleUndoReplace(row.path)} disabled={publishing} title="Deshacer reemplazo" className="text-amber-300 hover:bg-amber-500/10">
+                                    <IconAction onClick={() => handleUndoReplace(row.path)} disabled={publishing} title={t("Deshacer reemplazo")} className="text-amber-300 hover:bg-amber-500/10">
                                       <RotateCcw className="h-3.5 w-3.5" />
                                     </IconAction>
                                   )}
                                   {row.status === "removed" && (
-                                    <IconAction onClick={() => handleUndoRemove(row.path)} disabled={publishing} title="Deshacer eliminación" className="text-red-300 hover:bg-red-500/10">
+                                    <IconAction onClick={() => handleUndoRemove(row.path)} disabled={publishing} title={t("Deshacer eliminación")} className="text-red-300 hover:bg-red-500/10">
                                       <RotateCcw className="h-3.5 w-3.5" />
                                     </IconAction>
                                   )}
                                   {row.status === "added" && (
-                                    <IconAction onClick={() => handleUndoAdd(row.addId!)} disabled={publishing} title="Quitar" className="text-green-300 hover:bg-green-500/10">
+                                    <IconAction onClick={() => handleUndoAdd(row.addId!)} disabled={publishing} title={t("Quitar")} className="text-green-300 hover:bg-green-500/10">
                                       <Trash className="h-3.5 w-3.5" />
                                     </IconAction>
                                   )}
@@ -1619,21 +1620,21 @@ export default function AdminModpack() {
                 <div className={cn(GLASS, "p-4 space-y-4")}>
                   <div className="flex items-end gap-2 flex-wrap">
                     <div className="flex-1 min-w-[10rem] space-y-1.5">
-                      <Label className="text-gray-200">Nombre del grupo</Label>
+                      <Label className="text-gray-200">{t("Nombre del grupo")}</Label>
                       <Input
                         value={newGroupName}
                         onChange={(e) => setNewGroupName(e.target.value)}
                         className="bg-background/50 border-white/10 text-white"
-                        placeholder="ej: Shaders ligeros"
+                        placeholder={t("ej: Shaders ligeros")}
                       />
                     </div>
                     <div className="flex-1 min-w-[10rem] space-y-1.5">
-                      <Label className="text-gray-200">Descripción</Label>
+                      <Label className="text-gray-200">{t("Descripción")}</Label>
                       <Input
                         value={newGroupDescription}
                         onChange={(e) => setNewGroupDescription(e.target.value)}
                         className="bg-background/50 border-white/10 text-white"
-                        placeholder="Opcional"
+                        placeholder={t("Opcional")}
                       />
                     </div>
                     <Button
@@ -1641,13 +1642,13 @@ export default function AdminModpack() {
                       disabled={!newGroupName.trim()}
                       className="bg-accent hover:bg-accent/90 text-accent-foreground font-bold shrink-0"
                     >
-                      <Plus className="mr-2 h-4 w-4" /> Crear grupo
+                      <Plus className="mr-2 h-4 w-4" /> {t("Crear grupo")}
                     </Button>
                   </div>
 
                   {optionalGroups.length === 0 ? (
                     <p className="text-sm text-muted-foreground">
-                      Todavía no hay grupos. Crea uno arriba y asígnale archivos opcionales.
+                      {t("Todavía no hay grupos. Crea uno arriba y asígnale archivos opcionales.")}
                     </p>
                   ) : (
                     <div className="space-y-3">
@@ -1659,7 +1660,7 @@ export default function AdminModpack() {
                               onChange={(e) => handleRenameGroup(group.id, { name: e.target.value })}
                               className="h-8 bg-background/50 border-white/10 text-white font-semibold"
                             />
-                            <Hint label="Eliminar grupo">
+                            <Hint label={t("Eliminar grupo")}>
                               <button
                                 type="button"
                                 onClick={() => handleDeleteGroup(group.id)}
@@ -1673,13 +1674,13 @@ export default function AdminModpack() {
                             value={group.description}
                             onChange={(e) => handleRenameGroup(group.id, { description: e.target.value })}
                             className="h-8 bg-background/50 border-white/10 text-gray-300 text-xs"
-                            placeholder="Descripción"
+                            placeholder={t("Descripción")}
                           />
                           <label className="flex items-center justify-between gap-3 rounded-md bg-black/20 px-3 py-2 cursor-pointer">
                             <span className="min-w-0">
-                              <span className="block text-xs font-semibold text-gray-100">Seleccionable</span>
+                              <span className="block text-xs font-semibold text-gray-100">{t("Seleccionable")}</span>
                               <span className="block text-[11px] text-muted-foreground">
-                                El grupo se divide en opciones y el jugador tiene que elegir una (ej: Xaero's o JourneyMap).
+                                {t("El grupo se divide en opciones y el jugador tiene que elegir una (ej: Xaero's o JourneyMap).")}
                               </span>
                             </span>
                             <Switch
@@ -1688,7 +1689,7 @@ export default function AdminModpack() {
                             />
                           </label>
                           {optionalRows.length === 0 ? (
-                            <p className="text-xs text-muted-foreground pt-1">No hay archivos opcionales.</p>
+                            <p className="text-xs text-muted-foreground pt-1">{t("No hay archivos opcionales.")}</p>
                           ) : group.options ? (
                             <div className="space-y-2 pt-1">
                               {group.options.map((option, i) => (
@@ -1704,10 +1705,10 @@ export default function AdminModpack() {
                                         value={option.name}
                                         onChange={(e) => handleRenameOption(group.id, option.id, e.target.value)}
                                         className="h-7 bg-background/50 border-white/10 text-white text-xs font-semibold"
-                                        placeholder={`Opción ${i + 1}`}
+                                        placeholder={t("Opción {value}", { value: i + 1 })}
                                       />
                                       {group.options!.length > 2 && (
-                                        <Hint label="Quitar opción">
+                                        <Hint label={t("Quitar opción")}>
                                           <button
                                             type="button"
                                             onClick={() => handleDeleteOption(group.id, option.id)}
@@ -1735,7 +1736,7 @@ export default function AdminModpack() {
                                 className="w-full border-dashed border-white/15 text-xs"
                                 onClick={() => handleAddOption(group.id)}
                               >
-                                <Plus className="mr-1.5 h-3.5 w-3.5" /> Añadir opción
+                                <Plus className="mr-1.5 h-3.5 w-3.5" /> {t("Añadir opción")}
                               </Button>
                             </div>
                           ) : (
@@ -1762,7 +1763,7 @@ export default function AdminModpack() {
                 <div className={cn(GLASS, "p-5 space-y-4 max-w-2xl")}>
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-1.5">
-                      <Label className="text-gray-200">Nombre</Label>
+                      <Label className="text-gray-200">{t("Nombre")}</Label>
                       <Input
                         value={settingsForm.name}
                         onChange={(e) => setSettingsForm({ ...settingsForm, name: e.target.value })}
@@ -1771,12 +1772,12 @@ export default function AdminModpack() {
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label className="text-gray-200">ID</Label>
+                      <Label className="text-gray-200">{t("ID")}</Label>
                       <Input value={pack.id} disabled className="bg-background/30 border-white/10 text-muted-foreground font-mono" />
                     </div>
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-gray-200">Descripción</Label>
+                    <Label className="text-gray-200">{t("Descripción")}</Label>
                     <Input
                       value={settingsForm.description}
                       onChange={(e) => setSettingsForm({ ...settingsForm, description: e.target.value })}
@@ -1786,7 +1787,7 @@ export default function AdminModpack() {
                   </div>
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-1.5">
-                      <Label className="text-gray-200">URL de logo</Label>
+                      <Label className="text-gray-200">{t("URL de logo")}</Label>
                       <ImageUrlField
                         value={settingsForm.imageUrl}
                         onChange={(url) => setSettingsForm((f) => ({ ...f, imageUrl: url }))}
@@ -1794,7 +1795,7 @@ export default function AdminModpack() {
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label className="text-gray-200">URL de banner</Label>
+                      <Label className="text-gray-200">{t("URL de banner")}</Label>
                       <ImageUrlField
                         value={settingsForm.bannerUrl}
                         onChange={(url) => setSettingsForm((f) => ({ ...f, bannerUrl: url }))}
@@ -1805,10 +1806,9 @@ export default function AdminModpack() {
 
                   <div className="flex items-center justify-between gap-4 border-t border-white/5 pt-4">
                     <div>
-                      <Label className="text-gray-200">Seguridad antiXray</Label>
+                      <Label className="text-gray-200">{t("Seguridad antiXray")}</Label>
                       <p className="text-xs text-muted-foreground max-w-sm mt-0.5">
-                        Elimina automáticamente, en el cliente de cada jugador, cualquier archivo de mods/shaders/resourcepacks
-                        con "xray" en el nombre, y lo filtra también al buscar contenido para añadir.
+                        {t("Elimina automáticamente, en el cliente de cada jugador, cualquier archivo de mods/shaders/resourcepacks con \"xray\" en el nombre, y lo filtra también al buscar contenido para añadir.")}
                       </p>
                     </div>
                     <Switch
@@ -1820,11 +1820,9 @@ export default function AdminModpack() {
 
                   <div className="flex items-center justify-between gap-4 border-t border-white/5 pt-4">
                     <div>
-                      <Label className="text-gray-200">Bloqueo de contenido</Label>
+                      <Label className="text-gray-200">{t("Bloqueo de contenido")}</Label>
                       <p className="text-xs text-muted-foreground max-w-sm mt-0.5">
-                        Los jugadores no podrán añadir mods, shaders ni resource packs desde el gestor de la instancia, y la
-                        app eliminará automáticamente cualquiera que metan a mano en esas carpetas y que no forme parte del
-                        modpack. A ti, como creador, no te afecta.
+                        {t("Los jugadores no podrán añadir mods, shaders ni resource packs desde el gestor de la instancia, y la app eliminará automáticamente cualquiera que metan a mano en esas carpetas y que no forme parte del modpack. A ti, como creador, no te afecta.")}
                       </p>
                     </div>
                     <Switch
@@ -1840,7 +1838,7 @@ export default function AdminModpack() {
                     className="bg-accent hover:bg-accent/90 text-accent-foreground font-bold"
                   >
                     {settingsSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                    {settingsSaving ? "Guardando..." : "Guardar ajustes"}
+                    {settingsSaving ? t("Guardando...") : t("Guardar ajustes")}
                   </Button>
                 </div>
               </TabsContent>
@@ -1848,18 +1846,17 @@ export default function AdminModpack() {
               <TabsContent value="access" className="flex-1 min-h-0 overflow-y-auto mt-0">
                 <div className="space-y-4 max-w-2xl">
                   <div className={cn(GLASS, "p-5 space-y-3")}>
-                    <Label className="text-gray-200">Código de acceso</Label>
+                    <Label className="text-gray-200">{t("Código de acceso")}</Label>
                     <p className="text-xs text-muted-foreground">
-                      Quien lo introduzca en "Añadir" verá esta instancia online. Sin código nadie más
-                      puede verla. Al regenerarlo, el anterior deja de funcionar.
+                      {t("Quien lo introduzca en \"Añadir\" verá esta instancia online. Sin código nadie más puede verla. Al regenerarlo, el anterior deja de funcionar.")}
                     </p>
                     {accessCode ? (
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-lg tracking-[0.3em] bg-background/50 border border-white/10 rounded-lg px-3 py-1.5 text-white select-text">
                           {formatCode(accessCode)}
                         </span>
-                        <Hint label="Copiar código">
-                          <Button variant="outline" size="icon" className="border-white/10" onClick={handleCopyCode} aria-label="Copiar código">
+                        <Hint label={t("Copiar código")}>
+                          <Button variant="outline" size="icon" className="border-white/10" onClick={handleCopyCode} aria-label={t("Copiar código")}>
                             <Copy className="h-4 w-4" />
                           </Button>
                         </Hint>
@@ -1871,13 +1868,13 @@ export default function AdminModpack() {
                           disabled={accessCodeLoading}
                         >
                           {accessCodeLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
-                          Regenerar
+                          {t("Regenerar")}
                         </Button>
                       </div>
                     ) : (
                       <Button onClick={handleGenerateOrRegenerateCode} disabled={accessCodeLoading}>
                         {accessCodeLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <KeyRound className="mr-2 h-4 w-4" />}
-                        Crear código
+                        {t("Crear código")}
                       </Button>
                     )}
                   </div>
@@ -1885,21 +1882,21 @@ export default function AdminModpack() {
                   <div className={cn(GLASS, "p-5 space-y-3")}>
                     <div>
                       <Label className="text-gray-200 flex items-center gap-1.5">
-                        <Send className="h-3.5 w-3.5" /> Invitar a alguien
+                        <Send className="h-3.5 w-3.5" /> {t("Invitar a alguien")}
                       </Label>
                       <p className="text-xs text-muted-foreground mt-1">
-                        Le llega una invitación al launcher: si la acepta, entra igual que con el código.
+                        {t("Le llega una invitación al launcher: si la acepta, entra igual que con el código.")}
                       </p>
                     </div>
                     <PlayerPicker
-                      placeholder="Nombre de Minecraft..."
-                      actionLabel="Invitar"
+                      placeholder={t("Nombre de Minecraft...")}
+                      actionLabel={t("Invitar")}
                       blockedReason={inviteBlockedReason}
                       onPick={handleInvite}
                     />
                     {Object.keys(pendingInvites).length > 0 && (
                       <div className="space-y-1 pt-1">
-                        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Pendientes</p>
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{t("Pendientes")}</p>
                         {Object.entries(pendingInvites).map(([inviteeUuid, inv]) => (
                           <div key={inviteeUuid} className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-white/5">
                             <Head uuid={inviteeUuid} username={inv.username} />
@@ -1913,7 +1910,7 @@ export default function AdminModpack() {
                               className="h-7 px-2 text-xs text-muted-foreground hover:text-white"
                               onClick={() => handleCancelInvite(inviteeUuid, inv.username)}
                             >
-                              Cancelar
+                              {t("Cancelar")}
                             </Button>
                           </div>
                         ))}
@@ -1922,9 +1919,9 @@ export default function AdminModpack() {
                   </div>
 
                   <div className={cn(GLASS, "p-5")}>
-                    <Label className="text-gray-200 mb-3 block">Personas con acceso</Label>
+                    <Label className="text-gray-200 mb-3 block">{t("Personas con acceso")}</Label>
                     {Object.keys(accessGrants).length === 0 ? (
-                      <p className="text-sm text-muted-foreground">Nadie ha entrado todavía.</p>
+                      <p className="text-sm text-muted-foreground">{t("Nadie ha entrado todavía.")}</p>
                     ) : (
                       <div className="space-y-1">
                         {Object.entries(accessGrants).map(([grantUuid, grant]) => (
@@ -1934,24 +1931,24 @@ export default function AdminModpack() {
                             <span className="text-[11px] text-muted-foreground shrink-0">
                               {grant.grantedAt ? new Date(grant.grantedAt).toLocaleDateString() : "—"}
                             </span>
-                            <Hint label="Quitar acceso (podrá volver a entrar con el código)">
+                            <Hint label={t("Quitar acceso (podrá volver a entrar con el código)")}>
                               <Button
                                 variant="ghost"
                                 size="icon"
                                 className="h-7 w-7"
                                 onClick={() => handleRevokeAccess(grantUuid, grant.username)}
-                                aria-label={`Quitar acceso a ${grant.username}`}
+                                aria-label={t("Quitar acceso a {username}", { username: grant.username })}
                               >
                                 <UserX className="h-4 w-4 text-muted-foreground" />
                               </Button>
                             </Hint>
-                            <Hint label="Expulsar y bloquear (no podrá volver a entrar)">
+                            <Hint label={t("Expulsar y bloquear (no podrá volver a entrar)")}>
                               <Button
                                 variant="ghost"
                                 size="icon"
                                 className="h-7 w-7"
                                 onClick={() => handleBan(grantUuid, grant.username)}
-                                aria-label={`Bloquear a ${grant.username}`}
+                                aria-label={t("Bloquear a {username}", { username: grant.username })}
                               >
                                 <Ban className="h-4 w-4 text-destructive" />
                               </Button>
@@ -1965,15 +1962,15 @@ export default function AdminModpack() {
                   <div className={cn(GLASS, "p-5 space-y-3")}>
                     <div>
                       <Label className="text-gray-200 flex items-center gap-1.5">
-                        <Ban className="h-3.5 w-3.5" /> Bloqueados
+                        <Ban className="h-3.5 w-3.5" /> {t("Bloqueados")}
                       </Label>
                       <p className="text-xs text-muted-foreground mt-1">
-                        No pueden entrar a esta instancia de ninguna forma: ni con el código ni por invitación.
+                        {t("No pueden entrar a esta instancia de ninguna forma: ni con el código ni por invitación.")}
                       </p>
                     </div>
                     <PlayerPicker
-                      placeholder="Bloquear a alguien por nombre..."
-                      actionLabel="Bloquear"
+                      placeholder={t("Bloquear a alguien por nombre...")}
+                      actionLabel={t("Bloquear")}
                       actionVariant="destructive"
                       blockedReason={banBlockedReason}
                       onPick={handleBan}
@@ -1993,7 +1990,7 @@ export default function AdminModpack() {
                               className="h-7 px-2 text-xs text-muted-foreground hover:text-white"
                               onClick={() => handleUnban(bannedUuid, ban.username)}
                             >
-                              Desbloquear
+                              {t("Desbloquear")}
                             </Button>
                           </div>
                         ))}
@@ -2009,9 +2006,9 @@ export default function AdminModpack() {
             <div className={cn(GLASS, "relative p-4 space-y-4 overflow-hidden")}>
               <div className="pointer-events-none absolute -bottom-16 -left-16 h-48 w-48 rounded-full bg-accent/10 blur-3xl" />
               <div className="relative space-y-4">
-                <p className="text-sm font-bold text-white">Nueva actualización</p>
+                <p className="text-sm font-bold text-white">{t("Nueva actualización")}</p>
                 <div className="space-y-1.5">
-                  <Label className="text-gray-200 text-xs">Versión</Label>
+                  <Label className="text-gray-200 text-xs">{t("Versión")}</Label>
                   <Input
                     value={version}
                     onChange={(e) => setVersion(e.target.value)}
@@ -2021,21 +2018,21 @@ export default function AdminModpack() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-gray-200 text-xs">Título</Label>
+                  <Label className="text-gray-200 text-xs">{t("Título")}</Label>
                   <Input
                     value={changelogTitle}
                     onChange={(e) => setChangelogTitle(e.target.value)}
                     className="bg-background/50 border-white/10 text-white"
-                    placeholder="ej: Optimización de rendimiento"
+                    placeholder={t("ej: Optimización de rendimiento")}
                     disabled={publishing}
                   />
                 </div>
                 <p className="text-[11px] text-muted-foreground -mt-1">
-                  El texto de la pestaña "ChangeLog" se publica como notas de esta versión.
+                  {t("El texto de la pestaña \"ChangeLog\" se publica como notas de esta versión.")}
                 </p>
 
                 <div className="grid grid-cols-2 gap-1.5">
-                  <Stat value={stagedAdds.length} label="añadidos" className="text-green-300" />
+                  <Stat value={stagedAdds.length} label={t("añadidos")} className="text-green-300" />
                   <Stat value={stagedReplacements.size} label="reemplazados" className="text-amber-300" />
                   <Stat value={removedPaths.size} label="eliminados" className="text-red-300" />
                   <Stat value={optionalCount} label="opcionales" className="text-gray-200" />
@@ -2044,7 +2041,7 @@ export default function AdminModpack() {
                 {missingDeps.length > 0 && !publishing && (
                   <p className="flex items-start gap-1.5 text-[11px] text-amber-300 leading-snug">
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-px" />
-                    Faltan dependencias: algunos mods podrían no arrancar.
+                    {t("Faltan dependencias: algunos mods podrían no arrancar.")}
                   </p>
                 )}
 
@@ -2069,11 +2066,11 @@ export default function AdminModpack() {
                   className="w-full bg-accent hover:bg-accent/90 text-accent-foreground font-bold"
                 >
                   {publishing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                  {publishing ? stageLabel[publishProgress?.stage ?? "hashing"] + "..." : "Lanzar actualización"}
+                  {publishing ? stageLabel[publishProgress?.stage ?? "hashing"] + "..." : t("Lanzar actualización")}
                 </Button>
                 {!hasChanges && !publishing && (
                   <p className="text-[11px] text-muted-foreground text-center">
-                    Añade, reemplaza o elimina algún archivo, o edita los grupos de contenido adicional, para poder publicar.
+                    {t("Añade, reemplaza o elimina algún archivo, o edita los grupos de contenido adicional, para poder publicar.")}
                   </p>
                 )}
               </div>
@@ -2094,8 +2091,8 @@ export default function AdminModpack() {
           open={libraryOpen}
           onOpenChange={setLibraryOpen}
           pack={pack}
-          subtitle={`Añadir al modpack ${pack.name}`}
-          verbs={{ install: "Añadir", installed: "En el modpack", done: "añadido a la actualización" }}
+          subtitle={t("Añadir al modpack {name}", { name: pack.name })}
+          verbs={{ install: t("Añadir"), installed: t("En el modpack"), done: t("añadido a la actualización") }}
           installedMods={activeRows
             .filter((r) => r.path.startsWith("mods/"))
             .map((r) => ({ path: r.path, sha1: r.sha1, mandatory: false }))}

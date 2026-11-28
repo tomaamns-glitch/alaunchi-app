@@ -17,6 +17,7 @@ import {
   listFabricVersions,
 } from "@/services/electron";
 
+import { t } from "@/i18n";
 type LoaderType = "vanilla" | "forge" | "neoforge" | "fabric";
 
 const LOADER_LABELS: Record<LoaderType, string> = {
@@ -42,7 +43,7 @@ function drawSquareIcon(img: HTMLImageElement): string {
   canvas.width = ICON_SIZE;
   canvas.height = ICON_SIZE;
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("No se pudo procesar la imagen.");
+  if (!ctx) throw new Error(t("No se pudo procesar la imagen."));
   const side = Math.min(img.width, img.height);
   const sx = (img.width - side) / 2;
   const sy = (img.height - side) / 2;
@@ -55,10 +56,10 @@ function drawSquareIcon(img: HTMLImageElement): string {
 function resizeImageToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error("No se pudo leer la imagen."));
+    reader.onerror = () => reject(new Error(t("No se pudo leer la imagen.")));
     reader.onload = () => {
       const img = new Image();
-      img.onerror = () => reject(new Error("Imagen no válida."));
+      img.onerror = () => reject(new Error(t("Imagen no válida.")));
       img.onload = () => {
         try {
           resolve(drawSquareIcon(img));
@@ -76,7 +77,7 @@ function resizeImageToDataUrl(file: File): Promise<string> {
 function urlToIconDataUrl(url: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.onerror = () => reject(new Error("No se pudo cargar la imagen por defecto."));
+    img.onerror = () => reject(new Error(t("No se pudo cargar la imagen por defecto.")));
     img.onload = () => {
       try {
         resolve(drawSquareIcon(img));
@@ -96,16 +97,16 @@ const BANNER_H = 384;
 function resizeBannerToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error("No se pudo leer la imagen."));
+    reader.onerror = () => reject(new Error(t("No se pudo leer la imagen.")));
     reader.onload = () => {
       const img = new Image();
-      img.onerror = () => reject(new Error("Imagen no válida."));
+      img.onerror = () => reject(new Error(t("Imagen no válida.")));
       img.onload = () => {
         const canvas = document.createElement("canvas");
         canvas.width = BANNER_W;
         canvas.height = BANNER_H;
         const ctx = canvas.getContext("2d");
-        if (!ctx) return reject(new Error("No se pudo procesar la imagen."));
+        if (!ctx) return reject(new Error(t("No se pudo procesar la imagen.")));
         const targetRatio = BANNER_W / BANNER_H;
         const srcRatio = img.width / img.height;
         let sw = img.width;
@@ -161,7 +162,7 @@ export function NewInstanceDialog({ open, onOpenChange, onCreated }: NewInstance
     setMcVersionsLoading(true);
     listMinecraftVersions()
       .then((versions) => setMcVersions(versions.map((v) => ({ value: v.id, label: v.id }))))
-      .catch(() => toast.error("No se pudo cargar la lista de versiones de Minecraft."))
+      .catch(() => toast.error(t("No se pudo cargar la lista de versiones de Minecraft.")))
       .finally(() => setMcVersionsLoading(false));
   }, [open]);
 
@@ -186,7 +187,7 @@ export function NewInstanceDialog({ open, onOpenChange, onCreated }: NewInstance
         return versions.map((v): VersionOption => ({
           value: v.version,
           label: v.version,
-          badge: v.recommended ? "Recomendada" : v.latest ? "Última" : undefined,
+          badge: v.recommended ? "Recomendada" : v.latest ? t("Última") : undefined,
         }));
       }
       if (loaderType === "neoforge") {
@@ -219,7 +220,7 @@ export function NewInstanceDialog({ open, onOpenChange, onCreated }: NewInstance
         setLoaderVersion(best?.value ?? null);
       })
       .catch(() => {
-        if (!cancelled) toast.error(`No se pudo cargar la lista de versiones de ${LOADER_LABELS[loaderType]}.`);
+        if (!cancelled) toast.error(t("No se pudo cargar la lista de versiones de {value}.", { value: LOADER_LABELS[loaderType] }));
       })
       .finally(() => {
         if (!cancelled) setLoaderVersionsLoading(false);
@@ -237,7 +238,7 @@ export function NewInstanceDialog({ open, onOpenChange, onCreated }: NewInstance
     try {
       setIcon(await resizeImageToDataUrl(file));
     } catch (err: any) {
-      toast.error(err?.message || "No se pudo procesar la imagen.");
+      toast.error(err?.message || t("No se pudo procesar la imagen."));
     }
   };
 
@@ -248,7 +249,7 @@ export function NewInstanceDialog({ open, onOpenChange, onCreated }: NewInstance
     try {
       setBanner(await resizeBannerToDataUrl(file));
     } catch (err: any) {
-      toast.error(err?.message || "No se pudo procesar la imagen.");
+      toast.error(err?.message || t("No se pudo procesar la imagen."));
     }
   };
 
@@ -268,11 +269,11 @@ export function NewInstanceDialog({ open, onOpenChange, onCreated }: NewInstance
         iconDataUrl,
         bannerDataUrl: banner ?? undefined,
       });
-      toast.success(`${instance.name} creada.`);
+      toast.success(t("{name} creada.", { name: instance.name }));
       onOpenChange(false);
       onCreated(instance.id);
     } catch (err: any) {
-      toast.error(err?.message || "No se pudo crear la instancia.");
+      toast.error(err?.message || t("No se pudo crear la instancia."));
     } finally {
       setCreating(false);
     }
@@ -282,8 +283,8 @@ export function NewInstanceDialog({ open, onOpenChange, onCreated }: NewInstance
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md border-transparent bg-gray-500/15 backdrop-blur-xl shadow-[0_8px_24px_rgba(0,0,0,0.35)] sm:rounded-md">
         <DialogHeader>
-          <DialogTitle>Nueva instancia</DialogTitle>
-          <DialogDescription>Crea una instancia local, como en cualquier launcher.</DialogDescription>
+          <DialogTitle>{t("Nueva instancia")}</DialogTitle>
+          <DialogDescription>{t("Crea una instancia local, como en cualquier launcher.")}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
@@ -297,23 +298,23 @@ export function NewInstanceDialog({ open, onOpenChange, onCreated }: NewInstance
                 onClick={() => bannerInputRef.current?.click()}
                 className="group relative block w-full overflow-hidden rounded-md border border-transparent bg-white/[0.06] hover:border-accent/50 transition-colors"
                 style={{ aspectRatio: String(16 / 7) }}
-                title={banner ? "Cambiar banner" : "Elegir banner"}
+                title={banner ? t("Cambiar banner") : t("Elegir banner")}
               >
                 {banner ? (
                   <img src={banner} alt="" className="absolute inset-0 h-full w-full object-cover" />
                 ) : (
-                  <span className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground">Sin banner</span>
+                  <span className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground">{t("Sin banner")}</span>
                 )}
                 <span className="absolute inset-0 flex items-center justify-center gap-1.5 bg-black/50 text-xs font-semibold text-white opacity-0 group-hover:opacity-100 transition-opacity">
-                  <ImagePlus className="h-4 w-4" /> {banner ? "Cambiar banner" : "Elegir banner"}
+                  <ImagePlus className="h-4 w-4" /> {banner ? t("Cambiar banner") : t("Elegir banner")}
                 </span>
               </button>
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 className="group absolute -bottom-6 left-4 h-20 w-20 overflow-hidden rounded-md border-2 border-black/40 bg-black/60 shadow-xl"
-                aria-label="Elegir icono"
-                title="Cambiar foto"
+                aria-label={t("Elegir icono")}
+                title={t("Cambiar foto")}
               >
                 <img src={icon ?? DEFAULT_ICONS[loaderType]} alt="" className="h-full w-full object-cover" />
                 <span className="absolute inset-0 flex items-center justify-center bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -324,35 +325,35 @@ export function NewInstanceDialog({ open, onOpenChange, onCreated }: NewInstance
             <div className="flex justify-end gap-1.5 pt-1 min-h-7">
               {icon && (
                 <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-muted-foreground" onClick={() => setIcon(null)}>
-                  <X className="mr-1 h-3.5 w-3.5" /> Quitar foto
+                  <X className="mr-1 h-3.5 w-3.5" /> {t("Quitar foto")}
                 </Button>
               )}
               {banner && (
                 <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-muted-foreground" onClick={() => setBanner(null)}>
-                  <X className="mr-1 h-3.5 w-3.5" /> Quitar banner
+                  <X className="mr-1 h-3.5 w-3.5" /> {t("Quitar banner")}
                 </Button>
               )}
             </div>
             {!banner && (
               <p className="text-[11px] text-muted-foreground">
-                Sin banner, se usa el fondo animado con el color del icono al entrar en la instancia.
+                {t("Sin banner, se usa el fondo animado con el color del icono al entrar en la instancia.")}
               </p>
             )}
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="instance-name">Nombre</Label>
+            <Label htmlFor="instance-name">{t("Nombre")}</Label>
             <Input
               id="instance-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Mi instancia"
+              placeholder={t("Mi instancia")}
               maxLength={60}
             />
           </div>
 
           <div className="space-y-1.5">
-            <Label>Modloader</Label>
+            <Label>{t("Modloader")}</Label>
             <ToggleGroup
               type="single"
               value={loaderType}
@@ -369,27 +370,27 @@ export function NewInstanceDialog({ open, onOpenChange, onCreated }: NewInstance
           </div>
 
           <div className="space-y-1.5">
-            <Label>Versión de Minecraft</Label>
+            <Label>{t("Versión de Minecraft")}</Label>
             <VersionCombobox
               value={mcVersion}
               onChange={setMcVersion}
               options={mcVersions}
               loading={mcVersionsLoading}
-              placeholder="Elige una versión"
+              placeholder={t("Elige una versión")}
             />
           </div>
 
           {needsLoaderVersion && (
             <div className="space-y-1.5">
-              <Label>Versión de {LOADER_LABELS[loaderType]}</Label>
+              <Label>{t("Versión de {value}", { value: LOADER_LABELS[loaderType] })}</Label>
               <VersionCombobox
                 value={loaderVersion}
                 onChange={setLoaderVersion}
                 options={loaderVersions}
                 loading={loaderVersionsLoading}
                 disabled={!mcVersion}
-                placeholder={mcVersion ? "Elige una versión" : "Elige antes la versión de Minecraft"}
-                emptyText="No hay builds para esta versión de Minecraft."
+                placeholder={mcVersion ? t("Elige una versión") : t("Elige antes la versión de Minecraft")}
+                emptyText={t("No hay builds para esta versión de Minecraft.")}
               />
             </div>
           )}
@@ -397,7 +398,7 @@ export function NewInstanceDialog({ open, onOpenChange, onCreated }: NewInstance
 
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={creating}>
-            Cancelar
+            {t("Cancelar")}
           </Button>
           <Button
             onClick={handleSubmit}
@@ -405,7 +406,7 @@ export function NewInstanceDialog({ open, onOpenChange, onCreated }: NewInstance
             className="bg-accent text-accent-foreground hover:bg-accent/90 border-transparent"
           >
             {creating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Crear instancia
+            {t("Crear instancia")}
           </Button>
         </DialogFooter>
       </DialogContent>

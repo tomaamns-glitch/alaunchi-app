@@ -15,6 +15,7 @@ import { getNicknames } from "@/lib/nicknames";
 import type { ChatMode } from "@/lib/instance-context";
 import { cn } from "@/lib/utils";
 
+import { t } from "@/i18n";
 interface ChatContactRailProps {
   myUuid: string;
   /** Follows the view (see ChatWindow) — decides who the search offers. */
@@ -140,8 +141,8 @@ export function ChatContactRail({
       <div className="flex flex-col gap-1.5 p-2 border-b border-white/5">
         {expanded ? (
           <div className="flex items-center justify-between gap-2">
-            <span className="pl-1 text-xs font-semibold text-gray-200">Chats</span>
-            <Hint label="Contraer">
+            <span className="pl-1 text-xs font-semibold text-gray-200">{t("Chats")}</span>
+            <Hint label={t("Contraer")}>
               <motion.button
                 whileHover={{ scale: 1.08 }}
                 whileTap={{ scale: 0.9 }}
@@ -155,7 +156,7 @@ export function ChatContactRail({
           </div>
         ) : (
           <div className="flex justify-center">
-            <Hint label="Expandir">
+            <Hint label={t("Expandir")}>
               <motion.button
                 whileHover={{ scale: 1.08 }}
                 whileTap={{ scale: 0.9 }}
@@ -181,19 +182,19 @@ export function ChatContactRail({
                   setQuery("");
                 }
               }}
-              placeholder="Buscar..."
-              aria-label="Buscar personas"
+              placeholder={t("Buscar...")}
+              aria-label={t("Buscar personas")}
               className="w-full h-7 rounded-md bg-white/[0.07] pl-7 pr-6 text-xs text-white placeholder:text-muted-foreground outline-none focus:bg-white/[0.14] transition-colors"
             />
             {query && (
-              <Hint label="Borrar búsqueda">
+              <Hint label={t("Borrar búsqueda")}>
                 <button
                   type="button"
                   onClick={() => {
                     setQuery("");
                     searchRef.current?.focus();
                   }}
-                  aria-label="Borrar búsqueda"
+                  aria-label={t("Borrar búsqueda")}
                   className="absolute right-1.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-gray-200 transition-colors"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -248,7 +249,7 @@ export function ChatContactRail({
             )}
             {(entry.unreadCount || 0) > 0 && (
               <span
-                title="Mensajes sin leer"
+                title={t("Mensajes sin leer")}
                 className="absolute right-1.5 top-1/2 -translate-y-1/2 h-2.5 w-2.5 rounded-full bg-sky-400"
               />
             )}
@@ -259,7 +260,7 @@ export function ChatContactRail({
           (roster.length > 0 ? (
             <>
               {expanded && (
-                <p className="px-2 pt-2 pb-1 text-[10px] uppercase tracking-wide text-muted-foreground">Nuevo chat</p>
+                <p className="px-2 pt-2 pb-1 text-[10px] uppercase tracking-wide text-muted-foreground">{t("Nuevo chat")}</p>
               )}
               {roster.map(([uuid, entry]) => (
                 <motion.button
@@ -283,13 +284,13 @@ export function ChatContactRail({
           ) : contacts.length === 0 ? (
             expanded ? (
               <p className="text-[10px] text-muted-foreground p-2 text-center">
-                {search ? "Sin resultados." : "Nadie con quien chatear todavía."}
+                {search ? t("Sin resultados.") : t("Nadie con quien chatear todavía.")}
               </p>
             ) : (
               <div className="flex justify-center py-2">
                 <div
                   className="h-[22px] w-[22px] rounded-md bg-white/5 border border-white/10 flex items-center justify-center text-muted-foreground"
-                  title="No hay nadie con quien chatear"
+                  title={t("No hay nadie con quien chatear")}
                 >
                   <Ghost className="h-3.5 w-3.5" />
                 </div>
@@ -302,7 +303,7 @@ export function ChatContactRail({
         <>
           <button
             type="button"
-            aria-label="Cerrar menú"
+            aria-label={t("Cerrar menú")}
             onClick={() => setContextMenu(null)}
             className="fixed inset-0 z-50 cursor-default"
           />
@@ -319,7 +320,7 @@ export function ChatContactRail({
               className="w-full flex items-center gap-2 text-left px-3 py-1.5 text-xs text-gray-200 hover:bg-white/5 transition-colors"
             >
               {mutedUuids.has(contextMenu.uuid) ? <Bell className="h-3.5 w-3.5 shrink-0" /> : <BellOff className="h-3.5 w-3.5 shrink-0" />}
-              {mutedUuids.has(contextMenu.uuid) ? "Activar notificaciones" : "Silenciar"}
+              {mutedUuids.has(contextMenu.uuid) ? t("Activar notificaciones") : t("Silenciar")}
             </button>
             <button
               type="button"
@@ -330,7 +331,7 @@ export function ChatContactRail({
               className="w-full flex items-center gap-2 text-left px-3 py-1.5 text-xs text-red-400 hover:bg-red-500/10 transition-colors"
             >
               <Trash2 className="h-3.5 w-3.5 shrink-0" />
-              Eliminar conversación
+              {t("Eliminar conversación")}
             </button>
           </div>
         </>
@@ -340,10 +341,10 @@ export function ChatContactRail({
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-xs rounded-md bg-card border border-transparent shadow-2xl p-4 space-y-3">
             <p className="text-sm text-white">
-              ¿Eliminar la conversación con <span className="font-semibold">{confirmDelete.username}</span>?
+              {t("¿Eliminar la conversación con")} <span className="font-semibold">{confirmDelete.username}</span>?
             </p>
             <p className="text-xs text-muted-foreground">
-              Se borra el historial solo para ti — {confirmDelete.username} lo seguirá viendo.
+              {t("Se borra el historial solo para ti — {username} lo seguirá viendo.", { username: confirmDelete.username })}
             </p>
             <div className="flex justify-end gap-2 pt-1">
               <button
@@ -351,14 +352,14 @@ export function ChatContactRail({
                 onClick={() => setConfirmDelete(null)}
                 className="px-3 py-1.5 rounded-md text-xs font-medium text-gray-300 hover:bg-white/5 transition-colors"
               >
-                Cancelar
+                {t("Cancelar")}
               </button>
               <button
                 type="button"
                 onClick={handleDeleteConversation}
                 className="px-3 py-1.5 rounded-md text-xs font-bold bg-red-600 hover:bg-red-500 text-white transition-colors"
               >
-                Eliminar
+                {t("Eliminar")}
               </button>
             </div>
           </div>

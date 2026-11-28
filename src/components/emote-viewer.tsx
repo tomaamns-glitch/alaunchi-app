@@ -16,6 +16,7 @@ import { EmoteAnimation } from "@/lib/emote-animation";
 import type { ParsedEmote } from "@/lib/emotecraft";
 import { cn } from "@/lib/utils";
 
+import { t, localeTag } from "@/i18n";
 interface EmoteViewerProps {
   skinUrl: string;
   emote: ParsedEmote;
@@ -104,7 +105,7 @@ function makeFloor(radius: number, center: Vector3): Mesh {
 }
 
 function formatSeconds(ticks: number): string {
-  return `${(ticks / 20).toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`;
+  return `${(ticks / 20).toLocaleString(localeTag(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`;
 }
 
 /** Plays a parsed .emotecraft on the player's skin, exactly as Minecraft does
@@ -299,7 +300,7 @@ export function EmoteViewer({ skinUrl, emote, width, height, compact = false, cl
           onDoubleClick={frameCamera}
         />
         {!compact && (
-          <Hint label="Recolocar la cámara">
+          <Hint label={t("Recolocar la cámara")}>
             <button
               type="button"
               onClick={frameCamera}
@@ -313,7 +314,7 @@ export function EmoteViewer({ skinUrl, emote, width, height, compact = false, cl
 
       {!compact && (
         <div className="mt-3 flex w-full min-w-0 items-center gap-3">
-          <Hint label={playing ? "Pausar" : "Reproducir"}>
+          <Hint label={playing ? t("Pausar") : t("Reproducir")}>
             <button
               type="button"
               onClick={() => setPlaying((p) => !p)}
@@ -346,7 +347,7 @@ export function EmoteViewer({ skinUrl, emote, width, height, compact = false, cl
             </div>
             {loopStart !== null && loopStart > 0.01 && (
               <div
-                title="Aquí vuelve el bucle"
+                title={t("Aquí vuelve el bucle")}
                 className="absolute top-1/2 h-3 w-0.5 -translate-y-1/2 rounded-full bg-white/50"
                 style={{ left: `${loopStart * 100}%` }}
               />
@@ -366,7 +367,7 @@ export function EmoteViewer({ skinUrl, emote, width, height, compact = false, cl
                   speed === s ? "bg-accent/20 text-accent" : "text-muted-foreground hover:text-gray-200"
                 )}
               >
-                {s.toLocaleString("es-ES")}×
+                {s.toLocaleString(localeTag())}×
               </button>
             ))}
           </div>

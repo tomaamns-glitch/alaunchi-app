@@ -2,33 +2,34 @@ import type { ReactNode } from "react";
 import { ElectricBorder } from "@/components/electric-border";
 import { TracedBorder } from "@/components/traced-border";
 
+import { t } from "@/i18n";
 /** The animated border around a profile card, chosen from decoration-catalog's
  *  FRAME_DECORATIONS. "none" just renders the card as-is. */
 export const DEFAULT_ELECTRIC_COLOR = "#ff9436";
 
 /** The colours offered for the electric frame (Editar perfil → Marco). */
 export const ELECTRIC_COLORS: { color: string; label: string }[] = [
-  { color: "#ff9436", label: "Naranja" },
-  { color: "#ef4444", label: "Rojo" },
-  { color: "#ec4899", label: "Rosa" },
-  { color: "#a855f7", label: "Morado" },
-  { color: "#3b82f6", label: "Azul" },
-  { color: "#22d3ee", label: "Cian" },
-  { color: "#22c55e", label: "Verde" },
-  { color: "#facc15", label: "Amarillo" },
-  { color: "#f5f5f5", label: "Blanco" },
+  { color: "#ff9436", label: t("Naranja") },
+  { color: "#ef4444", label: t("Rojo") },
+  { color: "#ec4899", label: t("Rosa") },
+  { color: "#a855f7", label: t("Morado") },
+  { color: "#3b82f6", label: t("Azul") },
+  { color: "#22d3ee", label: t("Cian") },
+  { color: "#22c55e", label: t("Verde") },
+  { color: "#facc15", label: t("Amarillo") },
+  { color: "#f5f5f5", label: t("Blanco") },
 ];
 
 /** Gradient combinations offered for the "Trazo" frame. */
 export const TRACED_COMBOS: { from: string; to: string; label: string }[] = [
-  { from: "#4ade80", to: "#ff9436", label: "ALaunchi" },
-  { from: "#facc15", to: "#ef4444", label: "Fuego" },
-  { from: "#22d3ee", to: "#3b82f6", label: "Océano" },
-  { from: "#f472b6", to: "#fb923c", label: "Atardecer" },
-  { from: "#a855f7", to: "#22d3ee", label: "Neón" },
-  { from: "#bef264", to: "#15803d", label: "Bosque" },
-  { from: "#ffffff", to: "#7dd3fc", label: "Hielo" },
-  { from: "#ec4899", to: "#8b5cf6", label: "Galaxia" },
+  { from: "#4ade80", to: "#ff9436", label: t("ALaunchi") },
+  { from: "#facc15", to: "#ef4444", label: t("Fuego") },
+  { from: "#22d3ee", to: "#3b82f6", label: t("Océano") },
+  { from: "#f472b6", to: "#fb923c", label: t("Atardecer") },
+  { from: "#a855f7", to: "#22d3ee", label: t("Neón") },
+  { from: "#bef264", to: "#15803d", label: t("Bosque") },
+  { from: "#ffffff", to: "#7dd3fc", label: t("Hielo") },
+  { from: "#ec4899", to: "#8b5cf6", label: t("Galaxia") },
 ];
 export const DEFAULT_TRACED = TRACED_COMBOS[0];
 

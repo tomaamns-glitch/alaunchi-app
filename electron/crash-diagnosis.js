@@ -21,6 +21,7 @@ const fs = require("fs/promises");
 const fsSync = require("fs");
 const path = require("path");
 const zlib = require("zlib");
+const { tm } = require("./i18n");
 
 // ── Zip (just enough to list entries and read a few small ones) ─────────────
 
@@ -29,7 +30,7 @@ function parseCentralDirectory(buf, cdOffset, cdSize, count) {
   let p = cdOffset;
   const end = cdOffset + cdSize;
   for (let i = 0; i < count && p + 46 <= end; i++) {
-    if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error("directorio central inválido");
+    if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error(tm("directorio central inválido"));
     const method = buf.readUInt16LE(p + 10);
     const compSize = buf.readUInt32LE(p + 20);
     const size = buf.readUInt32LE(p + 24);
@@ -54,7 +55,7 @@ function findEocd(tail) {
 function inflateEntry(method, data) {
   if (method === 0) return data;
   if (method === 8) return zlib.inflateRawSync(data);
-  throw new Error(`compresión ${method} no soportada`);
+  throw new Error(tm("compresión {method} no soportada", { method }));
 }
 
 /** A zip on disk: entry names + read(name) for small entries. Throws on a damaged file. */
@@ -62,17 +63,17 @@ async function openZipFile(filePath) {
   const fh = await fs.open(filePath, "r");
   try {
     const { size } = await fh.stat();
-    if (size < 22) throw new Error("archivo demasiado pequeño para ser un zip");
+    if (size < 22) throw new Error(tm("archivo demasiado pequeño para ser un zip"));
     const tailLen = Math.min(size, 65557);
     const tail = Buffer.alloc(tailLen);
     await fh.read(tail, 0, tailLen, size - tailLen);
     const e = findEocd(tail);
-    if (e < 0) throw new Error("no se encuentra el final del zip (archivo cortado o dañado)");
+    if (e < 0) throw new Error(tm("no se encuentra el final del zip (archivo cortado o dañado)"));
     const count = tail.readUInt16LE(e + 10);
     const cdSize = tail.readUInt32LE(e + 12);
     const cdOffset = tail.readUInt32LE(e + 16);
     if (cdOffset === 0xffffffff || count === 0xffff) throw new Error("zip64");
-    if (cdOffset + cdSize > size) throw new Error("el índice del zip apunta fuera del archivo (dañado)");
+    if (cdOffset + cdSize > size) throw new Error(tm("el índice del zip apunta fuera del archivo (dañado)"));
     const cd = Buffer.alloc(cdSize);
     await fh.read(cd, 0, cdSize, cdOffset);
     const entries = parseCentralDirectory(cd, 0, cdSize, count);
@@ -81,7 +82,7 @@ async function openZipFile(filePath) {
       if (!ent) return null;
       const header = Buffer.alloc(30);
       await fh.read(header, 0, 30, ent.localOffset);
-      if (header.readUInt32LE(0) !== 0x04034b50) throw new Error(`entrada dañada: ${name}`);
+      if (header.readUInt32LE(0) !== 0x04034b50) throw new Error(tm("entrada dañada: {name}", { name }));
       const dataStart = ent.localOffset + 30 + header.readUInt16LE(26) + header.readUInt16LE(28);
       const data = Buffer.alloc(ent.compSize);
       await fh.read(data, 0, ent.compSize, dataStart);
@@ -97,7 +98,7 @@ async function openZipFile(filePath) {
 /** Same for a jar nested inside another (already in memory). */
 function openZipBuffer(buf) {
   const e = findEocd(buf.subarray(Math.max(0, buf.length - 65557)));
-  if (e < 0) throw new Error("zip anidado dañado");
+  if (e < 0) throw new Error(tm("zip anidado dañado"));
   const base = Math.max(0, buf.length - 65557);
   const count = buf.readUInt16LE(base + e + 10);
   const cdSize = buf.readUInt32LE(base + e + 12);
@@ -397,14 +398,14 @@ function matchesMavenRange(range, mc) {
 // ── Crash detection (end of a session) ───────────────────────────────────────
 
 const LOG_CRASH_MARKERS = [
-  { re: /---- Minecraft Crash Report ----/, reason: "Minecraft generó un informe de error" },
-  { re: /#@!@# Game crashed!/, reason: "Minecraft generó un informe de error" },
-  { re: /Mod resolution encountered an incompatible mod set|Incompatible mods? found/i, reason: "Fabric no pudo cargar los mods (incompatibles o falta alguno)" },
-  { re: /Missing or unsupported mandatory dependencies/i, reason: "Faltan dependencias obligatorias de algún mod" },
-  { re: /Error: Could not find or load main class/i, reason: "No se encontró la clase principal (loader dañado)" },
-  { re: /Error occurred during initialization of VM|Could not reserve enough space for (?:the )?object heap/i, reason: "Java no pudo arrancar" },
-  { re: /Uncaught exception in thread "main"|Exception in thread "main"/, reason: "Error al arrancar el juego" },
-  { re: /java\.lang\.OutOfMemoryError/, reason: "Se quedó sin memoria" },
+  { re: /---- Minecraft Crash Report ----/, reason: tm("Minecraft generó un informe de error") },
+  { re: /#@!@# Game crashed!/, reason: tm("Minecraft generó un informe de error") },
+  { re: /Mod resolution encountered an incompatible mod set|Incompatible mods? found/i, reason: tm("Fabric no pudo cargar los mods (incompatibles o falta alguno)") },
+  { re: /Missing or unsupported mandatory dependencies/i, reason: tm("Faltan dependencias obligatorias de algún mod") },
+  { re: /Error: Could not find or load main class/i, reason: tm("No se encontró la clase principal (loader dañado)") },
+  { re: /Error occurred during initialization of VM|Could not reserve enough space for (?:the )?object heap/i, reason: tm("Java no pudo arrancar") },
+  { re: /Uncaught exception in thread "main"|Exception in thread "main"/, reason: tm("Error al arrancar el juego") },
+  { re: /java\.lang\.OutOfMemoryError/, reason: tm("Se quedó sin memoria") },
 ];
 
 async function readTail(filePath, maxBytes) {
@@ -476,10 +477,10 @@ async function detectCrash({ instanceDir, startedAt }) {
     const description = /^Description:\s*(.+)$/m.exec(text)?.[1]?.trim() || null;
     // F3 + C held down: the player closed it on purpose. Not a crash, not a clean exit either.
     if (/Manually triggered debug crash/i.test(description || "")) return { crashed: false, manual: true };
-    return { crashed: true, reason: "Minecraft generó un informe de error", description, file: report.path };
+    return { crashed: true, reason: tm("Minecraft generó un informe de error"), description, file: report.path };
   }
   const jvm = await newestFile(instanceDir, /^hs_err_pid\d+\.log$/i, since);
-  if (jvm) return { crashed: true, reason: "Java se cerró por un error grave", description: null, file: jvm.path };
+  if (jvm) return { crashed: true, reason: tm("Java se cerró por un error grave"), description: null, file: jvm.path };
   const log = await readTail(path.join(instanceDir, "launch.log"), 512 * 1024);
   for (const { re, reason } of LOG_CRASH_MARKERS) {
     if (re.test(log)) return { crashed: true, reason, description: null, file: null };
@@ -505,47 +506,47 @@ const IGNORED_FRAME_PREFIXES = [
 // this turns "NoClassDefFoundError: dev/architectury/..." into "falta Architectury"
 // and gives the Modrinth slug to install it. `forgeSlug` = the port Forge/NeoForge use.
 const KNOWN_LIBS = [
-  { prefixes: ["dev/architectury/"], id: "architectury", name: "Architectury API", slug: "architectury-api" },
-  { prefixes: ["me/shedaniel/clothconfig2/", "me/shedaniel/autoconfig/", "me/shedaniel/cloth/"], id: "cloth-config", name: "Cloth Config API", slug: "cloth-config" },
-  { prefixes: ["software/bernie/geckolib"], id: "geckolib", name: "GeckoLib", slug: "geckolib" },
-  { prefixes: ["net/fabricmc/fabric/"], id: "fabric-api", name: "Fabric API", slug: "fabric-api", forgeSlug: "forgified-fabric-api" },
-  { prefixes: ["net/fabricmc/language/kotlin/"], id: "fabric-language-kotlin", name: "Fabric Language Kotlin", slug: "fabric-language-kotlin" },
-  { prefixes: ["kotlin/", "kotlinx/"], id: "kotlin", name: "Kotlin", slug: "fabric-language-kotlin", forgeSlug: "kotlin-for-forge", modId: { fabric: "fabric-language-kotlin", quilt: "fabric-language-kotlin", forge: "kotlinforforge", neoforge: "kotlinforforge" } },
-  { prefixes: ["thedarkcolour/kotlinforforge/"], id: "kotlinforforge", name: "Kotlin for Forge", slug: "kotlin-for-forge" },
-  { prefixes: ["top/theillusivec4/curios/"], id: "curios", name: "Curios API", slug: "curios" },
-  { prefixes: ["dev/emi/trinkets/"], id: "trinkets", name: "Trinkets", slug: "trinkets" },
-  { prefixes: ["net/blay09/mods/balm/"], id: "balm", name: "Balm", slug: "balm" },
-  { prefixes: ["fuzs/puzzleslib/"], id: "puzzleslib", name: "Puzzles Lib", slug: "puzzles-lib" },
-  { prefixes: ["fuzs/forgeconfigapiport/", "net/minecraftforge/fml/config/"], id: "forgeconfigapiport", name: "Forge Config API Port", slug: "forge-config-api-port", onlyFabric: true },
-  { prefixes: ["vazkii/patchouli/"], id: "patchouli", name: "Patchouli", slug: "patchouli" },
+  { prefixes: ["dev/architectury/"], id: "architectury", name: tm("Architectury API"), slug: "architectury-api" },
+  { prefixes: ["me/shedaniel/clothconfig2/", "me/shedaniel/autoconfig/", "me/shedaniel/cloth/"], id: "cloth-config", name: tm("Cloth Config API"), slug: "cloth-config" },
+  { prefixes: ["software/bernie/geckolib"], id: "geckolib", name: tm("GeckoLib"), slug: "geckolib" },
+  { prefixes: ["net/fabricmc/fabric/"], id: "fabric-api", name: tm("Fabric API"), slug: "fabric-api", forgeSlug: "forgified-fabric-api" },
+  { prefixes: ["net/fabricmc/language/kotlin/"], id: "fabric-language-kotlin", name: tm("Fabric Language Kotlin"), slug: "fabric-language-kotlin" },
+  { prefixes: ["kotlin/", "kotlinx/"], id: "kotlin", name: tm("Kotlin"), slug: "fabric-language-kotlin", forgeSlug: "kotlin-for-forge", modId: { fabric: "fabric-language-kotlin", quilt: "fabric-language-kotlin", forge: "kotlinforforge", neoforge: "kotlinforforge" } },
+  { prefixes: ["thedarkcolour/kotlinforforge/"], id: "kotlinforforge", name: tm("Kotlin for Forge"), slug: "kotlin-for-forge" },
+  { prefixes: ["top/theillusivec4/curios/"], id: "curios", name: tm("Curios API"), slug: "curios" },
+  { prefixes: ["dev/emi/trinkets/"], id: "trinkets", name: tm("Trinkets"), slug: "trinkets" },
+  { prefixes: ["net/blay09/mods/balm/"], id: "balm", name: tm("Balm"), slug: "balm" },
+  { prefixes: ["fuzs/puzzleslib/"], id: "puzzleslib", name: tm("Puzzles Lib"), slug: "puzzles-lib" },
+  { prefixes: ["fuzs/forgeconfigapiport/", "net/minecraftforge/fml/config/"], id: "forgeconfigapiport", name: tm("Forge Config API Port"), slug: "forge-config-api-port", onlyFabric: true },
+  { prefixes: ["vazkii/patchouli/"], id: "patchouli", name: tm("Patchouli"), slug: "patchouli" },
   { prefixes: ["io/wispforest/owo/"], id: "owo", name: "oωo", slug: "owo-lib" },
-  { prefixes: ["dev/isxander/yacl3/", "dev/isxander/yacl/"], id: "yet_another_config_lib_v3", name: "YetAnotherConfigLib", slug: "yacl" },
-  { prefixes: ["com/teamresourceful/resourcefullib/"], id: "resourcefullib", name: "Resourceful Lib", slug: "resourceful-lib" },
-  { prefixes: ["com/teamresourceful/resourcefulconfig/"], id: "resourcefulconfig", name: "Resourceful Config", slug: "resourceful-config" },
-  { prefixes: ["com/github/alexthe666/citadel/"], id: "citadel", name: "Citadel", slug: "citadel" },
-  { prefixes: ["terrablender/"], id: "terrablender", name: "TerraBlender", slug: "terrablender" },
-  { prefixes: ["mezz/jei/"], id: "jei", name: "Just Enough Items", slug: "jei" },
-  { prefixes: ["com/terraformersmc/modmenu/"], id: "modmenu", name: "Mod Menu", slug: "modmenu" },
+  { prefixes: ["dev/isxander/yacl3/", "dev/isxander/yacl/"], id: "yet_another_config_lib_v3", name: tm("YetAnotherConfigLib"), slug: "yacl" },
+  { prefixes: ["com/teamresourceful/resourcefullib/"], id: "resourcefullib", name: tm("Resourceful Lib"), slug: "resourceful-lib" },
+  { prefixes: ["com/teamresourceful/resourcefulconfig/"], id: "resourcefulconfig", name: tm("Resourceful Config"), slug: "resourceful-config" },
+  { prefixes: ["com/github/alexthe666/citadel/"], id: "citadel", name: tm("Citadel"), slug: "citadel" },
+  { prefixes: ["terrablender/"], id: "terrablender", name: tm("TerraBlender"), slug: "terrablender" },
+  { prefixes: ["mezz/jei/"], id: "jei", name: tm("Just Enough Items"), slug: "jei" },
+  { prefixes: ["com/terraformersmc/modmenu/"], id: "modmenu", name: tm("Mod Menu"), slug: "modmenu" },
   { prefixes: ["dev/kosmx/playeranim/", "dev/kosmx/playerAnim/"], id: "playeranimator", name: "playerAnimator", slug: "playeranimator" },
-  { prefixes: ["com/mrcrayfish/framework/"], id: "framework", name: "Framework", slug: null },
-  { prefixes: ["net/mehvahdjukaar/moonlight/"], id: "moonlight", name: "Moonlight Lib", slug: "moonlight" },
-  { prefixes: ["dev/onyxstudios/cca/", "org/ladysnake/cca/"], id: "cardinal-components", name: "Cardinal Components API", slug: "cardinal-components-api" },
-  { prefixes: ["com/llamalad7/mixinextras/"], id: "mixinextras", name: "MixinExtras", slug: null },
-  { prefixes: ["net/darkhax/bookshelf/"], id: "bookshelf", name: "Bookshelf", slug: "bookshelf-lib" },
-  { prefixes: ["com/blamejared/crafttweaker/"], id: "crafttweaker", name: "CraftTweaker", slug: "crafttweaker" },
-  { prefixes: ["snownee/kiwi/"], id: "kiwi", name: "Kiwi", slug: "kiwi" },
-  { prefixes: ["me/fzzyhmstrs/fzzy_config/"], id: "fzzy_config", name: "Fzzy Config", slug: "fzzy-config" },
-  { prefixes: ["eu/midnightdust/lib/"], id: "midnightlib", name: "MidnightLib", slug: "midnightlib" },
-  { prefixes: ["com/natamus/collective/"], id: "collective", name: "Collective", slug: "collective" },
-  { prefixes: ["dev/latvian/mods/kubejs/"], id: "kubejs", name: "KubeJS", slug: "kubejs" },
-  { prefixes: ["dev/latvian/mods/rhino/"], id: "rhino", name: "Rhino", slug: "rhino" },
-  { prefixes: ["mod/azure/azurelib/"], id: "azurelib", name: "AzureLib", slug: "azurelib" },
-  { prefixes: ["team/lodestar/lodestone/"], id: "lodestone", name: "Lodestone", slug: "lodestone" },
+  { prefixes: ["com/mrcrayfish/framework/"], id: "framework", name: tm("Framework"), slug: null },
+  { prefixes: ["net/mehvahdjukaar/moonlight/"], id: "moonlight", name: tm("Moonlight Lib"), slug: "moonlight" },
+  { prefixes: ["dev/onyxstudios/cca/", "org/ladysnake/cca/"], id: "cardinal-components", name: tm("Cardinal Components API"), slug: "cardinal-components-api" },
+  { prefixes: ["com/llamalad7/mixinextras/"], id: "mixinextras", name: tm("MixinExtras"), slug: null },
+  { prefixes: ["net/darkhax/bookshelf/"], id: "bookshelf", name: tm("Bookshelf"), slug: "bookshelf-lib" },
+  { prefixes: ["com/blamejared/crafttweaker/"], id: "crafttweaker", name: tm("CraftTweaker"), slug: "crafttweaker" },
+  { prefixes: ["snownee/kiwi/"], id: "kiwi", name: tm("Kiwi"), slug: "kiwi" },
+  { prefixes: ["me/fzzyhmstrs/fzzy_config/"], id: "fzzy_config", name: tm("Fzzy Config"), slug: "fzzy-config" },
+  { prefixes: ["eu/midnightdust/lib/"], id: "midnightlib", name: tm("MidnightLib"), slug: "midnightlib" },
+  { prefixes: ["com/natamus/collective/"], id: "collective", name: tm("Collective"), slug: "collective" },
+  { prefixes: ["dev/latvian/mods/kubejs/"], id: "kubejs", name: tm("KubeJS"), slug: "kubejs" },
+  { prefixes: ["dev/latvian/mods/rhino/"], id: "rhino", name: tm("Rhino"), slug: "rhino" },
+  { prefixes: ["mod/azure/azurelib/"], id: "azurelib", name: tm("AzureLib"), slug: "azurelib" },
+  { prefixes: ["team/lodestar/lodestone/"], id: "lodestone", name: tm("Lodestone"), slug: "lodestone" },
   { prefixes: ["me/lucko/fabric/api/permissions/"], id: "fabric-permissions-api-v0", name: "fabric-permissions-api", slug: "fabric-permissions-api" },
-  { prefixes: ["com/simibubi/create/"], id: "create", name: "Create", slug: "create" },
-  { prefixes: ["net/caffeinemc/mods/sodium/", "me/jellysquid/mods/sodium/"], id: "sodium", name: "Sodium", slug: "sodium" },
-  { prefixes: ["net/irisshaders/iris/", "net/coderbot/iris/"], id: "iris", name: "Iris", slug: "iris" },
-  { prefixes: ["org/embeddedt/embeddium/"], id: "embeddium", name: "Embeddium", slug: "embeddium" },
+  { prefixes: ["com/simibubi/create/"], id: "create", name: tm("Create"), slug: "create" },
+  { prefixes: ["net/caffeinemc/mods/sodium/", "me/jellysquid/mods/sodium/"], id: "sodium", name: tm("Sodium"), slug: "sodium" },
+  { prefixes: ["net/irisshaders/iris/", "net/coderbot/iris/"], id: "iris", name: tm("Iris"), slug: "iris" },
+  { prefixes: ["org/embeddedt/embeddium/"], id: "embeddium", name: tm("Embeddium"), slug: "embeddium" },
 ];
 
 /** Known Modrinth slug for a mod id that isn't its own slug (deps declared in mods.toml / fabric.mod.json). */
@@ -583,12 +584,12 @@ const SLUG_FOR_ID = {
 const KNOWN_CONFLICTS = [
   { a: ["optifine", "optifabric"], b: ["sodium", "embeddium", "rubidium", "magnesium"], drop: "a", why: "OptiFine reescribe el mismo motor de render que {b}: juntos el juego se cierra al arrancar o al entrar al mundo. Quita OptiFine (con {b} + Iris/Oculus tienes shaders igual)." },
   { a: ["optifine", "optifabric"], b: ["iris", "oculus"], drop: "a", why: "OptiFine y {b} cargan shaders cada uno a su manera y chocan. Usa solo {b}." },
-  { a: ["rubidium"], b: ["embeddium"], drop: "a", why: "Rubidium y Embeddium son el mismo mod (Embeddium es su continuación). Deja solo Embeddium." },
+  { a: ["rubidium"], b: ["embeddium"], drop: "a", why: tm("Rubidium y Embeddium son el mismo mod (Embeddium es su continuación). Deja solo Embeddium.") },
   { a: ["magnesium"], b: ["embeddium", "rubidium"], drop: "a", why: "Magnesium es una versión antigua de {b}. Deja solo {b}." },
-  { a: ["phosphor"], b: ["starlight"], drop: "a", why: "Phosphor y Starlight reescriben el mismo motor de luz. Deja solo Starlight." },
-  { a: ["starlight"], b: ["moonrise"], drop: "a", why: "Moonrise ya incluye Starlight. Quita Starlight." },
+  { a: ["phosphor"], b: ["starlight"], drop: "a", why: tm("Phosphor y Starlight reescriben el mismo motor de luz. Deja solo Starlight.") },
+  { a: ["starlight"], b: ["moonrise"], drop: "a", why: tm("Moonrise ya incluye Starlight. Quita Starlight.") },
   { a: ["betterfps"], b: ["optifine", "sodium", "embeddium"], drop: "a", why: "BetterFPS es antiguo y choca con {b}." },
-  { a: ["oculus"], b: ["iris"], drop: "a", why: "Oculus es Iris para Forge: no hacen falta los dos. Deja el que corresponda a tu loader." },
+  { a: ["oculus"], b: ["iris"], drop: "a", why: tm("Oculus es Iris para Forge: no hacen falta los dos. Deja el que corresponda a tu loader.") },
 ];
 
 /** Takes every secret out of text meant to be copied/shared (hs_err files hold the whole command line). */
@@ -622,7 +623,7 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
   const modsDir = path.join(instanceDir, "mods");
 
   // 1) What the crash says ─────────────────────────────────────────────────
-  onProgress("Leyendo el informe del error", 0.02);
+  onProgress(tm("Leyendo el informe del error"), 0.02);
   // Recent crash reports, newest first, each with its "Description:" (near the top).
   // F3 + C reports ("Manually triggered debug crash") are skipped: they say nothing.
   const recentReports = [];
@@ -660,7 +661,7 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
   } catch {}
   const mods = []; // { file, rel, info, mtimeMs, damaged }
   for (let i = 0; i < jars.length; i++) {
-    onProgress(`Analizando mods (${i + 1}/${jars.length})`, 0.05 + 0.35 * (i / Math.max(1, jars.length)));
+    onProgress(tm("Analizando mods ({value}/{jarsCount})", { value: i + 1, jarsCount: jars.length }), 0.05 + 0.35 * (i / Math.max(1, jars.length)));
     const file = path.join(modsDir, jars[i]);
     const rel = `mods/${jars[i]}`;
     const st = await fs.stat(file).catch(() => null);
@@ -691,7 +692,7 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
   const modForId = (id) => byId.get(id)?.[0] || null;
   const disableFix = (list, label) => ({
     kind: "disable-mods",
-    label: label || (list.length === 1 ? `Desactivar ${nameOf(list[0])}` : `Desactivar ${list.length} mods`),
+    label: label || (list.length === 1 ? tm("Desactivar {nameOf}", { nameOf: nameOf(list[0]) }) : tm("Desactivar {listCount} mods", { listCount: list.length })),
     paths: list.map((m) => m.rel),
   });
   // Download a missing mod from Modrinth (resolved by the renderer for this MC + loader;
@@ -699,7 +700,7 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
   const canInstall = !!ctx.canInstallContent && !!mc && loader !== "vanilla";
   const installFix = (modId, name, slug) =>
     canInstall && modId && !LOADER_BUILTIN_IDS.has(modId)
-      ? { kind: "install-mod", label: `Instalar ${name || modId}`, modId, name: name || modId, slug: slug || SLUG_FOR_ID[modId] || modId, mcVersion: mc, loader }
+      ? { kind: "install-mod", label: tm("Instalar {value}", { value: name || modId }), modId, name: name || modId, slug: slug || SLUG_FOR_ID[modId] || modId, mcVersion: mc, loader }
       : null;
   /** Primary fix + the other one as altFix (install the missing piece, or turn off who asks for it). */
   const withInstall = (install, disable) => (install ? { fix: install, altFix: disable } : { fix: disable });
@@ -711,10 +712,10 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
       key: `damaged:${m.rel}`,
       severity: "critical",
       category: "files",
-      title: `El mod ${path.basename(m.rel)} está dañado`,
-      detail: `No se puede leer como un .jar (${m.damaged}). Suele pasar cuando una descarga o una copia se corta a medias.`,
+      title: tm("El mod {rel} está dañado", { rel: path.basename(m.rel) }),
+      detail: tm("No se puede leer como un .jar ({damaged}). Suele pasar cuando una descarga o una copia se corta a medias.", { damaged: m.damaged }),
       fix: fromPack && ctx.canRepairFromSource
-        ? { kind: "repair-files", label: "Volver a descargar" }
+        ? { kind: "repair-files", label: tm("Volver a descargar") }
         : disableFix([m], "Desactivarlo"),
     });
   }
@@ -730,9 +731,9 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
       key: `dup:${id}`,
       severity: "critical",
       category: "mods",
-      title: `${nameOf(keep)} está instalado ${uniq.length} veces`,
-      detail: `Hay varias versiones del mismo mod (${uniq.map((m) => path.basename(m.rel)).join(", ")}). El juego no arranca con duplicados. Se conserva ${path.basename(keep.rel)}.`,
-      fix: disableFix(extra, extra.length === 1 ? `Desactivar ${path.basename(extra[0].rel)}` : `Desactivar ${extra.length} copias`),
+      title: tm("{keep} está instalado {uniqCount} veces", { keep: nameOf(keep), uniqCount: uniq.length }),
+      detail: tm("Hay varias versiones del mismo mod ({join}). El juego no arranca con duplicados. Se conserva {rel}.", { join: uniq.map((m) => path.basename(m.rel)).join(", "), rel: path.basename(keep.rel) }),
+      fix: disableFix(extra, extra.length === 1 ? tm("Desactivar {rel}", { rel: path.basename(extra[0].rel) }) : tm("Desactivar {extraCount} copias", { extraCount: extra.length })),
     });
   }
 
@@ -755,8 +756,8 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
       key: `loader:${m.rel}`,
       severity: "critical",
       category: "mods",
-      title: `${nameOf(m)} es un mod de ${wrong}`,
-      detail: `Esta instancia usa ${loader === "neoforge" ? "NeoForge" : loader === "forge" ? "Forge" : loader === "quilt" ? "Quilt" : "Fabric"}, y este mod está hecho para ${wrong}. Busca la versión correcta del mod o quítalo.`,
+      title: tm("{m} es un mod de {wrong}", { m: nameOf(m), wrong }),
+      detail: tm("Esta instancia usa {value}, y este mod está hecho para {wrong}. Busca la versión correcta del mod o quítalo.", { value: loader === "neoforge" ? "NeoForge" : loader === "forge" ? "Forge" : loader === "quilt" ? "Quilt" : "Fabric", wrong }),
       fix: disableFix([m], "Desactivarlo"),
     });
   }
@@ -771,8 +772,8 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
         key: `mcver:${m.rel}`,
         severity: "likely",
         category: "mods",
-        title: `${mi.name} no es para Minecraft ${mc}`,
-        detail: `El mod pide Minecraft ${Array.isArray(mi.minecraft) ? mi.minecraft.join(" o ") : mi.minecraft}. Descarga la versión del mod para ${mc}.`,
+        title: tm("{name} no es para Minecraft {mc}", { name: mi.name, mc }),
+        detail: tm("El mod pide Minecraft {value}. Descarga la versión del mod para {mc}.", { value: Array.isArray(mi.minecraft) ? mi.minecraft.join(" o ") : mi.minecraft, mc }),
         fix: disableFix([m], "Desactivarlo"),
       });
     }
@@ -789,9 +790,9 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
           key: `missing:${mi.id}:${dep.id}`,
           severity: "critical",
           category: "mods",
-          title: `${mi.name} necesita ${dep.id}, que no está instalado`,
-          detail: `Instala "${dep.id}"${dep.range && dep.range !== "*" ? ` (versión ${Array.isArray(dep.range) ? dep.range.join(" o ") : dep.range})` : ""} o desactiva ${mi.name}.`,
-          ...withInstall(installFix(dep.id), disableFix([m], `Desactivar ${mi.name}`)),
+          title: tm("{name} necesita {id}, que no está instalado", { name: mi.name, id: dep.id }),
+          detail: tm("Instala \"{id}\"{value} o desactiva {name}.", { id: dep.id, value: dep.range && dep.range !== "*" ? ` (versión ${Array.isArray(dep.range) ? dep.range.join(" o ") : dep.range})` : "", name: mi.name }),
+          ...withInstall(installFix(dep.id), disableFix([m], tm("Desactivar {name}", { name: mi.name }))),
           searchQuery: dep.id,
         });
       }
@@ -802,9 +803,9 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
           key: `breaks:${[mi.id, br.id].sort().join(":")}`,
           severity: "likely",
           category: "mods",
-          title: `${mi.name} es incompatible con ${nameOf(other)}`,
-          detail: `${mi.name} declara que no funciona junto a ${nameOf(other)}. Desactiva uno de los dos.`,
-          fix: disableFix([other], `Desactivar ${nameOf(other)}`),
+          title: tm("{name} es incompatible con {other}", { name: mi.name, other: nameOf(other) }),
+          detail: tm("{name} declara que no funciona junto a {other}. Desactiva uno de los dos.", { name: mi.name, other: nameOf(other) }),
+          fix: disableFix([other], tm("Desactivar {other}", { other: nameOf(other) })),
         });
       }
     }
@@ -818,15 +819,15 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
         key: "extra-mods",
         severity: "possible",
         category: "mods",
-        title: extra.length === 1 ? "Hay 1 mod que no es del modpack" : `Hay ${extra.length} mods que no son del modpack`,
-        detail: `${extra.map((m) => path.basename(m.rel)).slice(0, 12).join(", ")}${extra.length > 12 ? "…" : ""}. Si el juego empezó a fallar después de añadirlos, prueba a desactivarlos.`,
+        title: extra.length === 1 ? tm("Hay 1 mod que no es del modpack") : tm("Hay {extraCount} mods que no son del modpack", { extraCount: extra.length }),
+        detail: tm("{join}{value}. Si el juego empezó a fallar después de añadirlos, prueba a desactivarlos.", { join: extra.map((m) => path.basename(m.rel)).slice(0, 12).join(", "), value: extra.length > 12 ? "…" : "" }),
         fix: disableFix(extra, extra.length === 1 ? "Desactivarlo" : "Desactivarlos"),
       });
     }
   }
 
   // 3) Crash report / logs ─────────────────────────────────────────────────
-  onProgress("Interpretando el error", 0.42);
+  onProgress(tm("Interpretando el error"), 0.42);
   const classIndex = new Map(); // package (a/b/c) → mod
   for (const m of mods) for (const p of m.info?.packages || []) if (!classIndex.has(p)) classIndex.set(p, m);
   const mixinIndex = new Map(); // mixin config file → mod
@@ -851,9 +852,9 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
       key: "oom-heap",
       severity: "critical",
       category: "memory",
-      title: "Minecraft se quedó sin memoria",
-      detail: `Tiene ${ctx.currentRamMb} MB asignados y no le llegan. Con muchos mods suele necesitar entre 4 y 8 GB.`,
-      fix: suggested > ctx.currentRamMb ? { kind: "set-ram", label: `Subir a ${suggested} MB`, mb: suggested } : null,
+      title: tm("Minecraft se quedó sin memoria"),
+      detail: tm("Tiene {currentRamMb} MB asignados y no le llegan. Con muchos mods suele necesitar entre 4 y 8 GB.", { currentRamMb: ctx.currentRamMb }),
+      fix: suggested > ctx.currentRamMb ? { kind: "set-ram", label: tm("Subir a {suggested} MB", { suggested }), mb: suggested } : null,
     });
   }
   if (/insufficient memory for the Java Runtime Environment|Native memory allocation \(mmap\) failed|Could not reserve enough space for (?:the )?object heap/i.test(allText)) {
@@ -863,11 +864,11 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
       key: "oom-native",
       severity: "critical",
       category: "memory",
-      title: "El equipo se quedó sin memoria para Java",
+      title: tm("El equipo se quedó sin memoria para Java"),
       detail: tooHigh
-        ? `Minecraft tiene ${ctx.currentRamMb} MB asignados de ${ctx.totalRamMb} MB que tiene el equipo: no deja memoria para el resto. Bájala un poco.`
-        : "Java pidió memoria y el sistema no se la pudo dar. Cierra otros programas pesados (navegador, otros juegos) antes de jugar.",
-      fix: tooHigh && suggested < ctx.currentRamMb ? { kind: "set-ram", label: `Bajar a ${suggested} MB`, mb: suggested } : null,
+        ? tm("Minecraft tiene {currentRamMb} MB asignados de {totalRamMb} MB que tiene el equipo: no deja memoria para el resto. Bájala un poco.", { currentRamMb: ctx.currentRamMb, totalRamMb: ctx.totalRamMb })
+        : tm("Java pidió memoria y el sistema no se la pudo dar. Cierra otros programas pesados (navegador, otros juegos) antes de jugar."),
+      fix: tooHigh && suggested < ctx.currentRamMb ? { kind: "set-ram", label: tm("Bajar a {suggested} MB", { suggested }), mb: suggested } : null,
     });
   }
 
@@ -880,8 +881,8 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
       key: "java-version",
       severity: "critical",
       category: "java",
-      title: culprit ? `${nameOf(culprit)} necesita Java ${needed}` : `Algo necesita Java ${needed}`,
-      detail: `Minecraft ${mc} usa Java ${Number(ucv[3]) - 44}, pero ${culprit ? "este mod" : "una parte"} está compilado para Java ${needed}: casi siempre es un mod para una versión más nueva de Minecraft.`,
+      title: culprit ? tm("{culprit} necesita Java {needed}", { culprit: nameOf(culprit), needed }) : tm("Algo necesita Java {needed}", { needed }),
+      detail: tm("Minecraft {mc} usa Java {value}, pero {value2} está compilado para Java {needed}: casi siempre es un mod para una versión más nueva de Minecraft.", { mc, value: Number(ucv[3]) - 44, value2: culprit ? tm("este mod") : tm("una parte"), needed }),
       fix: culprit ? disableFix([culprit], "Desactivarlo") : null,
     });
   }
@@ -894,14 +895,14 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
     if (verb === "recommends") continue;
     const self = modForId(id);
     const missing = /which is missing/i.test(rest);
-    const selfFix = self ? disableFix([self], `Desactivar ${name}`) : null;
+    const selfFix = self ? disableFix([self], tm("Desactivar {name}", { name })) : null;
     // The loader, Minecraft or Java themselves: there's nothing to install, the mod is for another setup.
     if (verb === "requires" && (depId === "fabricloader" || depId === "quilt_loader")) {
       add({
         key: `loaderver:${id}`,
         severity: "critical",
         category: "loader",
-        title: `${name} necesita una versión más nueva de ${loader === "quilt" ? "Quilt" : "Fabric"} Loader`,
+        title: tm("{name} necesita una versión más nueva de {value} Loader", { name, value: loader === "quilt" ? "Quilt" : "Fabric" }),
         detail: `Pide ${what}. ${rest.replace(/!$/, "")}. Actualiza el loader de la instancia o usa una versión anterior de ${name}.`.replace(/\.\s*\./g, "."),
         fix: selfFix,
       });
@@ -912,8 +913,8 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
         key: self ? `mcver:${self.rel}` : `mcver:${id}`,
         severity: "critical",
         category: "mods",
-        title: `${name} no es para Minecraft ${mc}`,
-        detail: `Pide ${what} de Minecraft. Descarga la versión del mod para ${mc} o desactívalo.`,
+        title: tm("{name} no es para Minecraft {mc}", { name, mc }),
+        detail: tm("Pide {what} de Minecraft. Descarga la versión del mod para {mc} o desactívalo.", { what, mc }),
         fix: selfFix,
       });
       continue;
@@ -923,8 +924,8 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
         key: `javamod:${id}`,
         severity: "critical",
         category: "java",
-        title: `${name} necesita otra versión de Java`,
-        detail: `Pide ${what} de Java. ${rest.replace(/!$/, "")}. Casi siempre significa que el mod es para una versión más nueva de Minecraft.`,
+        title: tm("{name} necesita otra versión de Java", { name }),
+        detail: tm("Pide {what} de Java. {replace}. Casi siempre significa que el mod es para una versión más nueva de Minecraft.", { what, replace: rest.replace(/!$/, "") }),
         fix: selfFix,
       });
       continue;
@@ -934,12 +935,12 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
       severity: "critical",
       category: "mods",
       title: missing
-        ? `${name} necesita ${depName}, que no está instalado`
+        ? tm("{name} necesita {depName}, que no está instalado", { name, depName })
         : verb === "requires"
-          ? `${name} necesita otra versión de ${depName}`
-          : `${name} es incompatible con ${depName}`,
+          ? tm("{name} necesita otra versión de {depName}", { name, depName })
+          : tm("{name} es incompatible con {depName}", { name, depName }),
       detail: `Fabric: ${name} ${verb === "requires" ? "pide" : "no admite"} ${what} de ${depName}. ${rest.replace(/!$/, "")}`.trim(),
-      ...(missing ? withInstall(installFix(depId, depName), selfFix) : { fix: verb === "requires" || !modForId(depId) ? selfFix : disableFix([modForId(depId)], `Desactivar ${depName}`), altFix: verb === "requires" ? undefined : selfFix }),
+      ...(missing ? withInstall(installFix(depId, depName), selfFix) : { fix: verb === "requires" || !modForId(depId) ? selfFix : disableFix([modForId(depId)], tm("Desactivar {depName}", { depName })), altFix: verb === "requires" ? undefined : selfFix }),
       searchQuery: missing ? depId : undefined,
     });
   }
@@ -955,12 +956,12 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
         severity: "critical",
         category: depId === "minecraft" ? "mods" : "loader",
         title: depId === "minecraft"
-          ? `${self ? nameOf(self) : by} no es para Minecraft ${mc}`
-          : `${self ? nameOf(self) : by} necesita otra versión de ${depId === "neoforge" ? "NeoForge" : "Forge"}`,
+          ? tm("{value} no es para Minecraft {mc}", { value: self ? nameOf(self) : by, mc })
+          : tm("{value} necesita otra versión de {value2}", { value: self ? nameOf(self) : by, value2: depId === "neoforge" ? "NeoForge" : "Forge" }),
         detail: depId === "minecraft"
-          ? `Pide Minecraft ${range}. Descarga la versión del mod para ${mc}.`
-          : `Pide ${depId === "neoforge" ? "NeoForge" : "Forge"} ${range} y la instancia tiene ${actual}. Actualiza el loader o usa otra versión del mod.`,
-        fix: self ? disableFix([self], `Desactivar ${nameOf(self)}`) : null,
+          ? tm("Pide Minecraft {range}. Descarga la versión del mod para {mc}.", { range, mc })
+          : tm("Pide {value} {range} y la instancia tiene {actual}. Actualiza el loader o usa otra versión del mod.", { value: depId === "neoforge" ? "NeoForge" : "Forge", range, actual }),
+        fix: self ? disableFix([self], tm("Desactivar {self}", { self: nameOf(self) })) : null,
       });
       continue;
     }
@@ -969,10 +970,10 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
       severity: "critical",
       category: "mods",
       title: missing
-        ? `${self ? nameOf(self) : by} necesita ${depId}, que no está instalado`
-        : `${self ? nameOf(self) : by} necesita otra versión de ${depId}`,
-      detail: `Pide ${depId} ${range}${missing ? "" : ` y tienes la ${actual}`}.`,
-      ...(missing ? withInstall(installFix(depId), self ? disableFix([self], `Desactivar ${nameOf(self)}`) : null) : { fix: self ? disableFix([self], `Desactivar ${nameOf(self)}`) : null }),
+        ? tm("{value} necesita {depId}, que no está instalado", { value: self ? nameOf(self) : by, depId })
+        : tm("{value} necesita otra versión de {depId}", { value: self ? nameOf(self) : by, depId }),
+      detail: tm("Pide {depId} {range}{value}.", { depId, range, value: missing ? "" : ` y tienes la ${actual}` }),
+      ...(missing ? withInstall(installFix(depId), self ? disableFix([self], tm("Desactivar {self}", { self: nameOf(self) })) : null) : { fix: self ? disableFix([self], tm("Desactivar {self}", { self: nameOf(self) })) : null }),
       searchQuery: missing ? depId : undefined,
     });
   }
@@ -988,8 +989,8 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
       key: missing ? `missing:${by}:${depId}` : `forgever:${by}:${depId}`,
       severity: "critical",
       category: "mods",
-      title: missing ? `${self ? nameOf(self) : by} necesita ${depId}, que no está instalado` : `${self ? nameOf(self) : by} necesita otra versión de ${depId}`,
-      detail: `Pide ${depId} ${range.trim()}${missing ? "" : ` y tienes ${current.trim()}`}.`,
+      title: missing ? tm("{value} necesita {depId}, que no está instalado", { value: self ? nameOf(self) : by, depId }) : tm("{value} necesita otra versión de {depId}", { value: self ? nameOf(self) : by, depId }),
+      detail: tm("Pide {depId} {trim}{value}.", { depId, trim: range.trim(), value: missing ? "" : ` y tienes ${current.trim()}` }),
       ...(missing ? withInstall(installFix(depId), self ? disableFix([self]) : null) : { fix: self ? disableFix([self]) : null }),
       searchQuery: missing ? depId : undefined,
     });
@@ -1017,8 +1018,8 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
       key: `mcver:${caller.rel}`,
       severity: "likely",
       category: "mods",
-      title: `${nameOf(caller)} no es para Minecraft ${mc}`,
-      detail: `Usa ${what} de Minecraft que no existe en la ${mc}: el mod está hecho para otra versión. Busca la versión del mod para ${mc}.`,
+      title: tm("{caller} no es para Minecraft {mc}", { caller: nameOf(caller), mc }),
+      detail: tm("Usa {what} de Minecraft que no existe en la {mc}: el mod está hecho para otra versión. Busca la versión del mod para {mc}.", { what, mc }),
       fix: disableFix([caller]),
     });
 
@@ -1031,7 +1032,7 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
     seenClasses.add(cls);
     const caller = callerAt(errorText, cm.index);
     if (isGameClass(cls)) {
-      if (caller) mcVersionFinding(caller, `una parte (${shortClass(cls)})`);
+      if (caller) mcVersionFinding(caller, tm("una parte ({cls})", { cls: shortClass(cls) }));
       else gameClassMissing = true;
       continue;
     }
@@ -1045,8 +1046,8 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
         key: `missing:${caller?.info?.mods[0]?.id || "?"}:${libId}`,
         severity: "critical",
         category: "mods",
-        title: `${caller ? nameOf(caller) : "Un mod"} necesita ${lib.name}, que no está instalado`,
-        detail: `El juego buscó ${shortClass(cls)}, que es parte de ${lib.name}, y no está. Instálalo${caller ? ` o desactiva ${nameOf(caller)}` : ""}.`,
+        title: tm("{value} necesita {name}, que no está instalado", { value: caller ? nameOf(caller) : "Un mod", name: lib.name }),
+        detail: tm("El juego buscó {cls}, que es parte de {name}, y no está. Instálalo{value}.", { cls: shortClass(cls), name: lib.name, value: caller ? ` o desactiva ${nameOf(caller)}` : "" }),
         ...withInstall(slug ? installFix(libId, lib.name, slug) : null, caller ? disableFix([caller]) : null),
         searchQuery: slug,
       });
@@ -1055,8 +1056,8 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
         key: `apiver:${caller.rel}:${owner.rel}`,
         severity: "likely",
         category: "mods",
-        title: `${nameOf(caller)} necesita otra versión de ${nameOf(owner)}`,
-        detail: `Busca ${shortClass(cls)}, que tu versión de ${nameOf(owner)} no tiene. Actualiza ${nameOf(owner)} o usa una versión de ${nameOf(caller)} hecha para la que tienes.`,
+        title: tm("{caller} necesita otra versión de {owner}", { caller: nameOf(caller), owner: nameOf(owner) }),
+        detail: tm("Busca {cls}, que tu versión de {owner} no tiene. Actualiza {owner} o usa una versión de {caller} hecha para la que tienes.", { cls: shortClass(cls), owner: nameOf(owner), caller: nameOf(caller) }),
         fix: disableFix([caller]),
       });
     } else if (!owner && caller) {
@@ -1064,8 +1065,8 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
         key: `missingcls:${caller.rel}`,
         severity: "possible",
         category: "mods",
-        title: `A ${nameOf(caller)} le falta algo para funcionar`,
-        detail: `Busca ${cls.replace(/\//g, ".")}, que no está en ningún mod instalado. Suele ser una librería que se instala aparte (mira la página del mod) o que el mod es para otra versión.`,
+        title: tm("A {caller} le falta algo para funcionar", { caller: nameOf(caller) }),
+        detail: tm("Busca {replace}, que no está en ningún mod instalado. Suele ser una librería que se instala aparte (mira la página del mod) o que el mod es para otra versión.", { replace: cls.replace(/\//g, ".") }),
         fix: disableFix([caller]),
       });
     }
@@ -1087,7 +1088,7 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
     if (!ownerCls || !caller) continue;
     ownerCls = ownerCls.replace(/\//g, ".");
     if (isGameClass(ownerCls)) {
-      mcVersionFinding(caller, `una función (${shortClass(ownerCls)})`);
+      mcVersionFinding(caller, tm("una función ({ownerCls})", { ownerCls: shortClass(ownerCls) }));
       continue;
     }
     if (/^(net\.fabricmc\.loader|net\.minecraftforge\.(fml|common|eventbus)|net\.neoforged\.(fml|neoforge|bus))\./.test(ownerCls)) {
@@ -1095,8 +1096,8 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
         key: `loaderver:${caller.rel}`,
         severity: "likely",
         category: "loader",
-        title: `${nameOf(caller)} necesita otra versión de ${loaderName}`,
-        detail: `Usa una función de ${loaderName} (${shortClass(ownerCls)}) que tu versión no tiene. Actualiza el loader de la instancia o usa otra versión del mod.`,
+        title: tm("{caller} necesita otra versión de {loaderName}", { caller: nameOf(caller), loaderName }),
+        detail: tm("Usa una función de {loaderName} ({ownerCls}) que tu versión no tiene. Actualiza el loader de la instancia o usa otra versión del mod.", { loaderName, ownerCls: shortClass(ownerCls) }),
         fix: disableFix([caller]),
       });
       continue;
@@ -1107,8 +1108,8 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
       key: `apiver:${caller.rel}:${owner.rel}`,
       severity: "likely",
       category: "mods",
-      title: `${nameOf(caller)} necesita otra versión de ${nameOf(owner)}`,
-      detail: `${nameOf(caller)} usa una función de ${nameOf(owner)} (${shortClass(ownerCls)}) que tu versión no tiene: uno de los dos está desactualizado. Actualiza ${nameOf(owner)} o usa una versión de ${nameOf(caller)} hecha para la que tienes.`,
+      title: tm("{caller} necesita otra versión de {owner}", { caller: nameOf(caller), owner: nameOf(owner) }),
+      detail: tm("{caller} usa una función de {owner} ({ownerCls}) que tu versión no tiene: uno de los dos está desactualizado. Actualiza {owner} o usa una versión de {caller} hecha para la que tienes.", { caller: nameOf(caller), owner: nameOf(owner), ownerCls: shortClass(ownerCls) }),
       fix: disableFix([caller]),
     });
   }
@@ -1131,9 +1132,9 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
       key: `conflict:${[ma.rel, mb.rel].sort().join(":")}`,
       severity: "likely",
       category: "mods",
-      title: `${nameOf(ma)} y ${nameOf(mb)} no funcionan juntos`,
+      title: tm("{ma} y {mb} no funcionan juntos", { ma: nameOf(ma), mb: nameOf(mb) }),
       detail: c.why.replace(/\{a\}/g, nameOf(ma)).replace(/\{b\}/g, nameOf(mb)),
-      fix: disableFix([drop], `Desactivar ${nameOf(drop)}`),
+      fix: disableFix([drop], tm("Desactivar {drop}", { drop: nameOf(drop) })),
     });
   }
 
@@ -1143,53 +1144,53 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
       re: /No space left on device|There is not enough space on the disk|no hay espacio suficiente en el disco/i,
       anyLog: true,
       key: "disk-full", severity: "critical", category: "system",
-      title: "El disco está lleno",
-      detail: "El juego no pudo escribir un archivo porque no queda espacio. Libera espacio en el disco y vuelve a jugar.",
+      title: tm("El disco está lleno"),
+      detail: tm("El juego no pudo escribir un archivo porque no queda espacio. Libera espacio en el disco y vuelve a jugar."),
     },
     {
       re: /session\.lock[^\n]*(?:already locked|locked by)|AlreadyLockedException|Failed to check session lock/i,
       anyLog: true,
       key: "session-lock", severity: "likely", category: "world",
-      title: "El mundo está abierto en otra parte",
-      detail: "Otra ventana de Minecraft (o un servidor) tiene abierto este mundo. Ciérrala —o reinicia el equipo si no ves ninguna— y vuelve a entrar.",
+      title: tm("El mundo está abierto en otra parte"),
+      detail: tm("Otra ventana de Minecraft (o un servidor) tiene abierto este mundo. Ciérrala —o reinicia el equipo si no ves ninguna— y vuelve a entrar."),
     },
     {
       re: /AccessDeniedException|IOException: Access is denied|being used by another process|Acceso denegado/i,
       key: "access-denied", severity: "likely", category: "system",
-      title: "Windows no dejó usar un archivo del juego",
-      detail: "Un antivirus, OneDrive u otro programa lo tenía bloqueado. Añade la carpeta .alaunchi a las exclusiones del antivirus o cierra el programa que lo usa, y vuelve a jugar.",
+      title: tm("Windows no dejó usar un archivo del juego"),
+      detail: tm("Un antivirus, OneDrive u otro programa lo tenía bloqueado. Añade la carpeta .alaunchi a las exclusiones del antivirus o cierra el programa que lo usa, y vuelve a jugar."),
     },
     {
       re: /A single server tick took [\d.]+ seconds|ServerHangWatchdog|Considering it to be crashed, server will forcibly shutdown/,
       anyLog: true,
       key: "watchdog", severity: "likely", category: "world",
-      title: "El mundo se quedó congelado y el juego lo cerró",
-      detail: "El servidor interno estuvo más de un minuto sin responder. Suele ser generación de mundo muy pesada, poca memoria o un mod atascado en un bucle (si abajo sale un causante, empieza por él).",
+      title: tm("El mundo se quedó congelado y el juego lo cerró"),
+      detail: tm("El servidor interno estuvo más de un minuto sin responder. Suele ser generación de mundo muy pesada, poca memoria o un mod atascado en un bucle (si abajo sale un causante, empieza por él)."),
     },
     {
       re: /java\.lang\.StackOverflowError/,
       key: "stackoverflow", severity: "possible", category: "mods",
-      title: "Algo entró en un bucle infinito",
-      detail: "Un mod se llamó a sí mismo sin parar (StackOverflowError). Si abajo sale un causante, empieza por él; si no, suele ser un choque entre dos mods que tocan lo mismo.",
+      title: tm("Algo entró en un bucle infinito"),
+      detail: tm("Un mod se llamó a sí mismo sin parar (StackOverflowError). Si abajo sale un causante, empieza por él; si no, suele ser un choque entre dos mods que tocan lo mismo."),
     },
     {
       re: /ClassLoaders\$AppClassLoader cannot be cast to (?:class )?java\.net\.URLClassLoader/,
       key: "java-too-new", severity: "critical", category: "java",
-      title: `Esta versión de ${loaderName} necesita Java 8`,
-      detail: "El juego se abrió con una Java más nueva y los Forge antiguos (1.16 o anterior) no arrancan con ella.",
+      title: tm("Esta versión de {loaderName} necesita Java 8", { loaderName }),
+      detail: tm("El juego se abrió con una Java más nueva y los Forge antiguos (1.16 o anterior) no arrancan con ella."),
     },
     {
       re: /Failed to open OpenAL device|Failed to initialize OpenAL|OpenAL initialization failed|ALC_INVALID_DEVICE/i,
       onlyReport: true,
       key: "audio", severity: "likely", category: "other",
-      title: "El sonido no pudo arrancar",
-      detail: "Minecraft no encontró una salida de audio que funcione. Conecta unos auriculares o altavoces, o cambia la salida de audio predeterminada de Windows, y vuelve a abrir el juego.",
+      title: tm("El sonido no pudo arrancar"),
+      detail: tm("Minecraft no encontró una salida de audio que funcione. Conecta unos auriculares o altavoces, o cambia la salida de audio predeterminada de Windows, y vuelve a abrir el juego."),
     },
     {
       re: /Couldn't load chunk|Chunk file at \[[^\]]+\] is in the wrong location|Failed to (?:read|load) chunk|Exception reading [^\n]*\.mca/i,
       key: "world-chunks", severity: "possible", category: "world",
-      title: "Hay partes del mundo dañadas",
-      detail: "Algunos chunks no se pudieron leer, normalmente por cerrar el juego de golpe o por un mod quitado que tenía bloques en el mundo. Si solo falla en un mundo, usa una copia de seguridad o prueba en un mundo nuevo.",
+      title: tm("Hay partes del mundo dañadas"),
+      detail: tm("Algunos chunks no se pudieron leer, normalmente por cerrar el juego de golpe o por un mod quitado que tenía bloques en el mundo. Si solo falla en un mundo, usa una copia de seguridad o prueba en un mundo nuevo."),
     },
   ];
   for (const p of TEXT_PATTERNS) {
@@ -1206,8 +1207,8 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
       key: "java-version",
       severity: "critical",
       category: "java",
-      title: caller ? `${nameOf(caller)} está hecho para Java ${Number(major[1]) - 44}` : `Un mod está hecho para Java ${Number(major[1]) - 44}`,
-      detail: `El loader de Minecraft ${mc} no entiende código de Java ${Number(major[1]) - 44}: casi siempre es un mod para una versión más nueva de Minecraft.${caller ? "" : " Mira los mods añadidos o actualizados hace poco."}`,
+      title: caller ? tm("{caller} está hecho para Java {value}", { caller: nameOf(caller), value: Number(major[1]) - 44 }) : tm("Un mod está hecho para Java {value}", { value: Number(major[1]) - 44 }),
+      detail: tm("El loader de Minecraft {mc} no entiende código de Java {value}: casi siempre es un mod para una versión más nueva de Minecraft.{value2}", { mc, value: Number(major[1]) - 44, value2: caller ? "" : tm(" Mira los mods añadidos o actualizados hace poco.") }),
       fix: caller ? disableFix([caller]) : null,
     });
   }
@@ -1220,8 +1221,8 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
       key: "java-env",
       severity: limitsRam ? "likely" : "possible",
       category: "java",
-      title: `Windows tiene ${javaEnv[1]}, que cambia cómo arranca Java`,
-      detail: `Esa variable de entorno (${redact(javaEnv[2]).slice(0, 120)}) se aplica a toda la Java del equipo${limitsRam ? " y aquí cambia la memoria que tiene Minecraft" : ""}. Quítala en Windows → "Editar las variables de entorno del sistema" → Variables de entorno, y reinicia ALaunchi.`,
+      title: tm("Windows tiene {value}, que cambia cómo arranca Java", { value: javaEnv[1] }),
+      detail: tm("Esa variable de entorno ({slice}) se aplica a toda la Java del equipo{value}. Quítala en Windows → \"Editar las variables de entorno del sistema\" → Variables de entorno, y reinicia ALaunchi.", { slice: redact(javaEnv[2]).slice(0, 120), value: limitsRam ? " y aquí cambia la memoria que tiene Minecraft" : "" }),
       fix: null,
     });
   }
@@ -1232,9 +1233,9 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
       key: "config:options.txt",
       severity: "likely",
       category: "config",
-      title: "Las opciones del juego (options.txt) están rotas",
-      detail: "Minecraft no pudo leer options.txt. Restablecerlo guarda una copia (.alaunchi-bak) y el juego crea uno nuevo con las opciones por defecto (se pierden teclas, vídeo y sonido personalizados).",
-      fix: { kind: "reset-config", label: "Restablecer opciones", path: "options.txt" },
+      title: tm("Las opciones del juego (options.txt) están rotas"),
+      detail: tm("Minecraft no pudo leer options.txt. Restablecerlo guarda una copia (.alaunchi-bak) y el juego crea uno nuevo con las opciones por defecto (se pierden teclas, vídeo y sonido personalizados)."),
+      fix: { kind: "reset-config", label: tm("Restablecer opciones"), path: "options.txt" },
     });
   }
 
@@ -1248,11 +1249,11 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
       key: `world-level:${world}`,
       severity: "critical",
       category: "world",
-      title: `El mundo "${world}" está dañado`,
+      title: tm("El mundo \"{world}\" está dañado", { world }),
       detail: hasOld
-        ? "No se puede leer su level.dat (los datos principales del mundo). Minecraft guarda la versión anterior: restaurarla puede perder lo último que hiciste en ese mundo. El archivo dañado se conserva como level.dat.alaunchi-bak."
-        : "No se puede leer su level.dat (los datos principales del mundo) y no hay copia anterior. Si tienes una copia de seguridad del mundo, úsala.",
-      fix: hasOld ? { kind: "restore-level-dat", label: "Restaurar la copia anterior", world } : null,
+        ? tm("No se puede leer su level.dat (los datos principales del mundo). Minecraft guarda la versión anterior: restaurarla puede perder lo último que hiciste en ese mundo. El archivo dañado se conserva como level.dat.alaunchi-bak.")
+        : tm("No se puede leer su level.dat (los datos principales del mundo) y no hay copia anterior. Si tienes una copia de seguridad del mundo, úsala."),
+      fix: hasOld ? { kind: "restore-level-dat", label: tm("Restaurar la copia anterior"), world } : null,
     });
   }
 
@@ -1262,9 +1263,9 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
       key: "loader-broken",
       severity: "critical",
       category: "loader",
-      title: `La instalación de ${loader === "neoforge" ? "NeoForge" : loader === "forge" ? "Forge" : "Minecraft"} está incompleta`,
-      detail: "Al juego le faltan clases de Minecraft o del loader: la instalación se cortó o se dañó.",
-      fix: { kind: "reset-loader", label: "Reinstalar al jugar", loaderType: loader },
+      title: tm("La instalación de {value} está incompleta", { value: loader === "neoforge" ? "NeoForge" : loader === "forge" ? "Forge" : "Minecraft" }),
+      detail: tm("Al juego le faltan clases de Minecraft o del loader: la instalación se cortó o se dañó."),
+      fix: { kind: "reset-loader", label: tm("Reinstalar al jugar"), loaderType: loader },
     });
   }
   if (/error remapping game jars|remappedJars/i.test(allText) && isFabricLike) {
@@ -1272,9 +1273,9 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
       key: "fabric-cache",
       severity: "critical",
       category: "loader",
-      title: "La caché de Fabric de esta instancia está dañada",
-      detail: "Fabric no pudo preparar los archivos del juego (carpeta .fabric). Se rehace sola al borrarla.",
-      fix: { kind: "clear-fabric-cache", label: "Borrar caché de Fabric" },
+      title: tm("La caché de Fabric de esta instancia está dañada"),
+      detail: tm("Fabric no pudo preparar los archivos del juego (carpeta .fabric). Se rehace sola al borrarla."),
+      fix: { kind: "clear-fabric-cache", label: tm("Borrar caché de Fabric") },
     });
   }
   for (const zm of allText.matchAll(/(?:ZipException|zip END header not found|invalid LOC header|error in opening zip file|ZipError)[^\n]*?([A-Za-z]:[\\/][^\s"'<>|]+?\.jar|\/[^\s"'<>|]+?\.jar)/gi)) {
@@ -1286,18 +1287,18 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
         key: `damaged:${rel}`,
         severity: "critical",
         category: "files",
-        title: `El mod ${path.basename(rel)} está dañado`,
-        detail: "Java no lo pudo abrir como zip.",
-        fix: snapshotPaths.has(rel) && ctx.canRepairFromSource ? { kind: "repair-files", label: "Volver a descargar" } : m ? disableFix([m], "Desactivarlo") : null,
+        title: tm("El mod {rel} está dañado", { rel: path.basename(rel) }),
+        detail: tm("Java no lo pudo abrir como zip."),
+        fix: snapshotPaths.has(rel) && ctx.canRepairFromSource ? { kind: "repair-files", label: tm("Volver a descargar") } : m ? disableFix([m], "Desactivarlo") : null,
       });
     } else if (!path.relative(ctx.cacheDir, bad).startsWith("..")) {
       add({
         key: `damaged-cache:${bad}`,
         severity: "critical",
         category: "files",
-        title: `Un archivo de Minecraft está dañado (${path.basename(bad)})`,
-        detail: "Java no lo pudo abrir. Se vuelve a descargar solo al borrarlo.",
-        fix: { kind: "delete-cache-files", label: "Volver a descargar al jugar", paths: [bad] },
+        title: tm("Un archivo de Minecraft está dañado ({bad})", { bad: path.basename(bad) }),
+        detail: tm("Java no lo pudo abrir. Se vuelve a descargar solo al borrarlo."),
+        fix: { kind: "delete-cache-files", label: tm("Volver a descargar al jugar"), paths: [bad] },
       });
     }
   }
@@ -1311,8 +1312,8 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
       key: "graphics",
       severity: "likely",
       category: "graphics",
-      title: "El fallo viene del driver de la tarjeta gráfica",
-      detail: `El error ocurrió dentro del driver gráfico${frame ? ` (${frame.trim().slice(0, 80)})` : ""}. Actualiza los drivers de la gráfica${shaders ? " y prueba sin shaders" : ""}.`,
+      title: tm("El fallo viene del driver de la tarjeta gráfica"),
+      detail: tm("El error ocurrió dentro del driver gráfico{value}. Actualiza los drivers de la gráfica{value2}.", { value: frame ? ` (${frame.trim().slice(0, 80)})` : "", value2: shaders ? tm(" y prueba sin shaders") : "" }),
       fix: null,
     });
   }
@@ -1325,9 +1326,9 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
       key: `config:${rel}`,
       severity: "likely",
       category: "config",
-      title: `La configuración ${path.basename(rel)} está rota`,
-      detail: `El juego no pudo leer ${rel}. Restablecerla guarda una copia (.alaunchi-bak) y el mod la vuelve a crear con los valores por defecto.`,
-      fix: { kind: "reset-config", label: "Restablecerla", path: rel },
+      title: tm("La configuración {rel} está rota", { rel: path.basename(rel) }),
+      detail: tm("El juego no pudo leer {rel}. Restablecerla guarda una copia (.alaunchi-bak) y el mod la vuelve a crear con los valores por defecto.", { rel }),
+      fix: { kind: "reset-config", label: tm("Restablecerla"), path: rel },
     });
   }
 
@@ -1344,37 +1345,37 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
     };
     const source = reportText || logs.slice(-200000);
     const suspected = /Suspected Mods?:\s*\n([\s\S]*?)(?:\n\s*\n|\nStacktrace:)/i.exec(source)?.[1] || "";
-    for (const sm of suspected.matchAll(/^\s*(.+?) \(([^)]+)\)(?:, Version:|\s*$)/gm)) bump(modForId(sm[2]), 4, "el informe lo señala como sospechoso");
+    for (const sm of suspected.matchAll(/^\s*(.+?) \(([^)]+)\)(?:, Version:|\s*$)/gm)) bump(modForId(sm[2]), 4, tm("el informe lo señala como sospechoso"));
     const mixinsSection = /Mixins in Stacktrace:\s*\n([\s\S]*?)(?:\n\s*\n|\n-- )/i.exec(source)?.[1] || "";
-    for (const mm of mixinsSection.matchAll(/([\w.-]+\.json):/g)) bump(mixinIndex.get(mm[1]), 2, "modifica el código que falló (Mixin)");
+    for (const mm of mixinsSection.matchAll(/([\w.-]+\.json):/g)) bump(mixinIndex.get(mm[1]), 2, tm("modifica el código que falló (Mixin)"));
     for (const mm of source.matchAll(/Mixin (?:apply|transformation) (?:for mod (\S+) )?failed[^\n]*?([\w.-]+\.json)/gi)) {
-      bump(mm[1] ? modForId(mm[1]) : null, 3, "uno de sus Mixin falló");
-      bump(mixinIndex.get(mm[2]), 3, "uno de sus Mixin falló");
+      bump(mm[1] ? modForId(mm[1]) : null, 3, tm("uno de sus Mixin falló"));
+      bump(mixinIndex.get(mm[2]), 3, tm("uno de sus Mixin falló"));
     }
     // The loader saying outright whose code blew up.
-    for (const mm of source.matchAll(/Could not execute entrypoint stage '\w+' due to errors, provided by '([\w-]+)'/g)) bump(modForId(mm[1]), 6, "falló al arrancar (su punto de entrada)");
-    for (const mm of source.matchAll(/LoaderExceptionModCrash: Caught exception from [^\n]*?\(([\w-]+)\)/g)) bump(modForId(mm[1]), 6, "el loader dice que el error salió de él");
-    for (const mm of source.matchAll(/Failed to create mod instance\. ModID: ([\w-]+)/g)) bump(modForId(mm[1]), 6, "no se pudo crear (falló al cargar)");
-    for (const mm of source.matchAll(/ModLoadingException: [^\n]*?\(([\w-]+)\) (?:has failed to load correctly|encountered an error)/g)) bump(modForId(mm[1]), 6, "el loader dice que falló al cargar");
-    for (const mm of source.matchAll(/^-- MOD ([\w-]+) --\s*\nDetails:[\s\S]{0,400}?Failure message:/gm)) bump(modForId(mm[1]), 5, "el informe lo marca como el mod que falló");
+    for (const mm of source.matchAll(/Could not execute entrypoint stage '\w+' due to errors, provided by '([\w-]+)'/g)) bump(modForId(mm[1]), 6, tm("falló al arrancar (su punto de entrada)"));
+    for (const mm of source.matchAll(/LoaderExceptionModCrash: Caught exception from [^\n]*?\(([\w-]+)\)/g)) bump(modForId(mm[1]), 6, tm("el loader dice que el error salió de él"));
+    for (const mm of source.matchAll(/Failed to create mod instance\. ModID: ([\w-]+)/g)) bump(modForId(mm[1]), 6, tm("no se pudo crear (falló al cargar)"));
+    for (const mm of source.matchAll(/ModLoadingException: [^\n]*?\(([\w-]+)\) (?:has failed to load correctly|encountered an error)/g)) bump(modForId(mm[1]), 6, tm("el loader dice que falló al cargar"));
+    for (const mm of source.matchAll(/^-- MOD ([\w-]+) --\s*\nDetails:[\s\S]{0,400}?Failure message:/gm)) bump(modForId(mm[1]), 5, tm("el informe lo marca como el mod que falló"));
     for (const mm of source.matchAll(/Mixin \[([\w.-]+\.json):[\w$.]+ from mod ([\w-]+)\]/g)) {
-      bump(modForId(mm[2]) || mixinIndex.get(mm[1]), 3, "uno de sus Mixin falló");
+      bump(modForId(mm[2]) || mixinIndex.get(mm[1]), 3, tm("uno de sus Mixin falló"));
     }
     for (const mm of source.matchAll(/(?:InvalidInjectionException|InjectionError|MixinApplyError|MixinTransformerError|InvalidMixinException|Critical injection failure|MixinPreProcessorException)[^\n]*?([\w.-]+\.json)/g)) {
-      bump(mixinIndex.get(mm[1]), 3, "uno de sus Mixin falló");
+      bump(mixinIndex.get(mm[1]), 3, tm("uno de sus Mixin falló"));
     }
     // A ticking entity / block entity: its id's namespace is the mod that added it.
     const ticked = /-- (?:Entity|Block entity|Tile entity) being ticked --\s*\nDetails:\n([\s\S]*?)(?:\n\s*\n|\n-- )/i.exec(source)?.[1] || "";
     const tickedNs = /(?:Entity Type|Name|Block):\s*(?:Block\{)?([a-z0-9_.-]+):[a-z0-9_/.-]+/i.exec(ticked)?.[1];
-    if (tickedNs && tickedNs !== "minecraft") bump(modForId(tickedNs), 4, "lo que falla en el mundo es algo que añade este mod");
-    for (const mm of source.matchAll(/\$[a-z]{3}\d{3}\$([a-z][a-z0-9_]{1,63})\$/g)) bump(modForId(mm[1]), 1, "aparece en el error");
+    if (tickedNs && tickedNs !== "minecraft") bump(modForId(tickedNs), 4, tm("lo que falla en el mundo es algo que añade este mod"));
+    for (const mm of source.matchAll(/\$[a-z]{3}\d{3}\$([a-z][a-z0-9_]{1,63})\$/g)) bump(modForId(mm[1]), 1, tm("aparece en el error"));
     // Frames of the first exception (and its causes), stronger the higher up.
     const excerptStart = Math.max(0, source.search(/^Description:|Exception|Error:/m));
     const frames = [...source.slice(excerptStart, excerptStart + 20000).matchAll(/^\s*at (?:[\w.-]+(?:@[\w.-]+)?\/{1,2})?([\w$.]+)\.[\w$<>]+\(/gm)].map((f) => f[1]);
     let rank = 0;
     for (const cls of frames) {
       if (IGNORED_FRAME_PREFIXES.some((p) => cls.startsWith(p))) continue;
-      bump(modForClass(cls), rank < 3 ? 3 : 1, "su código aparece en el error");
+      bump(modForClass(cls), rank < 3 ? 3 : 1, tm("su código aparece en el error"));
       if (++rank > 40) break;
     }
     // Earlier crash reports of this streak that point at the same mod make it more certain.
@@ -1387,7 +1388,7 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
       for (const f of [...text.slice(st, st + 12000).matchAll(/^\s*at (?:[\w.-]+(?:@[\w.-]+)?\/{1,2})?([\w$.]+)\.[\w$<>]+\(/gm)].slice(0, 30)) {
         if (!IGNORED_FRAME_PREFIXES.some((p) => f[1].startsWith(p))) hit.add(modForClass(f[1]));
       }
-      for (const m of hit) if (m && scores.has(m)) bump(m, 2, "también aparece en crasheos anteriores");
+      for (const m of hit) if (m && scores.has(m)) bump(m, 2, tm("también aparece en crasheos anteriores"));
     }
     const ranked = [...scores.entries()].filter(([, s]) => s.score >= 3).sort((a, b) => b[1].score - a[1].score).slice(0, 2);
     culprits = ranked.map(([m]) => m);
@@ -1396,9 +1397,9 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
         key: `culprit:${m.rel}`,
         severity: s.score >= 6 ? "likely" : "possible",
         category: "mods",
-        title: `${nameOf(m)} parece ser el causante`,
-        detail: `${[...s.why].join("; ").replace(/^./, (c) => c.toUpperCase())}. Desactívalo y prueba: si deja de fallar, busca otra versión del mod o una incompatibilidad con otro.`,
-        fix: disableFix([m], `Desactivar ${nameOf(m)}`),
+        title: tm("{m} parece ser el causante", { m: nameOf(m) }),
+        detail: tm("{replace}. Desactívalo y prueba: si deja de fallar, busca otra versión del mod o una incompatibilidad con otro.", { replace: [...s.why].join("; ").replace(/^./, (c) => c.toUpperCase()) }),
+        fix: disableFix([m], tm("Desactivar {m}", { m: nameOf(m) })),
       });
     }
   }
@@ -1427,7 +1428,7 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
         const text = await fs.readFile(path.join(instanceDir, rel), "utf8").catch(() => null);
         const key = text && keys.find((k) => new RegExp(`^\\s*${k}\\s*=\\s*false`, "m").test(text));
         if (key) {
-          fix = { kind: "set-toml-option", label: "Borrarlo en vez de cerrar el juego", path: rel, key, value: true };
+          fix = { kind: "set-toml-option", label: tm("Borrarlo en vez de cerrar el juego"), path: rel, key, value: true };
           break;
         }
       }
@@ -1436,8 +1437,8 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
       key: "ticking",
       severity: "likely",
       category: "world",
-      title: isEntity ? "Una criatura u objeto del mundo cierra el juego" : "Un bloque del mundo cierra el juego",
-      detail: `${type ? `${type}${where}` : `Algo${where}`} falla cada vez que se actualiza, así que el juego se cierra al entrar en esa zona.${fix ? ` El arreglo activa una opción de ${loaderName} para que lo borre en vez de cerrarse: se pierde ${isEntity ? "esa criatura u objeto" : "ese bloque y lo que tenga dentro"}.` : " Si es de un mod, actualizarlo o desactivarlo suele arreglarlo."}`,
+      title: isEntity ? tm("Una criatura u objeto del mundo cierra el juego") : tm("Un bloque del mundo cierra el juego"),
+      detail: tm("{value} falla cada vez que se actualiza, así que el juego se cierra al entrar en esa zona.{value2}", { value: type ? `${type}${where}` : `Algo${where}`, value2: fix ? tm(" El arreglo activa una opción de {loaderName} para que lo borre en vez de cerrarse: se pierde {value}.", { loaderName, value: isEntity ? "esa criatura u objeto" : "ese bloque y lo que tenga dentro" }) : tm(" Si es de un mod, actualizarlo o desactivarlo suele arreglarlo.") }),
       fix,
     });
   }
@@ -1455,9 +1456,9 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
         key: "shaders",
         severity: "likely",
         category: "graphics",
-        title: "Los shaders pueden ser la causa",
-        detail: `Tienes activado ${shaderState.pack ? `"${shaderState.pack}"` : "un shader"}. Prueba a jugar sin shaders: si deja de fallar, usa otro shader, uno más ligero o una versión más nueva.`,
-        fix: { kind: "disable-shaders", label: "Desactivar shaders" },
+        title: tm("Los shaders pueden ser la causa"),
+        detail: tm("Tienes activado {value}. Prueba a jugar sin shaders: si deja de fallar, usa otro shader, uno más ligero o una versión más nueva.", { value: shaderState.pack ? `"${shaderState.pack}"` : "un shader" }),
+        fix: { kind: "disable-shaders", label: tm("Desactivar shaders") },
       });
     }
   }
@@ -1470,8 +1471,8 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
       key: "no-gpu-driver",
       severity: "critical",
       category: "graphics",
-      title: "La tarjeta gráfica no tiene driver instalado",
-      detail: "Windows está usando un driver genérico sin aceleración y Minecraft no puede funcionar así. Instala el driver de tu gráfica desde la web de NVIDIA, AMD o Intel y reinicia el equipo.",
+      title: tm("La tarjeta gráfica no tiene driver instalado"),
+      detail: tm("Windows está usando un driver genérico sin aceleración y Minecraft no puede funcionar así. Instala el driver de tu gráfica desde la web de NVIDIA, AMD o Intel y reinicia el equipo."),
       fix: null,
     });
   } else if (/Intel|Radeon\(TM\) Graphics|Radeon Graphics|Vega \d+ Graphics/i.test(renderer) && cards.some((c) => /NVIDIA|GeForce|Radeon RX|Radeon Pro|Arc A\d/i.test(c))) {
@@ -1480,8 +1481,8 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
       key: "integrated-gpu",
       severity: findings.some((f) => f.category === "graphics") ? "likely" : "possible",
       category: "graphics",
-      title: "Minecraft está usando la gráfica integrada",
-      detail: `El juego usa ${renderer.slice(0, 60)} aunque el equipo tiene ${dedicated.slice(0, 60)}. En Windows → Configuración → Pantalla → Gráficos, añade ${ctx.javaPath && ctx.javaPath !== "java" ? `"${redact(ctx.javaPath).replace(/java\.exe$/i, "javaw.exe")}"` : "el javaw.exe de ALaunchi"} y elige "Alto rendimiento".`,
+      title: tm("Minecraft está usando la gráfica integrada"),
+      detail: tm("El juego usa {slice} aunque el equipo tiene {slice2}. En Windows → Configuración → Pantalla → Gráficos, añade {value} y elige \"Alto rendimiento\".", { slice: renderer.slice(0, 60), slice2: dedicated.slice(0, 60), value: ctx.javaPath && ctx.javaPath !== "java" ? `"${redact(ctx.javaPath).replace(/java\.exe$/i, "javaw.exe")}"` : "el javaw.exe de ALaunchi" }),
       fix: null,
     });
   }
@@ -1497,9 +1498,9 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
         key: "recent-changes",
         severity: changed.length <= 3 ? "likely" : "possible",
         category: "mods",
-        title: changed.length === 1 ? `Empezó a fallar después de añadir o actualizar ${nameOf(changed[0])}` : `Empezó a fallar después de cambiar ${changed.length} mods`,
-        detail: `La última vez que el juego se cerró bien fue el ${when}. Desde entonces han cambiado: ${changed.slice(0, 10).map((m) => nameOf(m)).join(", ")}${changed.length > 10 ? "…" : ""}.${own.length < changed.length ? " Algunos llegaron con la actualización del modpack: si el problema es de esos, avisa al creador." : ""}`,
-        fix: own.length ? disableFix(own, own.length === 1 ? `Desactivar ${nameOf(own[0])}` : `Desactivar esos ${own.length} mods`) : null,
+        title: changed.length === 1 ? tm("Empezó a fallar después de añadir o actualizar {nameOf}", { nameOf: nameOf(changed[0]) }) : tm("Empezó a fallar después de cambiar {changedCount} mods", { changedCount: changed.length }),
+        detail: tm("La última vez que el juego se cerró bien fue el {when}. Desde entonces han cambiado: {join}{value}.{value2}", { when, join: changed.slice(0, 10).map((m) => nameOf(m)).join(", "), value: changed.length > 10 ? "…" : "", value2: own.length < changed.length ? tm(" Algunos llegaron con la actualización del modpack: si el problema es de esos, avisa al creador.") : "" }),
+        fix: own.length ? disableFix(own, own.length === 1 ? tm("Desactivar {nameOf}", { nameOf: nameOf(own[0]) }) : tm("Desactivar esos {ownCount} mods", { ownCount: own.length })) : null,
       });
     }
   }
@@ -1513,8 +1514,8 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
         key: "disk-full",
         severity: freeMb < 400 ? "critical" : "possible",
         category: "system",
-        title: freeMb < 400 ? "El disco está lleno" : "Queda poco espacio en el disco",
-        detail: `Quedan ${freeMb} MB libres. Minecraft necesita espacio para guardar el mundo, los registros y la caché: libera algo de espacio.`,
+        title: freeMb < 400 ? tm("El disco está lleno") : tm("Queda poco espacio en el disco"),
+        detail: tm("Quedan {freeMb} MB libres. Minecraft necesita espacio para guardar el mundo, los registros y la caché: libera algo de espacio.", { freeMb }),
         fix: null,
       });
     }
@@ -1525,8 +1526,8 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
       key: "manual-crash",
       severity: "info",
       category: "other",
-      title: "El último cierre lo provocaste tú (F3 + C)",
-      detail: "Mantener pulsadas F3 y C cierra el juego a propósito para depurar. No es un error: se ha mirado el crasheo anterior.",
+      title: tm("El último cierre lo provocaste tú (F3 + C)"),
+      detail: tm("Mantener pulsadas F3 y C cierra el juego a propósito para depurar. No es un error: se ha mirado el crasheo anterior."),
       fix: null,
     });
   }
@@ -1539,7 +1540,7 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
     const bad = [];
     for (let i = 0; i < toCheck.length; i++) {
       const f = toCheck[i];
-      if (i % 10 === 0) onProgress(`Comprobando archivos del modpack (${i + 1}/${toCheck.length})`, 0.45 + 0.25 * (i / toCheck.length));
+      if (i % 10 === 0) onProgress(tm("Comprobando archivos del modpack ({value}/{toCheckCount})", { value: i + 1, toCheckCount: toCheck.length }), 0.45 + 0.25 * (i / toCheck.length));
       let p = path.join(instanceDir, f.path);
       if (f.required === false && /\.jar$/i.test(f.path) && fsSync.existsSync(`${p}${ctx.disabledSuffix}`)) p = `${p}${ctx.disabledSuffix}`;
       const st = await fs.stat(p).catch(() => null);
@@ -1548,16 +1549,16 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
         continue;
       }
       if (f.size === 0) continue;
-      if (st.size !== f.size || (await ctx.hashFile(p).catch(() => null)) !== f.hash) bad.push({ path: f.path, why: "dañado" });
+      if (st.size !== f.size || (await ctx.hashFile(p).catch(() => null)) !== f.hash) bad.push({ path: f.path, why: tm("dañado") });
     }
     if (bad.length) {
       add({
         key: "pack-files",
         severity: "critical",
         category: "files",
-        title: bad.length === 1 ? "1 archivo del modpack falta o está dañado" : `${bad.length} archivos del modpack faltan o están dañados`,
+        title: bad.length === 1 ? tm("1 archivo del modpack falta o está dañado") : tm("{badCount} archivos del modpack faltan o están dañados", { badCount: bad.length }),
         detail: bad.slice(0, 10).map((b) => `${b.path} (${b.why})`).join(", ") + (bad.length > 10 ? "…" : ""),
-        fix: ctx.canRepairFromSource ? { kind: "repair-files", label: "Volver a descargarlos" } : null,
+        fix: ctx.canRepairFromSource ? { kind: "repair-files", label: tm("Volver a descargarlos") } : null,
       });
     }
   }
@@ -1566,7 +1567,7 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
   const versionJsonPath = path.join(ctx.cacheDir, "versions", mc, `${mc}.json`);
   const versionJson = await fs.readFile(versionJsonPath, "utf8").then(JSON.parse, () => null);
   if (versionJson) {
-    onProgress("Comprobando Minecraft", 0.72);
+    onProgress(tm("Comprobando Minecraft"), 0.72);
     const badGame = [];
     const clientJar = path.join(ctx.cacheDir, "versions", mc, `${mc}.jar`);
     const clientSha1 = versionJson.downloads?.client?.sha1;
@@ -1588,7 +1589,7 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
       if (!st) continue; // missing ones are downloaded at launch anyway
       if ((a.size && st.size !== a.size) || (await ctx.hashFileSha1(p).catch(() => null)) !== a.sha1) badGame.push(p);
     }
-    onProgress("Comprobando recursos de Minecraft", 0.8);
+    onProgress(tm("Comprobando recursos de Minecraft"), 0.8);
     const indexPath = path.join(ctx.assetsDir, "indexes", `${versionJson.assetIndex?.id}.json`);
     const index = await fs.readFile(indexPath, "utf8").then(JSON.parse, () => null);
     let badAssets = 0;
@@ -1608,19 +1609,19 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
         key: "game-files",
         severity: "critical",
         category: "files",
-        title: "Hay archivos de Minecraft dañados",
+        title: tm("Hay archivos de Minecraft dañados"),
         detail: [
           nonAssets ? `${nonAssets} ${nonAssets === 1 ? "archivo" : "archivos"} del juego o sus librerías` : "",
           badAssets ? `${badAssets} ${badAssets === 1 ? "recurso" : "recursos"} (texturas, sonidos)` : "",
-        ].filter(Boolean).join(" y ") + " no coinciden con lo que publica Mojang. Se vuelven a descargar al jugar.",
-        fix: { kind: "delete-cache-files", label: "Volver a descargar al jugar", paths: badGame },
+        ].filter(Boolean).join(" y ") + tm(" no coinciden con lo que publica Mojang. Se vuelven a descargar al jugar."),
+        fix: { kind: "delete-cache-files", label: tm("Volver a descargar al jugar"), paths: badGame },
       });
     }
   }
 
   // Forge/NeoForge install: processor outputs + its libraries.
   if (isForgeLike) {
-    onProgress(`Comprobando ${loader === "neoforge" ? "NeoForge" : "Forge"}`, 0.88);
+    onProgress(tm("Comprobando {value}", { value: loader === "neoforge" ? "NeoForge" : "Forge" }), 0.88);
     const prefix = `${loader}-`;
     let names = [];
     try {
@@ -1650,25 +1651,25 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
         key: "loader-broken",
         severity: "critical",
         category: "loader",
-        title: `La instalación de ${loader === "neoforge" ? "NeoForge" : "Forge"} está incompleta o dañada`,
-        detail: `${brokenCaches.length ? "Faltan archivos que genera su instalador. " : ""}${badLibs.length ? `${badLibs.length} ${badLibs.length === 1 ? "librería está dañada" : "librerías están dañadas"}. ` : ""}Se reinstala la próxima vez que juegues.`,
-        fix: { kind: "reset-loader", label: "Reinstalar al jugar", loaderType: loader, paths: [...brokenCaches, ...badLibs] },
+        title: tm("La instalación de {value} está incompleta o dañada", { value: loader === "neoforge" ? "NeoForge" : "Forge" }),
+        detail: tm("{value}{value2}Se reinstala la próxima vez que juegues.", { value: brokenCaches.length ? "Faltan archivos que genera su instalador. " : "", value2: badLibs.length ? `${badLibs.length} ${badLibs.length === 1 ? tm("librería está dañada") : tm("librerías están dañadas")}. ` : "" }),
+        fix: { kind: "reset-loader", label: tm("Reinstalar al jugar"), loaderType: loader, paths: [...brokenCaches, ...badLibs] },
       });
     }
   }
 
   // Java runtime of this version.
   if (ctx.javaMajor && ctx.javaPath && ctx.javaPath !== "java") {
-    onProgress(`Comprobando Java ${ctx.javaMajor}`, 0.95);
+    onProgress(tm("Comprobando Java {javaMajor}", { javaMajor: ctx.javaMajor }), 0.95);
     const works = await ctx.execFile(ctx.javaPath, ["-version"], { timeout: 15000 }).then(() => true, () => false);
     if (!works) {
       add({
         key: "java-broken",
         severity: "critical",
         category: "java",
-        title: `Java ${ctx.javaMajor} está dañado`,
-        detail: "La Java que usa esta versión no arranca. Se vuelve a descargar al jugar.",
-        fix: { kind: "reinstall-java", label: "Volver a descargar al jugar", major: ctx.javaMajor },
+        title: tm("Java {javaMajor} está dañado", { javaMajor: ctx.javaMajor }),
+        detail: tm("La Java que usa esta versión no arranca. Se vuelve a descargar al jugar."),
+        fix: { kind: "reinstall-java", label: tm("Volver a descargar al jugar"), major: ctx.javaMajor },
       });
     }
   }

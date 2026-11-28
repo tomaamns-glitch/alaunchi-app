@@ -34,6 +34,7 @@ import { useCustomInstances } from "@/hooks/use-custom-instances";
 import { deleteInstance, openInstanceFolder } from "@/services/electron";
 import { toast } from "@/lib/toast";
 
+import { t } from "@/i18n";
 export interface TileDragProps {
   draggable: boolean;
   onDragStart: (e: React.DragEvent) => void;
@@ -68,10 +69,10 @@ interface InstanceTileProps {
 /** "3 h 20 min", "45 min", or "Sin jugar". */
 function formatPlaytime(ms: number | undefined) {
   const minutes = Math.floor((ms ?? 0) / 60000);
-  if (minutes < 1) return "Sin jugar";
+  if (minutes < 1) return t("Sin jugar");
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
-  return h > 0 ? `${h} h${m ? ` ${m} min` : ""}` : `${m} min`;
+  return h > 0 ? `${h} h${m ? t(" {m} min", { m }) : ""}` : t("{m} min", { m });
 }
 
 export function InstanceTile({ instance, onClick, drag, pinned, onTogglePin, onRemoveFromFolder, layout = "grid" }: InstanceTileProps) {
@@ -95,11 +96,11 @@ export function InstanceTile({ instance, onClick, drag, pinned, onTogglePin, onR
     setDeleting(true);
     try {
       await deleteInstance(instance.id, keepFiles);
-      toast.success(keepFiles ? `${instance.name} quitada de la app (archivos conservados).` : `${instance.name} eliminada.`);
+      toast.success(keepFiles ? t("{name} quitada de la app (archivos conservados).", { name: instance.name }) : t("{name} eliminada.", { name: instance.name }));
       setConfirmDelete(false);
       await useCustomInstances.getState().loadInstances();
     } catch (e: any) {
-      toast.error(e?.message?.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") || "No se pudo eliminar la instancia.");
+      toast.error(e?.message?.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") || t("No se pudo eliminar la instancia."));
     } finally {
       setDeleting(false);
     }
@@ -138,7 +139,7 @@ export function InstanceTile({ instance, onClick, drag, pinned, onTogglePin, onR
       ) : (
         <Play className="mr-1.5 h-3.5 w-3.5 fill-current" />
       )}
-      {busy ? runStateBusyLabel(runState) : running ? "CERRAR" : "JUGAR"}
+      {busy ? runStateBusyLabel(runState) : running ? t("CERRAR") : t("JUGAR")}
     </Button>
     )}
     </>
@@ -162,7 +163,7 @@ export function InstanceTile({ instance, onClick, drag, pinned, onTogglePin, onR
             <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-md bg-black/50">
               <img src={cover} alt="" className="h-full w-full object-cover" draggable={false} />
               {instance.isCopy && (
-                <span title="Copia de otra instancia" className="absolute bottom-0.5 right-0.5 h-5 w-5 rounded-full bg-black/60 flex items-center justify-center text-gray-200">
+                <span title={t("Copia de otra instancia")} className="absolute bottom-0.5 right-0.5 h-5 w-5 rounded-full bg-black/60 flex items-center justify-center text-gray-200">
                   <RotateCcw className="h-3 w-3" />
                 </span>
               )}
@@ -206,7 +207,7 @@ export function InstanceTile({ instance, onClick, drag, pinned, onTogglePin, onR
 
               {instance.isCopy && (
                 <span
-                  title="Copia de otra instancia"
+                  title={t("Copia de otra instancia")}
                   className="absolute top-1.5 right-1.5 h-6 w-6 rounded-full bg-black/60 backdrop-blur-sm flex items-center justify-center text-gray-200"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
@@ -237,24 +238,24 @@ export function InstanceTile({ instance, onClick, drag, pinned, onTogglePin, onR
             try {
               await openInstanceFolder(instance.id);
             } catch (e: any) {
-              toast.error(e?.message || "No se pudo abrir la carpeta.");
+              toast.error(e?.message || t("No se pudo abrir la carpeta."));
             }
           }}
         >
           <FolderOpen className="mr-2 h-3.5 w-3.5" />
-          Abrir carpeta
+          {t("Abrir carpeta")}
         </ContextMenuItem>
         {instance.source === "custom" && (
           <>
             <ContextMenuSeparator />
             <ContextMenuItem onSelect={() => setSharing(true)}>
               <Share2 className="mr-2 h-3.5 w-3.5" />
-              Compartir
+              {t("Compartir")}
             </ContextMenuItem>
             <ContextMenuSeparator />
             <ContextMenuItem onSelect={() => setDuplicating(true)}>
               <Copy className="mr-2 h-3.5 w-3.5" />
-              Duplicar
+              {t("Duplicar")}
             </ContextMenuItem>
           </>
         )}
@@ -263,7 +264,7 @@ export function InstanceTile({ instance, onClick, drag, pinned, onTogglePin, onR
             <ContextMenuSeparator />
             <ContextMenuItem onSelect={onRemoveFromFolder}>
               <FolderMinus className="mr-2 h-3.5 w-3.5" />
-              Quitar de la carpeta
+              {t("Quitar de la carpeta")}
             </ContextMenuItem>
           </>
         )}
@@ -278,7 +279,7 @@ export function InstanceTile({ instance, onClick, drag, pinned, onTogglePin, onR
               }}
             >
               <Trash2 className="mr-2 h-3.5 w-3.5" />
-              Eliminar instancia
+              {t("Eliminar instancia")}
             </ContextMenuItem>
           </>
         )}
@@ -289,20 +290,20 @@ export function InstanceTile({ instance, onClick, drag, pinned, onTogglePin, onR
     <AlertDialog open={confirmDelete} onOpenChange={(o) => !deleting && setConfirmDelete(o)}>
       <AlertDialogContent className="border-transparent bg-gray-500/15 backdrop-blur-xl shadow-[0_8px_24px_rgba(0,0,0,0.35)] sm:rounded-md">
         <AlertDialogHeader>
-          <AlertDialogTitle>¿Eliminar "{instance.name}"?</AlertDialogTitle>
+          <AlertDialogTitle>{t("¿Eliminar \"{name}\"?", { name: instance.name })}</AlertDialogTitle>
           <AlertDialogDescription>
             {keepFiles
-              ? "La instancia dejará de aparecer en la app, pero sus archivos (mods, partidas guardadas, configuración) se quedarán en el equipo."
-              : "Se borrará toda la instancia (mods, partidas guardadas, configuración) de este equipo. Esta acción no se puede deshacer."}
+              ? t("La instancia dejará de aparecer en la app, pero sus archivos (mods, partidas guardadas, configuración) se quedarán en el equipo.")
+              : t("Se borrará toda la instancia (mods, partidas guardadas, configuración) de este equipo. Esta acción no se puede deshacer.")}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <label className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer select-none">
           <Checkbox checked={keepFiles} onCheckedChange={(v) => setKeepFiles(v === true)} disabled={deleting} />
-          Conservar los archivos de la instancia
+          {t("Conservar los archivos de la instancia")}
         </label>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={deleting} className="border-transparent bg-white/[0.07] hover:bg-white/[0.14]">
-            Cancelar
+            {t("Cancelar")}
           </AlertDialogCancel>
           <AlertDialogAction
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
@@ -313,7 +314,7 @@ export function InstanceTile({ instance, onClick, drag, pinned, onTogglePin, onR
             }}
           >
             {deleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Eliminar
+            {t("Eliminar")}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -344,7 +345,7 @@ function FavoriteStar({ pinned, onToggle, className }: { pinned: boolean; onTogg
         if (!pinned) setBurst((b) => b + 1);
         onToggle();
       }}
-      aria-label={pinned ? "Quitar de destacadas" : "Destacar instancia"}
+      aria-label={pinned ? t("Quitar de destacadas") : t("Destacar instancia")}
       className={`h-6 w-6 rounded-full bg-black/60 backdrop-blur-sm flex items-center justify-center hover:bg-black/80 transition-[opacity,background-color] duration-200 ${pinned ? "" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"} ${className ?? ""}`}
     >
       <motion.span

@@ -16,6 +16,7 @@ import { useHeaderOverlay } from "@/hooks/use-chat-heads";
 import { getPlayerHeadDataUrl } from "@/hooks/use-player-head";
 import { playNotificationSound } from "@/lib/notification-sound";
 
+import { t, tn } from "@/i18n";
 interface PresenceButtonProps {
   /** "general" (the Hub — no single modpack in view, only the friends
    *  section makes sense) or "carousel" (the home carousel's current pack —
@@ -41,7 +42,7 @@ const FRIEND_RECENT_WINDOW_MS = 12 * 60 * 60 * 1000;
 async function notifyConnected(uuid: string, name: string, packName: string) {
   if (typeof Notification === "undefined" || document.hasFocus()) return;
   const icon = (await getPlayerHeadDataUrl(uuid).catch(() => null)) || (await getAppIconDataUrl().catch(() => null));
-  const n = new Notification("ALaunchi", { body: `${name} se ha conectado a ${packName}`, icon: icon ?? undefined, silent: true });
+  const n = new Notification("ALaunchi", { body: t("{name} se ha conectado a {packName}", { name, packName }), icon: icon ?? undefined, silent: true });
   n.onclick = () => focusWindow();
   playNotificationSound();
 }
@@ -50,9 +51,8 @@ function formatAnnouncement(onlineOthers: [string, PresenceEntry][], nicknames: 
   const [featuredUuid, featuredEntry] = onlineOthers[Math.floor(Math.random() * onlineOthers.length)];
   const name = nicknames[featuredUuid] || featuredEntry.username;
   const restCount = onlineOthers.length - 1;
-  if (restCount === 0) return `${name} está jugando`;
-  const personas = restCount === 1 ? "persona" : "personas";
-  return `${name} y ${restCount} ${personas} más están jugando`;
+  if (restCount === 0) return t("{name} está jugando", { name });
+  return tn(restCount, "{name} y {n} persona más están jugando", "{name} y {n} personas más están jugando", { name });
 }
 
 /** Same visual language as the avatar/skin button — a pill icon button with a
@@ -160,7 +160,7 @@ export function PresenceButton({ context, open, onOpenChange }: PresenceButtonPr
       {open && (
         <button
           type="button"
-          aria-label="Cerrar"
+          aria-label={t("Cerrar")}
           onClick={() => onOpenChange(false)}
           className="fixed inset-0 z-30 cursor-default"
         />
@@ -198,7 +198,7 @@ export function PresenceButton({ context, open, onOpenChange }: PresenceButtonPr
                     onOpenChange(false);
                     openOverlay("presence-all-instance");
                   }}
-                  title={`Ver todos en ${instancePack.name}`}
+                  title={t("Ver todos en {name}", { name: instancePack.name })}
                   className="block mb-2 text-xs font-semibold text-muted-foreground hover:text-accent uppercase tracking-wide text-left transition-colors"
                 >
                   {instancePack.name}
@@ -217,12 +217,12 @@ export function PresenceButton({ context, open, onOpenChange }: PresenceButtonPr
                   // Opens the account menu's friends screen (replaces this
                   // panel — useHeaderOverlay only ever has one open).
                   onClick={() => openProfile("friends")}
-                  title="Ver todos los amigos"
+                  title={t("Ver todos los amigos")}
                   className="block mb-2 text-xs font-semibold text-muted-foreground hover:text-accent uppercase tracking-wide text-left transition-colors"
                 >
-                  {instancePack ? "Otros amigos" : "Amigos"}
+                  {instancePack ? t("Otros amigos") : t("Amigos")}
                 </button>
-                <PresenceList players={shownFriends} emptyMessage="Ningún amigo conectado recientemente." banners />
+                <PresenceList players={shownFriends} emptyMessage={t("Ningún amigo conectado recientemente.")} banners />
               </div>
             )}
           </motion.div>
@@ -239,7 +239,7 @@ export function PresenceButton({ context, open, onOpenChange }: PresenceButtonPr
           onOpenChange(!open);
           setAnnouncement(null);
         }}
-        aria-label="Jugadores en línea"
+        aria-label={t("Jugadores en línea")}
         data-tour={context.type === "general" ? "presence-button" : undefined}
         className="relative z-40 flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/5 border border-white/5 hover:bg-white/10 transition-colors"
       >

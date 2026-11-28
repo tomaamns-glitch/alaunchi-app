@@ -3,6 +3,7 @@ import type { Resources } from "deepslate";
 import { getSchematicAssets, onSchematicAssetsProgress, type SchematicAssetsProgress } from "@/services/electron";
 import { buildSchematicResources } from "@/lib/schematic-resources";
 
+import { t } from "@/i18n";
 // Building the texture atlas + flattening every block model is expensive enough
 // (and identical for every schematic on the same MC version) that it's worth
 // keeping across dialog opens within one app session, not just across renders
@@ -44,7 +45,7 @@ export function useSchematicResources(mcVersion: string | null | undefined): Sch
       .catch((e) => {
         console.error(`[use-schematic-resources] ${mcVersion}:`, e);
         resourcesCache.delete(mcVersion);
-        if (!cancelled) setState((s) => ({ ...s, error: "No se pudieron cargar los modelos y texturas." }));
+        if (!cancelled) setState((s) => ({ ...s, error: t("No se pudieron cargar los modelos y texturas.") }));
       });
 
     return () => {

@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { usePlayerHeadUrl } from "@/hooks/use-player-head";
 import { useDevDecoOverride } from "@/lib/dev-deco-override";
 
+import { t } from "@/i18n";
 // DEV ONLY — a lab for previewing a third-party avatar-decoration pack (read
 // straight from its zip by main.js, see "dev:deco-list") on your own head, in
 // the app's rounded-square avatar style. Only rendered under `electron:dev`;
@@ -43,7 +44,7 @@ function getDecoBytes(name: string): Promise<ArrayBuffer | null> {
   let p = bytesCache.get(name);
   if (!p) {
     p = (async () => {
-      if (!eAPI?.devPackGet) throw new Error("reinicia la app en dev (falta devPackGet)");
+      if (!eAPI?.devPackGet) throw new Error(t("reinicia la app en dev (falta devPackGet)"));
       const b64: string | null = await eAPI.devPackGet("deco", name);
       if (!b64) return null;
       return Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0)).buffer;
@@ -118,7 +119,7 @@ function PackDecoratedHead({ name, headUrl, size, square }: DecoratedHeadProps) 
     (async () => {
       const bytes = await getDecoBytes(name);
       if (cancelled) return;
-      if (!bytes) throw new Error("no se pudo leer del zip");
+      if (!bytes) throw new Error(t("no se pudo leer del zip"));
       const frames = await decodeFrames(bytes, square);
       if (cancelled || !frames.length) return;
       setLoading(false);
@@ -191,7 +192,7 @@ export function DevDecoLab({ uuid }: { uuid: string }) {
 
   useEffect(() => {
     if (!eAPI?.devPackList) {
-      setListError("Reinicia la app en dev: esta ventana no tiene las funciones de pruebas cargadas.");
+      setListError(t("Reinicia la app en dev: esta ventana no tiene las funciones de pruebas cargadas."));
       setNames(null);
       return;
     }
@@ -235,11 +236,11 @@ export function DevDecoLab({ uuid }: { uuid: string }) {
                 onClick={clearOverride}
                 className="text-[10px] text-muted-foreground hover:text-accent transition-colors"
               >
-                Quitar del menú
+                {t("Quitar del menú")}
               </button>
             </>
           ) : (
-            <p className="text-[11px] text-muted-foreground text-center py-10">Elige una para verla sobre tu cabeza.</p>
+            <p className="text-[11px] text-muted-foreground text-center py-10">{t("Elige una para verla sobre tu cabeza.")}</p>
           )}
         </div>
 
@@ -250,7 +251,7 @@ export function DevDecoLab({ uuid }: { uuid: string }) {
               <Input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder={packMissing ? "Pack de pruebas no encontrado" : `Buscar entre ${names!.length}...`}
+                placeholder={packMissing ? t("Pack de pruebas no encontrado") : t("Buscar entre {count}...", { count: names!.length })}
                 disabled={packMissing}
                 className="h-8 pl-8 text-sm"
               />
@@ -260,7 +261,7 @@ export function DevDecoLab({ uuid }: { uuid: string }) {
               onClick={() => setSquare((v) => !v)}
               className="h-8 px-2.5 rounded-md border border-white/10 bg-white/5 text-xs hover:bg-white/10"
             >
-              {square ? "Rectangular" : "Redonda"}
+              {square ? t("Rectangular") : t("Redonda")}
             </button>
           </div>
           <div className="grid grid-cols-2 gap-1 max-h-[210px] overflow-y-auto pr-1">
@@ -282,11 +283,11 @@ export function DevDecoLab({ uuid }: { uuid: string }) {
       {packMissing && (
         <p className="text-[10px] text-muted-foreground">
           {listError ??
-            "No se encontró el pack de pruebas (Descargas/avatar_decoration.zip, o la variable ALAUNCHI_DECO_ZIP)."}
+            t("No se encontró el pack de pruebas (Descargas/avatar_decoration.zip, o la variable ALAUNCHI_DECO_ZIP).")}
         </p>
       )}
       <p className="text-[10px] text-amber-400/80">
-        Solo en desarrollo: la elegida se ve temporalmente en tu cabeza del menú de cuenta, pero no se guarda en tu perfil ni se incluye en la app.
+        {t("Solo en desarrollo: la elegida se ve temporalmente en tu cabeza del menú de cuenta, pero no se guarda en tu perfil ni se incluye en la app.")}
       </p>
     </div>
   );

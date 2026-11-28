@@ -33,19 +33,20 @@ import { ChatContentPicker } from "@/components/lazy-heavy";
 import { SharedContentCard } from "@/components/chat-window";
 import { MoveBackButton, MoveToContentMenu } from "@/components/move-to-content-menu";
 
+import { t, tn } from "@/i18n";
 /** Mutes / unmutes a group chat (lib/muted-groups.ts). */
 function MuteGroupButton({ groupKey }: { groupKey: string }) {
   const muted = useMutedGroups((s) => s.muted.has(groupKey));
   const toggle = useMutedGroups((s) => s.toggle);
   return (
     <Hint
-      label={muted ? "Grupo silenciado: pulsa para volver a recibir sus avisos" : "Silenciar el chat grupal"}
+      label={muted ? t("Grupo silenciado: pulsa para volver a recibir sus avisos") : t("Silenciar el chat grupal")}
     >
       <button
         type="button"
         onClick={() => toggle(groupKey)}
         aria-pressed={muted}
-        aria-label={muted ? "Activar avisos del grupo" : "Silenciar el grupo"}
+        aria-label={muted ? t("Activar avisos del grupo") : t("Silenciar el grupo")}
         className={`h-6 w-6 flex items-center justify-center rounded hover:bg-white/10 transition-colors shrink-0 ${
           muted ? "text-amber-300 hover:text-amber-200" : "text-gray-400 hover:text-gray-200"
         }`}
@@ -199,12 +200,12 @@ function GroupChatBody({
       {panel ? (
         <div className="shrink-0 flex items-center gap-2 px-4 py-3 border-b border-white/5">
           <MessagesSquare className="h-4 w-4 text-accent" />
-          <h3 className="text-sm font-semibold text-white">Chat grupal</h3>
+          <h3 className="text-sm font-semibold text-white">{t("Chat grupal")}</h3>
           <div className="ml-auto flex items-center gap-0.5">
             <MuteGroupButton groupKey={room.groupKey} />
             {onMoveBack && <MoveBackButton onClick={onMoveBack} />}
             {onMinimize && (
-              <Hint label="Minimizar">
+              <Hint label={t("Minimizar")}>
                 <button
                   type="button"
                   onClick={onMinimize}
@@ -220,11 +221,11 @@ function GroupChatBody({
       <div className="px-4 py-3 border-b border-white/5 flex items-center gap-3">
         <InstanceAvatar pack={pack} className="h-9 w-9" />
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-white truncate">Chat de {pack.name}</p>
+          <p className="text-sm font-semibold text-white truncate">{t("Chat de {name}", { name: pack.name })}</p>
           <p className="text-[11px] text-muted-foreground flex items-center gap-1">
             <Users className="h-3 w-3" />
-            {roster.length} jugador{roster.length === 1 ? "" : "es"}
-            {onlineCount > 0 && <span className="text-green-400">· {onlineCount} en línea</span>}
+            {tn(roster.length, "{n} jugador", "{n} jugadores")}
+            {onlineCount > 0 && <span className="text-green-400">{t("· {onlineCount} en línea", { onlineCount })}</span>}
           </p>
         </div>
         {/* Only who's playing this instance right now and isn't "Ausente". */}
@@ -239,7 +240,7 @@ function GroupChatBody({
                   type="button"
                   disabled={uuid === myUuid}
                   onClick={() => openChat(uuid)}
-                  aria-label={`Chat con ${nicknames[uuid] || e.username}`}
+                  aria-label={t("Chat con {value}", { value: nicknames[uuid] || e.username })}
                   className="block transition-opacity enabled:hover:opacity-80"
                 >
                   <Head uuid={uuid} username={e.username} className="h-6 w-6 border border-card" />
@@ -249,7 +250,7 @@ function GroupChatBody({
         </div>
         <MuteGroupButton groupKey={room.groupKey} />
         {onMinimize && (
-          <Hint label="Minimizar">
+          <Hint label={t("Minimizar")}>
             <button
               type="button"
               onClick={onMinimize}
@@ -265,7 +266,7 @@ function GroupChatBody({
       <div ref={room.scrollRef} className="flex-1 min-h-0 overflow-y-auto p-4 space-y-1">
         {messages.length === 0 ? (
           <p className="text-xs text-muted-foreground text-center py-6">
-            Todavía no hay mensajes. Escribe el primero para todos los de {pack.name}.
+            {t("Todavía no hay mensajes. Escribe el primero para todos los de {name}.", { name: pack.name })}
           </p>
         ) : (
           messages.map((m, i) => {
@@ -294,11 +295,11 @@ function GroupChatBody({
                 {!isMe && (
                   <div className="w-7 shrink-0">
                     {startsRun && (
-                      <Hint label={`Chat con ${nameOf(m)}`}>
+                      <Hint label={t("Chat con {m}", { m: nameOf(m) })}>
                         <button
                           type="button"
                           onClick={() => openChat(m.senderUuid)}
-                          aria-label={`Chat con ${nameOf(m)}`}
+                          aria-label={t("Chat con {m}", { m: nameOf(m) })}
                           className="block transition-opacity hover:opacity-80"
                         >
                           <Head uuid={m.senderUuid} username={m.senderUsername} className="h-7 w-7" />
@@ -311,12 +312,12 @@ function GroupChatBody({
                   {startsRun && (
                     <span className="text-[10px] text-muted-foreground mb-0.5 px-1">
                       {isMe ? (
-                        "Tú"
+                        t("Tú")
                       ) : (
                         <button
                           type="button"
                           onClick={() => openChat(m.senderUuid)}
-                          title={`Chat con ${nameOf(m)}`}
+                          title={t("Chat con {m}", { m: nameOf(m) })}
                           className="hover:text-accent transition-colors"
                         >
                           {nameOf(m)}
@@ -358,7 +359,7 @@ function GroupChatBody({
       <ChatMessageMenu menu={messageMenu.menu} onClose={messageMenu.close} />
       <div className="p-3 border-t border-white/5 flex items-center gap-2">
         <div className="relative">
-          <Hint label="Enviar contenido">
+          <Hint label={t("Enviar contenido")}>
             <button
               type="button"
               onClick={() => setShowContentPicker((v) => !v)}
@@ -392,16 +393,16 @@ function GroupChatBody({
             }
           }}
           maxLength={2000}
-          placeholder={`Escribe a todos los de ${pack.name}…`}
+          placeholder={t("Escribe a todos los de {name}…", { name: pack.name })}
           className="flex-1 min-w-0 h-9 rounded-md bg-white/[0.07] border border-transparent px-3 text-sm text-white placeholder:text-muted-foreground focus:outline-none focus:border-accent/50"
         />
-        <Hint label="Enviar">
+        <Hint label={t("Enviar")}>
           <button
             type="button"
             onClick={send}
             disabled={!draft.trim()}
             className="h-9 w-9 shrink-0 flex items-center justify-center rounded-md bg-accent text-accent-foreground disabled:opacity-40 hover:bg-accent/90 transition-colors"
-            aria-label="Enviar"
+            aria-label={t("Enviar")}
           >
             <Send className="h-4 w-4" />
           </button>
@@ -501,12 +502,12 @@ export function InstanceGroupChat({
       {card ? (
         <GroupChatCardButton pack={pack} room={room} open={open} buttonRef={buttonRef} onClick={toggle} />
       ) : (
-      <Hint label={`Chat grupal de ${pack.name}`}>
+      <Hint label={t("Chat grupal de {name}", { name: pack.name })}>
         <motion.button
           ref={buttonRef}
           type="button"
           onClick={toggle}
-          aria-label={`Chat grupal de ${pack.name}`}
+          aria-label={t("Chat grupal de {name}", { name: pack.name })}
           // Same 38px box, radius and border as the other footer buttons
           // (account, players, Contenido) — the instance logo fills it edge to
           // edge, so switching carousel packs never changes the button's size.
@@ -560,15 +561,15 @@ function GroupChatCardButton({
       ref={buttonRef}
       type="button"
       onClick={onClick}
-      aria-label={`Chat grupal de ${pack.name}`}
-      title={`Chat grupal de ${pack.name}`}
+      aria-label={t("Chat grupal de {name}", { name: pack.name })}
+      title={t("Chat grupal de {name}", { name: pack.name })}
       className={cn(
         "relative h-[38px] flex items-center gap-2 pl-1 pr-3 rounded-md border backdrop-blur-md transition-colors",
         open ? "border-accent bg-accent/15" : "border-transparent bg-white/[0.07] hover:bg-white/[0.14]"
       )}
     >
       <InstanceAvatar pack={pack} className="h-[30px] w-[30px] shrink-0 rounded-[5px] text-xs" />
-      <span className="text-sm font-medium text-white whitespace-nowrap">Chat grupal</span>
+      <span className="text-sm font-medium text-white whitespace-nowrap">{t("Chat grupal")}</span>
       {room.unread > 0 && (
         <span className="shrink-0 min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-bold leading-none">
           {room.unread > 99 ? "99+" : room.unread}
@@ -607,7 +608,7 @@ export function InstanceGroupChatPanel({
       <aside className="flex flex-col rounded-md border border-transparent bg-gray-500/10 backdrop-blur-md overflow-hidden">
         <div className="shrink-0 flex items-center gap-2 px-4 py-3">
           <MessagesSquare className="h-4 w-4 text-accent" />
-          <h3 className="text-sm font-semibold text-white">Chat grupal</h3>
+          <h3 className="text-sm font-semibold text-white">{t("Chat grupal")}</h3>
           {room.unread > 0 && (
             <span className="min-w-[16px] h-4 px-1 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-bold leading-none">
               {room.unread > 99 ? "99+" : room.unread}
@@ -617,7 +618,7 @@ export function InstanceGroupChatPanel({
             <MuteGroupButton groupKey={room.groupKey} />
             {onMoveBack && <MoveBackButton onClick={onMoveBack} />}
             {onToggleCollapsed && (
-              <Hint label="Desplegar">
+              <Hint label={t("Desplegar")}>
                 <button
                   type="button"
                   onClick={onToggleCollapsed}

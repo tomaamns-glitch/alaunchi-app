@@ -7,6 +7,7 @@ import { Head } from "@/components/player-picker";
 import { useAuth } from "@/hooks/use-auth";
 import { subscribeFriends, type FriendEntry } from "@/services/friends";
 
+import { t } from "@/i18n";
 /** Pick a friend to send something to over chat (an image, an instance…).
  *  `onSend` does the actual sending; the dialog closes when it resolves and
  *  shows its error otherwise. */
@@ -53,7 +54,7 @@ export function SendToFriendDialog({
       await onSend(uuid, username);
       onOpenChange(false);
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo enviar.");
+      toast.error(e?.message || t("No se pudo enviar."));
     } finally {
       setSendingTo(null);
     }
@@ -72,12 +73,12 @@ export function SendToFriendDialog({
           )}
         </DialogHeader>
         {preview}
-        <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar amigo…" className="h-8 text-sm" />
+        <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("Buscar amigo…")} className="h-8 text-sm" />
         <div className="max-h-56 overflow-y-auto -mx-1 px-1 space-y-1">
           {list.length === 0 ? (
             <div className="flex flex-col items-center gap-1.5 py-6 text-muted-foreground">
               <Users className="h-5 w-5" />
-              <p className="text-xs">{query.trim() ? "Ningún amigo con ese nombre." : "Todavía no tienes amigos agregados."}</p>
+              <p className="text-xs">{query.trim() ? t("Ningún amigo con ese nombre.") : t("Todavía no tienes amigos agregados.")}</p>
             </div>
           ) : (
             list.map(([uuid, f]) => (

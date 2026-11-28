@@ -1,5 +1,6 @@
 import type { Modpack, OfflineReason } from "@/services/github";
 
+import { t } from "@/i18n";
 /**
  * Every online instance this user has had, so one that disappears from the
  * catalog (you left, the creator removed you, the creator deleted it) can be
@@ -90,7 +91,7 @@ export function pastEntryToModpack(entry: OnlineHistoryEntry, installedVersion: 
 }
 
 export const OFFLINE_REASON_LABEL: Record<OfflineReason, string> = {
-  left: "Saliste de la instancia",
-  kicked: "El creador te quitó el acceso",
-  deleted: "El creador eliminó la instancia",
+  left: t("Saliste de la instancia"),
+  kicked: t("El creador te quitó el acceso"),
+  deleted: t("El creador eliminó la instancia"),
 };

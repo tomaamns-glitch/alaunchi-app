@@ -1,5 +1,6 @@
 import { useMemo, useSyncExternalStore } from "react";
 
+import { t } from "@/i18n";
 /**
  * Per-instance run state, shared by EVERY Play button of the same instance (home
  * carousel, hub tile, instance manager, profile panels...). The main process is the
@@ -97,13 +98,13 @@ export function isRunStateBusy(state: InstanceRunState) {
 export function runStateBusyLabel(state: InstanceRunState): string {
   switch (state) {
     case "installing":
-      return "Actualizando...";
+      return t("Actualizando...");
     case "stopping":
-      return "Cerrando...";
+      return t("Cerrando...");
     case "starting":
-      return "Abriendo Minecraft...";
+      return t("Abriendo Minecraft...");
     default:
-      return "Iniciando...";
+      return t("Iniciando...");
   }
 }
 

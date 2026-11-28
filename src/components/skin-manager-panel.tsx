@@ -28,6 +28,7 @@ import {
 } from "@/services/skin";
 import { toast } from "@/lib/toast";
 
+import { t } from "@/i18n";
 interface SkinManagerPanelProps {
   uuid: string;
   username: string | null;
@@ -101,7 +102,7 @@ export function SkinManagerPanel({ uuid, username, viewerFooter, previewActionsS
 
   // An uploaded file that's still being named shows on the character too.
   const shownSkin: PreviewSkin | null = pendingBase64
-    ? { key: "upload", label: pendingName || "Skin sin nombre", base64: pendingBase64, variant: pendingVariant }
+    ? { key: "upload", label: pendingName || t("Skin sin nombre"), base64: pendingBase64, variant: pendingVariant }
     : previewSkin;
   const shownCapeId = previewCapeId !== undefined ? previewCapeId : activeCape?.id ?? null;
   const shownCape = profile?.capes.find((c) => c.id === shownCapeId) ?? null;
@@ -187,7 +188,7 @@ export function SkinManagerPanel({ uuid, username, viewerFooter, previewActionsS
     autoBackedUpRef.current = true;
     const base64 = skinDataUrl.slice(skinDataUrl.indexOf(",") + 1);
     if (library.some((entry) => entry.fileBase64 === base64)) return;
-    const baseName = username || "Skin actual";
+    const baseName = username || t("Skin actual");
     let name = baseName;
     let suffix = 2;
     while (library.some((entry) => entry.name === name)) {
@@ -246,11 +247,11 @@ export function SkinManagerPanel({ uuid, username, viewerFooter, previewActionsS
         setProfile(updated);
       }
       toast.success(
-        shownSkin ? `${shownSkin.label} aplicada.` : skinBase64 ? "Modelo actualizado." : "Capa actualizada."
+        shownSkin ? t("{label} aplicada.", { label: shownSkin.label }) : skinBase64 ? t("Modelo actualizado.") : t("Capa actualizada.")
       );
       discardPreview();
     } catch (e: any) {
-      toast.error(e?.message || "Error al aplicar los cambios.");
+      toast.error(e?.message || t("Error al aplicar los cambios."));
     } finally {
       setBusy(false);
     }
@@ -260,11 +261,11 @@ export function SkinManagerPanel({ uuid, username, viewerFooter, previewActionsS
     if (!pendingBase64) return;
     setBusy(true);
     try {
-      const entry = await saveToSkinLibrary(pendingName || "Skin sin nombre", pendingVariant, pendingBase64);
+      const entry = await saveToSkinLibrary(pendingName || t("Skin sin nombre"), pendingVariant, pendingBase64);
       setLibrary((prev) => [...prev, entry]);
-      toast.success("Guardada en tu biblioteca.");
+      toast.success(t("Guardada en tu biblioteca."));
     } catch (e: any) {
-      toast.error(e?.message || "Error al guardar.");
+      toast.error(e?.message || t("Error al guardar."));
     } finally {
       setBusy(false);
     }
@@ -277,7 +278,7 @@ export function SkinManagerPanel({ uuid, username, viewerFooter, previewActionsS
       setLibrary((prev) => prev.filter((e) => e.id !== id));
       setPreviewSkin((prev) => (prev?.key === `lib:${id}` ? null : prev));
     } catch (e: any) {
-      toast.error(e?.message || "Error al eliminar.");
+      toast.error(e?.message || t("Error al eliminar."));
     } finally {
       setBusy(false);
     }
@@ -289,9 +290,9 @@ export function SkinManagerPanel({ uuid, username, viewerFooter, previewActionsS
       const base64 = fullDataUrl.slice(fullDataUrl.indexOf(",") + 1);
       const entry = await saveToSkinLibrary(label, variant, base64);
       setLibrary((prev) => [...prev, entry]);
-      toast.success(`${label} guardada en tu biblioteca.`);
+      toast.success(t("{label} guardada en tu biblioteca.", { label }));
     } catch (e: any) {
-      toast.error(e?.message || "Error al guardar.");
+      toast.error(e?.message || t("Error al guardar."));
     } finally {
       setBusy(false);
     }
@@ -326,7 +327,7 @@ export function SkinManagerPanel({ uuid, username, viewerFooter, previewActionsS
           transition={{ duration: 0.15 }}
           className="flex gap-1.5"
         >
-          <Hint label="Deshacer cambios">
+          <Hint label={t("Deshacer cambios")}>
             <Button
               onClick={discardPreview}
               disabled={busy}
@@ -343,7 +344,7 @@ export function SkinManagerPanel({ uuid, username, viewerFooter, previewActionsS
             size="sm"
             className="h-8 px-3 bg-accent hover:bg-accent/90 text-accent-foreground text-xs font-bold"
           >
-            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Aplicar"}
+            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : t("Aplicar")}
           </Button>
         </motion.div>
       )}
@@ -367,21 +368,21 @@ export function SkinManagerPanel({ uuid, username, viewerFooter, previewActionsS
         {viewerFooter}
         <div className="flex w-full items-center justify-center gap-1.5">
           <ViewerButton
-            label={elytra ? "Quitar la elytra" : "Ver con elytra"}
+            label={elytra ? t("Quitar la elytra") : t("Ver con elytra")}
             active={elytra}
             onClick={() => setElytra((v) => !v)}
           >
             <Feather className="h-4 w-4" />
           </ViewerButton>
           <ViewerButton
-            label={paused ? "Reanudar la animación" : "Pausar la animación"}
+            label={paused ? t("Reanudar la animación") : t("Pausar la animación")}
             active={paused}
             onClick={() => setPaused((v) => !v)}
           >
             {paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
           </ViewerButton>
           <ViewerButton
-            label={viewedModel === "slim" ? "Modelo slim: cambiar a clásico" : "Modelo clásico: cambiar a slim"}
+            label={viewedModel === "slim" ? t("Modelo slim: cambiar a clásico") : t("Modelo clásico: cambiar a slim")}
             active={viewedModel === "slim"}
             onClick={() => setModelOverride(viewedModel === "slim" ? "classic" : "slim")}
           >
@@ -396,16 +397,16 @@ export function SkinManagerPanel({ uuid, username, viewerFooter, previewActionsS
           {/* Same segmented tabs as Amigos. */}
           <TabsList className="w-full h-auto gap-0.5 p-0.5 rounded-md bg-white/[0.04] border border-transparent">
             <TabsTrigger value="library" className={TAB_TRIGGER}>
-              Biblioteca
+              {t("Biblioteca")}
               {library.length > 0 && <TabCount n={library.length} />}
             </TabsTrigger>
             <TabsTrigger value="showcase" className={TAB_TRIGGER}>
-              Escaparate
+              {t("Escaparate")}
               {showcaseUsernames.length > 0 && <TabCount n={showcaseUsernames.length} />}
             </TabsTrigger>
             {profile && profile.capes.length > 0 && (
               <TabsTrigger value="capes" className={TAB_TRIGGER}>
-                Capas
+                {t("Capas")}
                 <TabCount n={profile.capes.length} />
               </TabsTrigger>
             )}
@@ -426,14 +427,14 @@ export function SkinManagerPanel({ uuid, username, viewerFooter, previewActionsS
                 <div className="flex items-center gap-3">
                   <img
                     src={pendingPreviewUrl}
-                    alt="Vista previa"
+                    alt={t("Vista previa")}
                     className="h-12 w-12 rounded bg-black/30 object-contain shrink-0"
                     style={{ imageRendering: "pixelated" }}
                   />
                   <Input
                     value={pendingName}
                     onChange={(e) => setPendingName(e.target.value)}
-                    placeholder="Nombre de la skin"
+                    placeholder={t("Nombre de la skin")}
                     className="flex-1 bg-white/[0.07] border-transparent text-sm h-8"
                   />
                 </div>
@@ -445,7 +446,7 @@ export function SkinManagerPanel({ uuid, username, viewerFooter, previewActionsS
                     onClick={() => setPendingVariant("classic")}
                     className="flex-1 text-xs"
                   >
-                    Clásico
+                    {t("Clásico")}
                   </Button>
                   <Button
                     type="button"
@@ -454,18 +455,18 @@ export function SkinManagerPanel({ uuid, username, viewerFooter, previewActionsS
                     onClick={() => setPendingVariant("slim")}
                     className="flex-1 text-xs"
                   >
-                    Slim
+                    {t("Slim")}
                   </Button>
                 </div>
                 <Button onClick={handleSaveToLibrary} disabled={busy} size="sm" variant="outline" className="w-full text-xs">
-                  Guardar en biblioteca
+                  {t("Guardar en biblioteca")}
                 </Button>
                 <button
                   type="button"
                   onClick={clearPending}
                   className="text-xs text-muted-foreground hover:text-gray-200 w-full text-center"
                 >
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
               </div>
             ) : (
@@ -475,12 +476,12 @@ export function SkinManagerPanel({ uuid, username, viewerFooter, previewActionsS
                 className="w-full h-10 flex items-center justify-center gap-2 rounded-md border border-dashed border-white/15 bg-white/[0.02] text-muted-foreground hover:text-gray-200 hover:border-accent/50 hover:bg-accent/[0.06] transition-colors text-xs font-medium"
               >
                 <Upload className="h-4 w-4" />
-                Subir nueva skin
+                {t("Subir nueva skin")}
               </button>
             )}
 
             {library.length === 0 ? (
-              <p className="text-xs text-muted-foreground text-center py-4">Aún no has guardado ninguna skin.</p>
+              <p className="text-xs text-muted-foreground text-center py-4">{t("Aún no has guardado ninguna skin.")}</p>
             ) : (
               <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${GRID_COLS}, ${TILE_WIDTH})` }}>
                 {library.map((entry) => {
@@ -496,7 +497,7 @@ export function SkinManagerPanel({ uuid, username, viewerFooter, previewActionsS
                       tabIndex={0}
                       onClick={preview}
                       onKeyDown={(e) => e.key === "Enter" && preview()}
-                      title={equipped ? "Skin actual" : "Probar esta skin"}
+                      title={equipped ? t("Skin actual") : t("Probar esta skin")}
                       className={`relative group flex flex-col items-center gap-1 p-2 rounded-md border cursor-pointer transition-colors ${tileClass(shown)}`}
                     >
                       <LibrarySkinHead fileBase64={entry.fileBase64} variant={entry.variant} alt={entry.name} />
@@ -506,7 +507,7 @@ export function SkinManagerPanel({ uuid, username, viewerFooter, previewActionsS
                       {equipped ? (
                         <EquippedBadge />
                       ) : (
-                        <Hint label="Eliminar">
+                        <Hint label={t("Eliminar")}>
                           <button
                             type="button"
                             onClick={(e) => { e.stopPropagation(); handleDeleteFromLibrary(entry.id); }}
@@ -532,10 +533,10 @@ export function SkinManagerPanel({ uuid, username, viewerFooter, previewActionsS
                 value={newShowcaseName}
                 onChange={(e) => setNewShowcaseName(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && handleAddShowcaseName()}
-                placeholder="Nombre de Minecraft..."
+                placeholder={t("Nombre de Minecraft...")}
                 className="flex-1 bg-white/[0.07] border-transparent text-sm h-8"
               />
-              <Hint label="Añadir nombre">
+              <Hint label={t("Añadir nombre")}>
                 <Button
                   type="button"
                   size="sm"
@@ -551,7 +552,7 @@ export function SkinManagerPanel({ uuid, username, viewerFooter, previewActionsS
 
             {showcaseUsernames.length === 0 ? (
               <p className="text-xs text-muted-foreground text-center py-4 max-w-[15rem] mx-auto">
-                Añade un nombre de Minecraft para ver su skin actual aquí.
+                {t("Añade un nombre de Minecraft para ver su skin actual aquí.")}
               </p>
             ) : (
               <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${GRID_COLS}, ${TILE_WIDTH})` }}>
@@ -564,7 +565,7 @@ export function SkinManagerPanel({ uuid, username, viewerFooter, previewActionsS
                     onPreview={(fullDataUrl, variant) =>
                       previewSkinEntry({
                         key: `show:${name}`,
-                        label: `Skin de ${name}`,
+                        label: t("Skin de {name}", { name }),
                         base64: fullDataUrl.slice(fullDataUrl.indexOf(",") + 1),
                         variant,
                       })
@@ -590,16 +591,16 @@ export function SkinManagerPanel({ uuid, username, viewerFooter, previewActionsS
                       type="button"
                       onClick={() => previewCape(cape.id)}
                       disabled={busy}
-                      title={shown ? "Probar sin capa" : "Probar esta capa"}
+                      title={shown ? t("Probar sin capa") : t("Probar esta capa")}
                       className={`relative flex flex-col items-center gap-1.5 p-2 rounded-md border transition-colors ${tileClass(shown)}`}
                     >
-                      <CapePreview url={cape.url} alt={cape.alias || "Capa"} />
+                      <CapePreview url={cape.url} alt={cape.alias || t("Capa")} />
                       <span
                         className={`text-[10px] truncate w-full text-center ${
                           shown ? "text-accent font-semibold" : "text-gray-300"
                         }`}
                       >
-                        {cape.alias || "Capa"}
+                        {cape.alias || t("Capa")}
                       </span>
                       {cape.state === "ACTIVE" && <EquippedBadge />}
                     </button>
@@ -646,7 +647,7 @@ function TabCount({ n }: { n: number }) {
 function EquippedBadge() {
   return (
     <span
-      title="Equipada en tu cuenta"
+      title={t("Equipada en tu cuenta")}
       className="absolute -top-1.5 -right-1.5 h-5 w-5 flex items-center justify-center rounded-full bg-accent text-accent-foreground"
     >
       <Check className="h-3 w-3" />
@@ -749,12 +750,12 @@ function ShowcaseEntry({ username, busy, selected, onPreview, onSave, onRemove }
       tabIndex={0}
       onClick={preview}
       onKeyDown={(e) => e.key === "Enter" && preview()}
-      title={ready ? "Probar esta skin" : undefined}
+      title={ready ? t("Probar esta skin") : undefined}
       className={`relative group flex flex-col items-center gap-1 p-2 rounded-md border transition-colors ${
         ready ? "cursor-pointer" : ""
       } ${tileClass(selected)}`}
     >
-      <Hint label="Quitar del escaparate">
+      <Hint label={t("Quitar del escaparate")}>
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); onRemove(); }}
@@ -769,7 +770,7 @@ function ShowcaseEntry({ username, busy, selected, onPreview, onSave, onRemove }
           <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
         </div>
       ) : error || !headUrl || !fullDataUrl ? (
-        <div className="h-[72px] w-12 flex items-center justify-center" title={error ?? "No disponible"}>
+        <div className="h-[72px] w-12 flex items-center justify-center" title={error ?? t("No disponible")}>
           <AlertCircle className="h-4 w-4 text-muted-foreground" />
         </div>
       ) : (
@@ -785,7 +786,7 @@ function ShowcaseEntry({ username, busy, selected, onPreview, onSave, onRemove }
       </span>
 
       {ready && (
-        <Hint label="Guardar en biblioteca">
+        <Hint label={t("Guardar en biblioteca")}>
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); onSave(username, fullDataUrl!, variant); }}

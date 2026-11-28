@@ -44,6 +44,7 @@ import {
 import { usePlayerHeadUrl } from "@/hooks/use-player-head";
 import { refreshProfileLook } from "@/hooks/use-profile-look";
 
+import { t } from "@/i18n";
 // DEV ONLY: preview lab for a third-party decoration pack — lazy + gated on
 // import.meta.env.DEV so it isn't even part of the production bundle.
 const DevDecoLab = import.meta.env.DEV
@@ -101,7 +102,7 @@ function OptionCard({
       type="button"
       onClick={locked ? undefined : onSelect}
       disabled={locked}
-      title={locked ? "Todavía no disponible" : undefined}
+      title={locked ? t("Todavía no disponible") : undefined}
       className={`relative w-full rounded-lg border p-3 text-left transition-colors ${
         locked
           ? "border-white/10 bg-white/[0.03] opacity-55 cursor-not-allowed"
@@ -150,7 +151,7 @@ function useDecorationPicks({
       refreshProfileLook(uuid);
     } catch {
       setIconDecoration(toIconDecoration(savedIcon));
-      toast.error("No se pudo guardar la decoración del icono.");
+      toast.error(t("No se pudo guardar la decoración del icono."));
     } finally {
       setBusy(false);
     }
@@ -163,7 +164,7 @@ function useDecorationPicks({
     try {
       await setProfileAvatarDecoration(uuid, id);
     } catch {
-      toast.error("No se pudo guardar la decoración.");
+      toast.error(t("No se pudo guardar la decoración."));
     } finally {
       setBusy(false);
     }
@@ -177,7 +178,7 @@ function useDecorationPicks({
       await setProfileFrame(uuid, id);
       refreshProfileLook(uuid);
     } catch {
-      toast.error("No se pudo guardar el marco.");
+      toast.error(t("No se pudo guardar el marco."));
     } finally {
       setBusy(false);
     }
@@ -191,7 +192,7 @@ function useDecorationPicks({
       await Promise.all([setProfileFrameColor(uuid, value), frame === target ? null : setProfileFrame(uuid, target)]);
       refreshProfileLook(uuid);
     } catch {
-      toast.error("No se pudo guardar el color.");
+      toast.error(t("No se pudo guardar el color."));
     }
   };
 
@@ -210,7 +211,7 @@ function useDecorationPicks({
       refreshProfileLook(uuid);
     } catch {
       setIconColors(savedIconColors);
-      toast.error("No se pudo guardar el color.");
+      toast.error(t("No se pudo guardar el color."));
     }
   };
 
@@ -235,20 +236,20 @@ export function ProfileCustomizeContent({
     <Tabs defaultValue="avatar">
       <TabsList className="w-full">
         <TabsTrigger value="avatar" className="flex-1">
-          Avatar
+          {t("Avatar")}
         </TabsTrigger>
         <TabsTrigger value="frame" className="flex-1">
-          Marco del banner
+          {t("Marco del banner")}
         </TabsTrigger>
         {/* Banner and Icono: still test-only (dev builds) until we have
             our own designs — the lab packs are third-party. */}
         {DevBannerLab && (
           <TabsTrigger value="banner" className="flex-1 text-amber-400">
-            Banner
+            {t("Banner")}
           </TabsTrigger>
         )}
         <TabsTrigger value="icon" className="flex-1">
-          Icono
+          {t("Icono")}
         </TabsTrigger>
       </TabsList>
 
@@ -284,8 +285,8 @@ export function ProfileCustomizeContent({
         <div className="space-y-3">
           <ProfileFrame frame={frame}>
             <div className="rounded-md border border-transparent bg-gray-500/10 backdrop-blur-md px-4 py-6 text-center">
-              <div className="text-sm font-semibold">{/* preview */}Vista previa</div>
-              <div className="text-[11px] text-muted-foreground">Así se verá el borde de tu tarjeta.</div>
+              <div className="text-sm font-semibold">{/* preview */}{t("Vista previa")}</div>
+              <div className="text-[11px] text-muted-foreground">{t("Así se verá el borde de tu tarjeta.")}</div>
             </div>
           </ProfileFrame>
           <div className="space-y-2">
@@ -341,7 +342,7 @@ export function ProfileCustomizeContent({
         {/* DEV ONLY: the third-party pack lab, for trying more styles. */}
         {DevDecoLab && (
           <details className="mt-4 rounded-lg border border-amber-400/30 p-3">
-            <summary className="cursor-pointer text-xs text-amber-400">Pruebas (pack de terceros, solo dev)</summary>
+            <summary className="cursor-pointer text-xs text-amber-400">{t("Pruebas (pack de terceros, solo dev)")}</summary>
             <div className="pt-3">
               <Suspense fallback={null}>
                 <DevDecoLab uuid={uuid} />
@@ -359,8 +360,8 @@ export function ProfileCustomizeDialog({ open, onOpenChange, ...content }: Profi
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Personalizar perfil</DialogTitle>
-          <DialogDescription>Los cambios los verán también tus amigos al abrir tu perfil.</DialogDescription>
+          <DialogTitle>{t("Personalizar perfil")}</DialogTitle>
+          <DialogDescription>{t("Los cambios los verán también tus amigos al abrir tu perfil.")}</DialogDescription>
         </DialogHeader>
         <ProfileCustomizeContent {...content} />
       </DialogContent>
@@ -468,7 +469,7 @@ export function ProfileDecorationPicker({
                             key={opt.color}
                             type="button"
                             title={opt.label}
-                            aria-label={`Color ${opt.label}`}
+                            aria-label={t("Color {label}", { label: opt.label })}
                             onClick={() => pickFrameColor("electric", { electric: opt.color })}
                             className={`h-5 w-5 rounded-full border-2 transition-transform hover:scale-110 ${
                               on ? "border-white" : "border-transparent"
@@ -478,7 +479,7 @@ export function ProfileDecorationPicker({
                         );
                       })}
                       <label
-                        title="Otro color"
+                        title={t("Otro color")}
                         className="relative ml-auto flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border border-dashed border-white/40 text-[10px] text-gray-300 hover:border-white"
                       >
                         +
@@ -505,7 +506,7 @@ export function ProfileDecorationPicker({
                             key={opt.label}
                             type="button"
                             title={opt.label}
-                            aria-label={`Combinación ${opt.label}`}
+                            aria-label={t("Combinación {label}", { label: opt.label })}
                             onClick={() => pickFrameColor("traced", { traced: { from: opt.from, to: opt.to } })}
                             className={`h-5 rounded-full border-2 transition-transform hover:scale-105 ${
                               on ? "border-white" : "border-transparent"
@@ -544,7 +545,7 @@ export function ProfileDecorationPicker({
             >
               <button
                 type="button"
-                title={locked ? `${d.label}: todavía no disponible` : d.description}
+                title={locked ? t("{label}: todavía no disponible", { label: d.label }) : d.description}
                 onClick={locked ? undefined : () => pickIcon(d.id)}
                 disabled={locked}
                 className={`block w-full text-left ${locked ? "cursor-not-allowed" : ""}`}
@@ -581,7 +582,7 @@ export function ProfileDecorationPicker({
                           key={opt.label}
                           type="button"
                           title={opt.label}
-                          aria-label={`Color ${opt.label}`}
+                          aria-label={t("Color {label}", { label: opt.label })}
                           onClick={() => pickIconColor(d.id as RecolorableIcon, opt.colors)}
                           className={`h-3.5 rounded-full border transition-transform hover:scale-110 ${
                             same(opt.colors) ? "border-white" : "border-transparent"

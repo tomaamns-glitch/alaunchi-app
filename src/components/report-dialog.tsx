@@ -8,6 +8,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { REPORT_REASONS, submitReport, type ReportReason } from "@/services/reports";
 import { cn } from "@/lib/utils";
 
+import { t } from "@/i18n";
 /**
  * "Reportar" (chat ⋮ and someone's profile ⋮): a reason, an optional comment,
  * and a notice that the conversation's last messages go with it — they're
@@ -51,10 +52,10 @@ export function ReportDialog({
         comment: comment.trim(),
         source,
       });
-      toast.success("Reporte enviado. Gracias: el moderador lo revisará.");
+      toast.success(t("Reporte enviado. Gracias: el moderador lo revisará."));
       onOpenChange(false);
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo enviar el reporte.");
+      toast.error(e?.message || t("No se pudo enviar el reporte."));
     } finally {
       setSending(false);
     }
@@ -66,11 +67,10 @@ export function ReportDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Flag className="h-4 w-4 text-destructive" />
-            Reportar a {targetName}
+            {t("Reportar a {targetName}", { targetName })}
           </DialogTitle>
           <DialogDescription>
-            Solo lo verá el moderador del grupo. Se adjuntarán automáticamente los últimos mensajes de vuestra conversación
-            para que pueda ver lo que pasó.
+            {t("Solo lo verá el moderador del grupo. Se adjuntarán automáticamente los últimos mensajes de vuestra conversación para que pueda ver lo que pasó.")}
           </DialogDescription>
         </DialogHeader>
 
@@ -95,13 +95,13 @@ export function ReportDialog({
         <Textarea
           value={comment}
           onChange={(e) => setComment(e.target.value.slice(0, 1000))}
-          placeholder="Cuéntale al moderador qué ha pasado (opcional)"
+          placeholder={t("Cuéntale al moderador qué ha pasado (opcional)")}
           className="min-h-[80px] bg-white/[0.05] border-white/10"
         />
 
         <DialogFooter>
           <Button variant="ghost" disabled={sending} onClick={() => onOpenChange(false)}>
-            Cancelar
+            {t("Cancelar")}
           </Button>
           <Button
             disabled={!reason || sending}
@@ -109,7 +109,7 @@ export function ReportDialog({
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
           >
             {sending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Enviar reporte
+            {t("Enviar reporte")}
           </Button>
         </DialogFooter>
       </DialogContent>

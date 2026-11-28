@@ -34,11 +34,11 @@ import { Progress } from "@/components/ui/progress";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { AccountMenuButton } from "@/components/account-menu-button";
 import { useOnlineViewMode } from "@/lib/online-view-mode";
+import { AppBackground } from "@/components/app-background";
 import { useOnlinePanels, type MovablePanel } from "@/lib/online-panels";
 import { OnlineNowPanel } from "@/components/online-now-panel";
 import { playingNow, useInstancesPresence } from "@/hooks/use-instances-presence";
 import { OnlineBannerTile } from "@/components/online-banner-tile";
-import { AppBackground } from "@/components/app-background";
 import { GroupChatNotifications, InstanceGroupChat } from "@/components/instance-group-chat";
 import { FooterPanelButton, HoverLabel } from "@/components/footer-panel-button";
 import { InstanceMembersPanel } from "@/components/instance-members-panel";
@@ -66,6 +66,7 @@ import { useInstanceProgress } from "@/hooks/use-instance-progress";
 import { InstanceProgressChip } from "@/components/instance-progress-chip";
 import { overlayLaunchInfo } from "@/lib/overlay-launch";
 
+import { t, tn } from "@/i18n";
 const api = (window as any).electronAPI;
 
 /** Last modpack shown in the carousel, persisted so it survives app restarts
@@ -134,7 +135,7 @@ function ModpackActionBar({ pack }: ModpackActionBarProps) {
       if (data.modpackId !== pack.id) return;
       if (data.stage === "error") {
         setStageLabel("Error");
-        toast.error(data.message || "Fallo al lanzar.");
+        toast.error(data.message || t("Fallo al lanzar."));
         setTimeout(() => setStatus("idle"), 4000);
         return;
       }
@@ -186,7 +187,7 @@ function ModpackActionBar({ pack }: ModpackActionBarProps) {
   // confirmation gate here, it just gets on with the update.
   const installFromSnapshot = async (mode: "installing" | "updating") => {
     setStatus(mode);
-    setStageLabel("Obteniendo manifiesto...");
+    setStageLabel(t("Obteniendo manifiesto..."));
     try {
       const { repoUrl, token } = requirePackSource(pack);
       // A code redeem pre-fetches this in the background (redeem-code-dialog.tsx)
@@ -194,7 +195,7 @@ function ModpackActionBar({ pack }: ModpackActionBarProps) {
       // — never for "updating" though, that always needs the true latest manifest.
       const cached = mode === "installing" ? getCachedSnapshot(pack.id) : null;
       const manifest = cached ?? (await fetchSnapshot(repoUrl, pack.id, token || undefined));
-      if (!manifest) throw new Error("No hay manifiesto publicado para este modpack todavía.");
+      if (!manifest) throw new Error(t("No hay manifiesto publicado para este modpack todavía."));
 
       // First install: pick the optional groups (no dialog if the pack has
       // none). Updates reuse the choice saved in the instance's meta.
@@ -230,9 +231,9 @@ function ModpackActionBar({ pack }: ModpackActionBarProps) {
       if (!(await installFromSnapshot("installing"))) return; // cancelled in the groups picker
       // Minecraft, the modloader and Java download now, not at the first "Jugar".
       prepareInstanceInBackground(pack);
-      notify.success(`${pack.name} instalado correctamente.`);
+      notify.success(t("{name} instalado correctamente.", { name: pack.name }));
     } catch (e: any) {
-      toast.error(e?.message || "Error al instalar.");
+      toast.error(e?.message || t("Error al instalar."));
     } finally {
       setStatus("idle");
       setStageLabel("");
@@ -242,9 +243,9 @@ function ModpackActionBar({ pack }: ModpackActionBarProps) {
   const handleUpdateOnly = async () => {
     try {
       const manifest = (await installFromSnapshot("updating"))!; // updates never ask, so never null
-      notify.success(`${pack.name} actualizado a v${manifest.version}.`);
+      notify.success(t("{name} actualizado a v{version}.", { name: pack.name, version: manifest.version }));
     } catch (e: any) {
-      toast.error(e?.message || "Error al actualizar.");
+      toast.error(e?.message || t("Error al actualizar."));
     } finally {
       setStatus("idle");
       setStageLabel("");
@@ -257,7 +258,7 @@ function ModpackActionBar({ pack }: ModpackActionBarProps) {
     try {
       if (pack.updateAvailable) {
         const manifest = (await installFromSnapshot("updating"))!; // updates never ask, so never null
-        notify.success(`${pack.name} actualizado a v${manifest.version}.`);
+        notify.success(t("{name} actualizado a v{version}.", { name: pack.name, version: manifest.version }));
       }
       setStatus("launching");
       setStageLabel("Preparando...");
@@ -267,7 +268,7 @@ function ModpackActionBar({ pack }: ModpackActionBarProps) {
       // in the auth state may be hours old; silently get a fresh one if needed.
       const auth = await getValidTokenForLaunch();
       if (!auth) {
-        toast.error("Tu sesión de Microsoft ha caducado. Por favor, inicia sesión de nuevo.");
+        toast.error(t("Tu sesión de Microsoft ha caducado. Por favor, inicia sesión de nuevo."));
         setStatus("idle");
         setStageLabel("");
         return;
@@ -277,13 +278,13 @@ function ModpackActionBar({ pack }: ModpackActionBarProps) {
       // no válida". This catches stale/corrupted auth.json that somehow slipped
       // past getValidTokenForLaunch.
       if (!auth.mcToken || !auth.username || !auth.uuid) {
-        toast.error("Sesión de Microsoft incompleta. Cierra sesión y vuelve a iniciar sesión.");
+        toast.error(t("Sesión de Microsoft incompleta. Cierra sesión y vuelve a iniciar sesión."));
         setStatus("idle");
         setStageLabel("");
         return;
       }
       if (!auth.xuid) {
-        toast.error("Falta el XUID de Xbox. Cierra sesión y vuelve a iniciar sesión para activar servidores online.");
+        toast.error(t("Falta el XUID de Xbox. Cierra sesión y vuelve a iniciar sesión para activar servidores online."));
         setStatus("idle");
         setStageLabel("");
         return;
@@ -304,10 +305,10 @@ function ModpackActionBar({ pack }: ModpackActionBarProps) {
       // Out-of-network (past) instances have no instance presence anymore.
       if (!pack.outOfNetwork) markOnline(pack.id, auth.uuid, auth.username).catch(() => {});
       markPlayingInstance(auth.uuid, auth.username, pack.id, pack.name, "github").catch(() => {});
-      toast.success(`¡${pack.name} iniciado!`);
+      toast.success(t("¡{name} iniciado!", { name: pack.name }));
     } catch (e: any) {
       reportCaughtError(`modpack:launching:${pack.id}`, e);
-      toast.error(e?.message || "Error al iniciar.");
+      toast.error(e?.message || t("Error al iniciar."));
       setStatus("idle");
       setStageLabel("");
     } finally {
@@ -320,7 +321,7 @@ function ModpackActionBar({ pack }: ModpackActionBarProps) {
       await stopInstance(pack.id);
     } catch (e: any) {
       reportCaughtError(`modpack:stopping:${pack.id}`, e);
-      toast.error(e?.message || "No se pudo cerrar Minecraft.");
+      toast.error(e?.message || t("No se pudo cerrar Minecraft."));
     }
   };
 
@@ -383,13 +384,13 @@ function ModpackActionBar({ pack }: ModpackActionBarProps) {
           ) : isRunning ? (
             <>
               <Square className="mr-2 h-4 w-4 fill-current" />
-              CERRAR
+              {t("CERRAR")}
             </>
           ) : (
             <>
               {!pack.installed && <Download className="mr-2 h-4 w-4" />}
               {pack.installed && pack.updateAvailable && <RefreshCw className="mr-2 h-4 w-4" />}
-              {pack.installed ? (pack.updateAvailable ? "ACTUALIZAR Y JUGAR" : "JUGAR") : "INSTALAR"}
+              {pack.installed ? (pack.updateAvailable ? t("ACTUALIZAR Y JUGAR") : t("JUGAR")) : t("INSTALAR")}
             </>
           )}
         </Button>
@@ -403,7 +404,7 @@ function ModpackActionBar({ pack }: ModpackActionBarProps) {
           className="w-full mt-1.5 h-7 text-xs text-muted-foreground hover:text-foreground"
           onClick={handleUpdateOnly}
         >
-          Solo actualizar
+          {t("Solo actualizar")}
         </Button>
       )}
 
@@ -446,7 +447,7 @@ function ModpackActionBar({ pack }: ModpackActionBarProps) {
           <DialogHeader className="items-center">
             <DialogTitle className="text-white text-xl flex items-center gap-2">
               <Sparkles className="h-5 w-5 text-accent" />
-              ¡Actualización {updateManifest?.version}!
+              {t("¡Actualización {version}!", { version: updateManifest?.version })}
             </DialogTitle>
           </DialogHeader>
           {updateManifest?.changelogTitle && (
@@ -454,13 +455,13 @@ function ModpackActionBar({ pack }: ModpackActionBarProps) {
           )}
           <DialogFooter className="sm:justify-center gap-2">
             <Button variant="outline" onClick={() => setShowChangelogViewer(true)}>
-              Leer cambios
+              {t("Leer cambios")}
             </Button>
             <Button
               className="bg-accent hover:bg-accent/90 text-accent-foreground font-bold"
               onClick={() => setAnnouncementDismissed(true)}
             >
-              Vale
+              {t("Vale")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -495,7 +496,7 @@ function OutOfNetworkNotice({ reason }: { reason: OfflineReason }) {
         className="w-full h-7 flex items-center justify-center gap-1.5 rounded-md border border-red-500/40 bg-red-500/15 text-xs font-semibold text-red-400 hover:bg-red-500/25 transition-colors"
       >
         <AlertTriangle className="h-3.5 w-3.5" />
-        Instancia fuera de red
+        {t("Instancia fuera de red")}
       </button>
       <AnimatePresence>
         {open && (
@@ -508,17 +509,15 @@ function OutOfNetworkNotice({ reason }: { reason: OfflineReason }) {
           >
             <div className="flex items-center gap-2 text-sm font-semibold text-red-400">
               <AlertTriangle className="h-4 w-4 shrink-0" />
-              Instancia fuera de red
+              {t("Instancia fuera de red")}
             </div>
             <p className="text-xs text-red-300/90">{OFFLINE_REASON_LABEL[reason]}.</p>
             <p className="text-xs text-gray-300 leading-relaxed">
-              Esta instancia ya no está conectada a su red: no recibirás más actualizaciones y ya no tendrás el chat
-              cooperativo con las personas de esta instancia (el panel de jugadores tampoco mostrará a quienes estaban en
-              ella). Tus amigos y tus conversaciones con ellos se mantienen.
+              {t("Esta instancia ya no está conectada a su red: no recibirás más actualizaciones y ya no tendrás el chat cooperativo con las personas de esta instancia (el panel de jugadores tampoco mostrará a quienes estaban en ella). Tus amigos y tus conversaciones con ellos se mantienen.")}
             </p>
-            <p className="text-xs text-gray-400">Puedes seguir jugándola con los archivos que tienes.</p>
+            <p className="text-xs text-gray-400">{t("Puedes seguir jugándola con los archivos que tienes.")}</p>
             <Button size="sm" variant="outline" className="w-full h-7 text-xs" onClick={() => setOpen(false)}>
-              Entendido
+              {t("Entendido")}
             </Button>
           </motion.div>
         )}
@@ -541,7 +540,7 @@ export default function Home() {
   const movedPanels = useOnlinePanels((s) => s.moved);
   const moveToContent = (panel: MovablePanel) => {
     useOnlinePanels.getState().setMoved(panel, true);
-    toast.success(`${panel === "members" ? "Participantes" : "El chat de grupo"} ahora está en Contenido.`);
+    toast.success((panel === "members" ? t("Participantes ahora está en Contenido.") : t("El chat de grupo ahora está en Contenido.")));
   };
   const isAdmin = useIsAdmin();
   const [redeemOpen, setRedeemOpen] = useState(false);
@@ -606,7 +605,7 @@ export default function Home() {
       if (data.stage === "done") {
         setJavaInstalling(false);
         setJavaStatus("ok");
-        notify.success("Java instalado correctamente.");
+        notify.success(t("Java instalado correctamente."));
       }
     });
     return off;
@@ -630,7 +629,7 @@ export default function Home() {
     try {
       await api.installJava();
     } catch (e: any) {
-      toast.error("Error instalando Java: " + (e?.message || "desconocido"));
+      toast.error(t("Error instalando Java: ") + (e?.message || "desconocido"));
       setJavaInstalling(false);
       setJavaStage("idle");
     }
@@ -690,10 +689,10 @@ export default function Home() {
 
   const javaStageLabel: Record<JavaInstallStage, string> = {
     idle: "",
-    fetching: "Buscando JRE 21...",
+    fetching: t("Buscando JRE 21..."),
     downloading: `Descargando Java... ${javaProgress}%`,
     extracting: "Extrayendo...",
-    done: "¡Listo!",
+    done: t("¡Listo!"),
   };
 
   return (
@@ -710,7 +709,7 @@ export default function Home() {
             <div className="flex items-center gap-3">
               <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0" />
               <span className="text-sm text-amber-200">
-                Java no detectado — necesario para lanzar Minecraft.
+                {t("Java no detectado — necesario para lanzar Minecraft.")}
               </span>
             </div>
             {javaInstalling ? (
@@ -730,7 +729,7 @@ export default function Home() {
                 className="bg-amber-500 hover:bg-amber-400 text-black font-bold shrink-0"
               >
                 <Coffee className="mr-2 h-3.5 w-3.5" />
-                Instalar Java automáticamente
+                {t("Instalar Java automáticamente")}
               </Button>
             )}
           </motion.div>
@@ -750,11 +749,11 @@ export default function Home() {
             <div className="relative shrink-0 rounded-md border border-transparent bg-gray-500/10 backdrop-blur-md p-5 overflow-hidden">
               <div className="pointer-events-none absolute -top-16 -right-16 h-56 w-56 rounded-full bg-accent/10 blur-3xl" />
               <div className="relative min-w-0">
-                <h1 className="text-xl font-bold leading-tight">Instancias online</h1>
+                <h1 className="text-xl font-bold leading-tight">{t("Instancias online")}</h1>
                 <p className="text-xs text-muted-foreground">
                   {loading && modpacks.length === 0
-                    ? "Cargando…"
-                    : `${modpacks.length} instancia${modpacks.length === 1 ? "" : "s"}`}
+                    ? t("Cargando…")
+                    : tn(modpacks.length, "{n} instancia", "{n} instancias")}
                 </p>
               </div>
             </div>
@@ -812,12 +811,12 @@ export default function Home() {
                 <AlertTriangle className="h-7 w-7 text-destructive" />
               </div>
               <div className="space-y-2">
-                <h2 className="text-lg font-semibold text-foreground">No se pudieron cargar las instancias online</h2>
+                <h2 className="text-lg font-semibold text-foreground">{t("No se pudieron cargar las instancias online")}</h2>
                 <p className="text-sm text-muted-foreground leading-relaxed">{modpacksError}</p>
               </div>
               <Button className="w-full font-bold" onClick={() => loadModpacks()}>
                 <RefreshCw className="mr-2 h-4 w-4" />
-                Reintentar
+                {t("Reintentar")}
               </Button>
             </div>
           </div>
@@ -830,23 +829,23 @@ export default function Home() {
               </div>
               <div className="space-y-2">
                 <h2 className="text-lg font-semibold text-foreground">
-                  {isAdmin ? "Aún no has creado instancias online" : "Aún no tienes instancias online"}
+                  {isAdmin ? t("Aún no has creado instancias online") : t("Aún no tienes instancias online")}
                 </h2>
                 <p className="text-sm text-muted-foreground leading-relaxed">
                   {isAdmin
-                    ? "Crea la primera en ADMIN y comparte su código de acceso, o canjea el código de otra persona."
-                    : "Pide a quien haya creado una instancia online su código de acceso y canjéalo aquí. Para crear las tuyas, conecta tu repositorio en Ajustes."}
+                    ? t("Crea la primera en ADMIN y comparte su código de acceso, o canjea el código de otra persona.")
+                    : t("Pide a quien haya creado una instancia online su código de acceso y canjéalo aquí. Para crear las tuyas, conecta tu repositorio en Ajustes.")}
                 </p>
               </div>
               {isAdmin ? (
                 <Button className="w-full font-bold" onClick={() => setLocation("/admin")}>
                   <Settings className="mr-2 h-4 w-4" />
-                  Ir a ADMIN
+                  {t("Ir a ADMIN")}
                 </Button>
               ) : (
                 <Button className="w-full font-bold" onClick={() => setRedeemOpen(true)}>
                   <KeyRound className="mr-2 h-4 w-4" />
-                  Canjear código
+                  {t("Canjear código")}
                 </Button>
               )}
             </div>
@@ -995,13 +994,13 @@ export default function Home() {
               <div className="flex items-center gap-1">
                 {!currentPack.outOfNetwork && !!currentPack.repoUrl && !movedPanels.includes("changelog") && (
                   // Same panel as the instance manager's column; right click → Mover a Contenido.
-                  <FooterPanelButton icon={Sparkles} label="Novedades" iconOnly tourId="online-changelog" onMoveToContent={() => moveToContent("changelog")}>
+                  <FooterPanelButton icon={Sparkles} label={t("Novedades")} iconOnly tourId="online-changelog" onMoveToContent={() => moveToContent("changelog")}>
                     <ChangelogSidePanel key={currentPack.id} pack={currentPack} className="min-h-0" />
                   </FooterPanelButton>
                 )}
                 {!currentPack.outOfNetwork && !movedPanels.includes("members") && (
                   // Same panel as the online instance page's.
-                  <FooterPanelButton icon={Users} label="Participantes" iconOnly tourId="online-members" onMoveToContent={() => moveToContent("members")}>
+                  <FooterPanelButton icon={Users} label={t("Participantes")} iconOnly tourId="online-members" onMoveToContent={() => moveToContent("members")}>
                     <InstanceMembersPanel key={currentPack.id} modpackId={currentPack.id} className="min-h-0" />
                   </FooterPanelButton>
                 )}
@@ -1010,11 +1009,11 @@ export default function Home() {
                   onClick={() => setLocation(`/modpack/${currentPack.id}`)}
                   data-testid="button-instance-manager"
                   data-tour="online-content"
-                  aria-label="Contenido"
+                  aria-label={t("Contenido")}
                   className="group h-[38px] flex items-center px-[10px] rounded-md bg-white/[0.07] backdrop-blur-md border border-transparent hover:bg-white/[0.14] transition-colors text-gray-200"
                 >
                   <Package className="h-4 w-4 shrink-0" />
-                  <HoverLabel>Contenido</HoverLabel>
+                  <HoverLabel>{t("Contenido")}</HoverLabel>
                 </button>
               </div>
             </>

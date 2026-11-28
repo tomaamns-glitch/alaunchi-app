@@ -5,6 +5,7 @@ import { canonicalRepoUrl, getMySource, repoKey, sameRepo } from "@/lib/sources"
 import { claimMyInstances } from "@/services/instance-ownership";
 import { ensureFirebaseSession } from "@/services/firebase-session";
 
+import { t } from "@/i18n";
 // Access codes (v2) — how a player reaches ONE online instance in someone
 // else's repo. There's no default repo: a code is the only way in, so it has
 // to carry where the instance lives ({repoUrl, modpackId}) and, for a private
@@ -63,7 +64,7 @@ export interface AccessBan {
 /** Thrown when a blocked player tries to join (by code or invitation). */
 export class BannedFromInstanceError extends Error {
   constructor() {
-    super("El creador de esta instancia te ha bloqueado: no puedes unirte a ella.");
+    super(t("El creador de esta instancia te ha bloqueado: no puedes unirte a ella."));
   }
 }
 
@@ -95,7 +96,7 @@ export function formatCode(code: string): string {
  *  even when two of them use the same modpack id. */
 export function grantKey(repoUrl: string, modpackId: string): string {
   const key = repoKey(repoUrl);
-  if (!key) throw new Error("Repositorio no válido.");
+  if (!key) throw new Error(t("Repositorio no válido."));
   return `${key.replace("/", "~")}~${modpackId}`.replace(/[.#$[\]/]/g, "_");
 }
 
@@ -131,7 +132,7 @@ async function decryptToken(code: string, payload: EncryptedPayload): Promise<st
 
 async function buildEntry(code: string, repoUrl: string, modpackId: string, creatorUuid: string, readToken?: string): Promise<CodeEntry> {
   const url = canonicalRepoUrl(repoUrl);
-  if (!url) throw new Error("Repositorio no válido.");
+  if (!url) throw new Error(t("Repositorio no válido."));
   return {
     v: 2,
     repoUrl: url,
@@ -155,7 +156,7 @@ function parseEntry(raw: unknown): CodeEntry | "legacy" | null {
 
 async function resolveEntry(code: string, raw: unknown): Promise<RedeemedAccess | null> {
   const e = parseEntry(raw);
-  if (e === "legacy") throw new Error("Este código es del sistema antiguo. Pide al creador un código nuevo.");
+  if (e === "legacy") throw new Error(t("Este código es del sistema antiguo. Pide al creador un código nuevo."));
   if (!e) return null;
   const readToken = e.payload ? await decryptToken(code, e.payload) : undefined;
   return { repoUrl: e.repoUrl, modpackId: e.modpackId, readToken };
@@ -169,7 +170,7 @@ async function resolveEntry(code: string, raw: unknown): Promise<RedeemedAccess 
 /** Makes sure Firebase knows this player created these instances of their repo. */
 async function ensureCreatorClaim(repoUrl: string, modpackIds: string[], creatorUuid: string): Promise<void> {
   const mine = getMySource();
-  if (!mine || !sameRepo(mine.repoUrl, repoUrl)) throw new Error("Solo el creador del repositorio puede gestionar sus códigos.");
+  if (!mine || !sameRepo(mine.repoUrl, repoUrl)) throw new Error(t("Solo el creador del repositorio puede gestionar sus códigos."));
   await claimMyInstances({
     repoUrl: mine.repoUrl,
     adminToken: mine.adminToken,
@@ -274,12 +275,12 @@ export async function redeemAccessCode(code: string, _uuid: string, username: st
   } catch (e: any) {
     if (e?.details?.banned) throw new BannedFromInstanceError();
     if (e?.code === "functions/unauthenticated") {
-      throw new Error("No se pudo iniciar sesión en el servidor de ALaunchi. Inténtalo de nuevo en un momento.");
+      throw new Error(t("No se pudo iniciar sesión en el servidor de ALaunchi. Inténtalo de nuevo en un momento."));
     }
     throw e;
   }
   if (!data.found) return null;
-  if (data.legacy) throw new Error("Este código es del sistema antiguo. Pide al creador un código nuevo.");
+  if (data.legacy) throw new Error(t("Este código es del sistema antiguo. Pide al creador un código nuevo."));
   return resolveEntry(normalized, data.entry);
 }
 

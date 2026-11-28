@@ -8,6 +8,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { uploadBanner } from "@/services/banner";
 import { fileToBase64 } from "@/services/skin";
 
+import { t } from "@/i18n";
 /** Discord attachment links carry an expiry (`ex=`) and stop working after
  *  about a day — players who already saw the image keep it from cache, but
  *  anyone new (a player who just got access) only gets a broken image. */
@@ -39,16 +40,16 @@ export function ImageUrlField({
   const handleFile = async (file: File) => {
     if (!uuid) return;
     if (file.size > 8 * 1024 * 1024) {
-      toast.error("La imagen pesa demasiado (máximo 8 MB).");
+      toast.error(t("La imagen pesa demasiado (máximo 8 MB)."));
       return;
     }
     setUploading(true);
     try {
       const base64 = await fileToBase64(file);
       onChange(await uploadBanner(uuid, base64));
-      toast.success("Imagen subida.");
+      toast.success(t("Imagen subida."));
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo subir la imagen.");
+      toast.error(e?.message || t("No se pudo subir la imagen."));
     } finally {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -72,7 +73,7 @@ export function ImageUrlField({
           className="hidden"
           onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])}
         />
-        <Hint label="Subir imagen">
+        <Hint label={t("Subir imagen")}>
           <Button
             type="button"
             variant="outline"
@@ -88,7 +89,7 @@ export function ImageUrlField({
       {isExpiringImageUrl(value) && (
         <p className="flex items-start gap-1 text-[11px] text-amber-400">
           <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-px" />
-          Los enlaces de Discord caducan: a quien no la haya visto antes le saldrá rota. Súbela con el botón.
+          {t("Los enlaces de Discord caducan: a quien no la haya visto antes le saldrá rota. Súbela con el botón.")}
         </p>
       )}
     </div>

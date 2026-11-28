@@ -1,5 +1,13 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
+// The app's language, read synchronously so the renderer knows it before its
+// first paint (src/i18n). "es" if main can't answer.
+let appLanguage = "es";
+try {
+  const lang = ipcRenderer.sendSync("i18n:get-language-sync");
+  if (lang === "es" || lang === "en" || lang === "ja") appLanguage = lang;
+} catch {}
+
 contextBridge.exposeInMainWorld("electronAPI", {
   // Window controls
   minimize: () => ipcRenderer.send("window-minimize"),
@@ -27,6 +35,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   updateModpack: (args) => ipcRenderer.invoke("mc:update-modpack", args),
   installSnapshot: (args) => ipcRenderer.invoke("mc:install-snapshot", args),
   listInstanceFiles: (args) => ipcRenderer.invoke("mc:list-instance-files", args),
+  curseForgeFingerprints: (args) => ipcRenderer.invoke("curseforge:fingerprints", args),
   deleteInstanceFile: (args) => ipcRenderer.invoke("mc:delete-instance-file", args),
   renameInstanceFile: (args) => ipcRenderer.invoke("mc:rename-instance-file", args),
   setModEnabled: (args) => ipcRenderer.invoke("mc:set-mod-enabled", args),
@@ -142,6 +151,10 @@ contextBridge.exposeInMainWorld("electronAPI", {
   galleryRead: (args) => ipcRenderer.invoke("gallery:read", args),
   galleryRemove: (args) => ipcRenderer.invoke("gallery:remove", args),
   galleryShowFile: (args) => ipcRenderer.invoke("gallery:show-file", args),
+  // Language (settings.json `language`): fixed for the life of the page;
+  // setLanguage saves it, and the renderer then reloads (src/i18n setLanguage).
+  language: appLanguage,
+  setLanguage: (lang) => ipcRenderer.invoke("i18n:set-language", lang),
   readSettings: () => ipcRenderer.invoke("fs:read-settings"),
   writeSettings: (settings) => ipcRenderer.invoke("fs:write-settings", settings),
   readAuth: () => ipcRenderer.invoke("fs:read-auth"),

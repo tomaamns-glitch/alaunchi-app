@@ -7,6 +7,7 @@ import { useCarouselModpacks } from "@/hooks/use-modpacks";
 import { useOnlineViewMode } from "@/lib/online-view-mode";
 import { CH_START, TourRunner, b, closeMenu, useTour, type Chapter, type TourStep } from "@/components/onboarding-tour";
 
+import { t, tr } from "@/i18n";
 // Walkthrough of Inicio's online-instance carousel, the first time a player
 // lands on it: the instance's chat, Novedades, Participantes, Contenido, how to
 // move between instances and the drawer view. Same machinery as the Hub tour
@@ -49,9 +50,9 @@ export const useOnlineTour = create<OnlineTourState>((set) => ({
   end: () => set({ requested: false, active: false, step: 0 }),
 }));
 
-const CH_PLAY: Chapter = { label: "Tu instancia", icon: Globe };
-const CH_PANELS: Chapter = { label: "Chat y paneles", icon: MessagesSquare };
-const CH_MOVE: Chapter = { label: "Moverte", icon: GalleryHorizontal };
+const CH_PLAY: Chapter = { label: t("Tu instancia"), icon: Globe };
+const CH_PANELS: Chapter = { label: t("Chat y paneles"), icon: MessagesSquare };
+const CH_MOVE: Chapter = { label: t("Moverte"), icon: GalleryHorizontal };
 
 /** The tour needs the carousel view: a replay from the drawer view switches to it. */
 const showCarousel = () => {
@@ -65,7 +66,7 @@ function ViewModeSample() {
       <GalleryHorizontal className="h-4 w-4" />
       <span className="text-[11px] text-muted-foreground">⇄</span>
       <LayoutGrid className="h-4 w-4" />
-      <span className="text-[11px] text-muted-foreground">carrusel ⇄ cajón</span>
+      <span className="text-[11px] text-muted-foreground">{t("carrusel ⇄ cajón")}</span>
     </div>
   );
 }
@@ -74,7 +75,7 @@ function ContentSample() {
   return (
     <div className="mt-3 flex items-center gap-3 rounded-lg border border-white/10 bg-black/30 p-3 text-gray-300">
       <Package className="h-4 w-4 text-accent" />
-      <span className="text-[11px] text-muted-foreground">Contenido es donde viven los paneles que muevas</span>
+      <span className="text-[11px] text-muted-foreground">{t("Contenido es donde viven los paneles que muevas")}</span>
     </div>
   );
 }
@@ -83,18 +84,17 @@ function buildSteps(multiple: boolean): TourStep[] {
   const steps: TourStep[] = [
     {
       chapter: CH_START,
-      title: "Tu instancia online",
-      body: "Esta es la pantalla de tus instancias online: las que publica un admin para jugar todos juntos. Te enseñamos qué hay en ella en un momento.",
+      title: t("Tu instancia online"),
+      body: t("Esta es la pantalla de tus instancias online: las que publica un admin para jugar todos juntos. Te enseñamos qué hay en ella en un momento."),
       enter: showCarousel,
     },
     {
       chapter: CH_PLAY,
       target: "online-play",
-      title: "Instalar y jugar",
+      title: t("Instalar y jugar"),
       body: (
         <>
-          Con este botón instalas la instancia, la actualizas cuando el admin publica algo nuevo y la lanzas. Ya dentro
-          del juego, {b("F10")} abre el panel de ALaunchi encima de Minecraft si lo activas en Ajustes.
+          {tr("Con este botón instalas la instancia, la actualizas cuando el admin publica algo nuevo y la lanzas. Ya dentro del juego, {b} abre el panel de ALaunchi encima de Minecraft si lo activas en Ajustes.", { b: b("F10") })}
         </>
       ),
       enter: closeMenu,
@@ -102,12 +102,10 @@ function buildSteps(multiple: boolean): TourStep[] {
     {
       chapter: CH_PANELS,
       target: "online-group-chat",
-      title: "Chat de la instancia",
+      title: t("Chat de la instancia"),
       body: (
         <>
-          Cada instancia online tiene su {b("propio chat grupal")}, con todos los participantes. Es independiente de tus
-          chats privados y el número rojo son los mensajes sin leer. Con el {b("clic derecho")} sobre el botón lo mueves
-          a la pantalla de Contenido.
+          {tr("Cada instancia online tiene su {b}, con todos los participantes. Es independiente de tus chats privados y el número rojo son los mensajes sin leer. Con el {b2} sobre el botón lo mueves a la pantalla de Contenido.", { b: b(t("propio chat grupal")), b2: b(t("clic derecho")) })}
         </>
       ),
       enter: closeMenu,
@@ -115,22 +113,22 @@ function buildSteps(multiple: boolean): TourStep[] {
     {
       chapter: CH_PANELS,
       target: "online-changelog",
-      title: "Novedades",
-      body: "Aquí ves qué ha cambiado en cada actualización de la instancia: mods nuevos, quitados o actualizados. También se muestra antes de actualizar, para que sepas qué vas a recibir.",
+      title: t("Novedades"),
+      body: t("Aquí ves qué ha cambiado en cada actualización de la instancia: mods nuevos, quitados o actualizados. También se muestra antes de actualizar, para que sepas qué vas a recibir."),
       enter: closeMenu,
     },
     {
       chapter: CH_PANELS,
       target: "online-members",
-      title: "Participantes",
-      body: "Quién tiene acceso a la instancia, quién está jugando ahora mismo y cuándo jugó cada uno por última vez. Desde ahí puedes abrir el perfil o escribir a cualquiera.",
+      title: t("Participantes"),
+      body: t("Quién tiene acceso a la instancia, quién está jugando ahora mismo y cuándo jugó cada uno por última vez. Desde ahí puedes abrir el perfil o escribir a cualquiera."),
       enter: closeMenu,
     },
     {
       chapter: CH_PANELS,
       target: "online-content",
-      title: "Contenido",
-      body: "Abre el gestor de la instancia: mods, shaders, resource packs, capturas y más, con búsqueda e instalación desde Modrinth y la Biblioteca. Los paneles de Novedades, Participantes y el chat también se pueden colocar ahí, arrastrándolos a otra columna.",
+      title: t("Contenido"),
+      body: t("Abre el gestor de la instancia: mods, shaders, resource packs, capturas y más, con búsqueda e instalación desde Modrinth y la Biblioteca. Los paneles de Novedades, Participantes y el chat también se pueden colocar ahí, arrastrándolos a otra columna."),
       enter: closeMenu,
     },
   ];
@@ -138,11 +136,10 @@ function buildSteps(multiple: boolean): TourStep[] {
     steps.push({
       chapter: CH_MOVE,
       target: "online-next",
-      title: "Pasar entre instancias",
+      title: t("Pasar entre instancias"),
       body: (
         <>
-          Tienes varias instancias online. Cambia de una a otra con las {b("flechas")} de los lados, {b("arrastrando")} el
-          banner o con los puntos que aparecen abajo al moverte. Se recuerda en cuál te quedaste.
+          {tr("Tienes varias instancias online. Cambia de una a otra con las {b} de los lados, {b2} el banner o con los puntos que aparecen abajo al moverte. Se recuerda en cuál te quedaste.", { b: b("flechas"), b2: b("arrastrando") })}
         </>
       ),
       enter: closeMenu,
@@ -152,12 +149,10 @@ function buildSteps(multiple: boolean): TourStep[] {
     {
       chapter: CH_MOVE,
       target: "titlebar-view-mode",
-      title: "Modo cajón",
+      title: t("Modo cajón"),
       body: (
         <>
-          Este botón cambia entre el {b("carrusel")} (una instancia grande cada vez) y el {b("cajón")}: todas tus
-          instancias online juntas en cuadrícula, con quién está jugando en cada una. Se recuerda en este equipo y
-          puedes volver cuando quieras.
+          {tr("Este botón cambia entre el {b} (una instancia grande cada vez) y el {b2}: todas tus instancias online juntas en cuadrícula, con quién está jugando en cada una. Se recuerda en este equipo y puedes volver cuando quieras.", { b: b("carrusel"), b2: b(t("cajón")) })}
         </>
       ),
       sample: <ViewModeSample />,
@@ -165,11 +160,10 @@ function buildSteps(multiple: boolean): TourStep[] {
     },
     {
       chapter: CH_START,
-      title: "¡Eso es todo!",
+      title: t("¡Eso es todo!"),
       body: (
         <>
-          Puedes repasar este recorrido cuando quieras en Configuración → Personalización → Tutorial. Para mover un panel
-          del pie a Contenido: {b("clic derecho")} sobre su botón.
+          {tr("Puedes repasar este recorrido cuando quieras en Configuración → Personalización → Tutorial. Para mover un panel del pie a Contenido: {b} sobre su botón.", { b: b(t("clic derecho")) })}
         </>
       ),
       sample: <ContentSample />,

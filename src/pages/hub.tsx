@@ -5,7 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { useLocation } from "wouter";
 import { AnimatePresence, motion } from "framer-motion";
 import { useDismissOnOutsideClick } from "@/hooks/use-dismiss-on-outside-click";
-import { Box, Compass, Plus, SlidersHorizontal } from "lucide-react";
+import { Box, ChevronDown, Compass, Plus, SlidersHorizontal } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/hooks/use-auth";
 import { useCustomInstances } from "@/hooks/use-custom-instances";
 import { useInstanceFolders } from "@/hooks/use-instance-folders";
@@ -20,13 +21,14 @@ import { NewInstanceDialog } from "@/components/new-instance-dialog";
 import { NewFolderDialog } from "@/components/new-folder-dialog";
 import { HubSidebar, type HubView } from "@/components/hub-sidebar";
 import { InstanceTile } from "@/components/hub-tile";
-import { Button } from "@/components/ui/button";
 import { AppBackground } from "@/components/app-background";
-import { CURSEFORGE_IMPORT_ENABLED, CurseForgeImportDialog, CurseForgeLogo } from "@/components/curseforge-import-dialog";
+import { Button } from "@/components/ui/button";
+import { CurseForgeImportDialog, CurseForgeLogo } from "@/components/curseforge-import-dialog";
 import { HubToolbar, SORT_OPTIONS, pillButtonClass, type HubLayout, type HubSort, type HubStatus } from "@/components/hub-toolbar";
 import { useRunningInstanceIds } from "@/hooks/use-instance-run-state";
 import { Slider } from "@/components/ui/slider";
 
+import { t, tn } from "@/i18n";
 // Minimum tile width in px. The grid uses `repeat(auto-fill, minmax(SIZE, 1fr))`:
 // columns reflow when the window is resized, and the row always spans the full
 // width between the page's side margins.
@@ -239,12 +241,12 @@ export default function Hub() {
   // anywhere else folds it back (useDismissOnOutsideClick above).
   const sizeControl = (
     <div ref={sizeRef} className="flex items-center">
-      <Hint label="Tamaño de las instancias">
+      <Hint label={t("Tamaño de las instancias")}>
         <button
           type="button"
           onClick={() => setSizeOpen((v) => !v)}
           className={pillButtonClass(false, sizeOpen)}
-          aria-label="Tamaño de las instancias"
+          aria-label={t("Tamaño de las instancias")}
           aria-expanded={sizeOpen}
         >
           <SlidersHorizontal className="h-4 w-4" />
@@ -271,7 +273,7 @@ export default function Hub() {
                 className="[&>span:first-child]:bg-white/10 [&>span:first-child>span]:bg-accent [&_[role=slider]]:border-accent/70 [&_[role=slider]]:focus-visible:ring-0"
                 value={[minCols + maxCols - currentCols]}
                 onValueChange={([v]) => setTileSize(sizeForCols(minCols + maxCols - v))}
-                aria-label="Tamaño de las instancias"
+                aria-label={t("Tamaño de las instancias")}
               />
             </div>
           </motion.div>
@@ -311,11 +313,11 @@ export default function Hub() {
               {/* The page's icon, in the accent. */}
               <Box className="h-10 w-10 shrink-0 text-accent drop-shadow-[0_0_10px_hsl(var(--accent)/0.35)]" strokeWidth={1.75} aria-hidden />
               <div className="min-w-0">
-                <h1 className="text-xl font-bold leading-tight">Mis instancias</h1>
+                <h1 className="text-xl font-bold leading-tight">{t("Mis instancias")}</h1>
                 {/* Divider between the title and the count, like the instance manager's header. */}
                 <div className="my-1 h-px w-full bg-white/10" aria-hidden />
                 <p className="text-xs text-muted-foreground">
-                  {instances.length} instancia{instances.length === 1 ? "" : "s"}
+                  {tn(instances.length, "{n} instancia", "{n} instancias")}
                 </p>
               </div>
             </div>
@@ -323,33 +325,47 @@ export default function Hub() {
             {/* Importar, Explorar and Nueva instancia; search, filters and tile size are in the toolbar below. */}
             <div className="flex flex-col items-end gap-1 shrink-0">
               <div className="flex items-center gap-3">
-                {/* Importar instancias de CurseForge (hidden for now: CURSEFORGE_IMPORT_ENABLED). */}
-                {CURSEFORGE_IMPORT_ENABLED && (
-                <Button
-                  variant="outline"
-                  className="h-11 px-5 gap-2.5 text-sm font-semibold [&_svg]:size-5 border-white/10"
-                  onClick={() => setCurseForgeOpen(true)}
-                >
-                  <CurseForgeLogo className="h-5 w-5 text-[#F16436]" /> Importar de CurseForge
-                </Button>
-                )}
                 {/* Explorar: Modrinth content and creators (pages/explore.tsx). */}
                 <Button
                   variant="outline"
                   className="h-11 px-5 gap-2.5 text-sm font-semibold [&_svg]:size-5 border-white/10"
                   onClick={() => setLocation("/explore")}
                 >
-                  <Compass className="h-5 w-5" /> Explorar
+                  <Compass className="h-5 w-5" /> {t("Explorar")}
                 </Button>
-                {/* The page's only colored button. */}
-                <Button
-                  data-tour="hub-new-instance"
-                  // border-transparent: the default variant keeps the orange primary border.
-                  className="h-11 px-5 gap-2.5 text-sm font-semibold [&_svg]:size-5 bg-accent text-accent-foreground hover:bg-accent/90 border-transparent"
-                  onClick={() => setDialogOpen(true)}
-                >
-                  <Plus className="h-5 w-5" /> Nueva instancia
-                </Button>
+                {/* The page's only colored button. Split: the name creates an
+                    instance, the arrow on its right opens the other ways in
+                    (importar de CurseForge). */}
+                <div data-tour="hub-new-instance" className="flex h-11 items-stretch rounded-md bg-accent text-accent-foreground overflow-hidden">
+                  <button
+                    type="button"
+                    className="pl-5 pr-4 text-sm font-semibold hover:bg-black/10 transition-colors focus-visible:outline-none focus-visible:bg-black/10"
+                    onClick={() => setDialogOpen(true)}
+                  >
+                    {t("Nueva instancia")}
+                  </button>
+                  <div className="my-2.5 w-px bg-accent-foreground/25" aria-hidden />
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={t("Más opciones de nueva instancia")}
+                        className="px-2.5 flex items-center hover:bg-black/10 transition-colors focus-visible:outline-none focus-visible:bg-black/10 data-[state=open]:bg-black/15 [&[data-state=open]>svg]:rotate-180"
+                      >
+                        <ChevronDown className="h-4 w-4 transition-transform duration-200" />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent
+                      align="end"
+                      sideOffset={6}
+                      className="min-w-[14rem] rounded-md border-transparent bg-background/80 backdrop-blur-xl p-1 shadow-[0_8px_24px_rgba(0,0,0,0.35)]"
+                    >
+                      <DropdownMenuItem onSelect={() => setCurseForgeOpen(true)} className="gap-2.5 px-2.5 py-2 text-sm cursor-pointer">
+                        <CurseForgeLogo className="h-4 w-4 text-[#F16436]" /> {t("Importar de CurseForge")}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
               </div>
             </div>
           </div>
@@ -379,20 +395,20 @@ export default function Hub() {
         <main ref={gridAreaRef} className="flex-1 overflow-y-auto" data-tour="hub-instances">
           {instances.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-3 py-24 text-center text-muted-foreground">
-              <p>Aún no tienes instancias.</p>
+              <p>{t("Aún no tienes instancias.")}</p>
               <Button variant="outline" onClick={() => setDialogOpen(true)}>
-                <Plus className="mr-2 h-4 w-4" /> Crea la primera
+                <Plus className="mr-2 h-4 w-4" /> {t("Crea la primera")}
               </Button>
             </div>
           ) : shownIds.length === 0 ? (
             <p className="text-sm text-muted-foreground text-center py-16">
               {searching
-                ? `Ninguna instancia coincide con "${search}".`
+                ? t("Ninguna instancia coincide con \"{search}\".", { search })
                 : filtering
-                  ? "Ninguna instancia coincide con los filtros."
+                  ? t("Ninguna instancia coincide con los filtros.")
                   : view.kind === "favorites"
-                    ? "No has destacado ninguna instancia todavía."
-                    : "Esta carpeta está vacía."}
+                    ? t("No has destacado ninguna instancia todavía.")
+                    : t("Esta carpeta está vacía.")}
             </p>
           ) : layout === "list" ? (
             <div className="flex flex-col gap-2">

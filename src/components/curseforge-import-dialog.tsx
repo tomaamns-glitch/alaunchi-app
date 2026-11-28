@@ -1,7 +1,6 @@
 import { Hint } from "@/components/hint";
 import { useEffect, useMemo, useState } from "react";
 import { formatDistanceToNow } from "date-fns";
-import { es } from "date-fns/locale";
 import { AlertTriangle, Check, FolderOpen, Loader2, RefreshCw } from "lucide-react";
 import { toast, notify } from "@/lib/toast";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -21,6 +20,7 @@ import {
   type CurseForgeImportProgress,
 } from "@/services/electron";
 
+import { t, tn, dateLocale } from "@/i18n";
 const LOADER_LABEL: Record<CurseForgeInstance["loaderType"], string> = {
   forge: "Forge",
   neoforge: "NeoForge",
@@ -30,11 +30,11 @@ const LOADER_LABEL: Record<CurseForgeInstance["loaderType"], string> = {
   unknown: "Desconocido",
 };
 
-/** "Importar de CurseForge" (Hub button + its curiosity) — hidden for now: until
- *  the CurseForge API is approved, an imported instance's .jar files that aren't
- *  on Modrinth could end up re-hosted (publishing, sharing, chat), which goes
- *  against `allowModDistribution`. The import itself (local folder copy) works. */
-export const CURSEFORGE_IMPORT_ENABLED = false;
+/** "Importar de CurseForge" (in the Hub's Nueva instancia arrow menu) and its
+ *  curiosity. Careful: an imported instance's .jar files that aren't on Modrinth
+ *  could still end up re-hosted (publishing, sharing, chat), which goes against
+ *  `allowModDistribution` — sharing CurseForge files by reference is pending. */
+export const CURSEFORGE_IMPORT_ENABLED = true;
 
 /** CurseForge's anvil mark, drawn simply (no bundled brand asset). */
 export function CurseForgeLogo({ className }: { className?: string }) {
@@ -71,7 +71,7 @@ export function CurseForgeImportDialog({ open, onOpenChange }: { open: boolean; 
       setInstances(result.instances);
       setSelected(new Set());
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo leer la carpeta de CurseForge.");
+      toast.error(e?.message || t("No se pudo leer la carpeta de CurseForge."));
     } finally {
       setScanning(false);
     }
@@ -100,7 +100,7 @@ export function CurseForgeImportDialog({ open, onOpenChange }: { open: boolean; 
       const r = await chooseCurseForgeFolder();
       if (!r.canceled) await scan();
     } catch (e: any) {
-      toast.error(e?.message || "Esa carpeta no es de CurseForge.");
+      toast.error(e?.message || t("Esa carpeta no es de CurseForge."));
     }
   };
 
@@ -122,7 +122,7 @@ export function CurseForgeImportDialog({ open, onOpenChange }: { open: boolean; 
           return next;
         });
       } catch (e: any) {
-        toast.error(`${inst?.name ?? folder}: ${e?.message?.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") || "no se pudo importar."}`);
+        toast.error(`${inst?.name ?? folder}: ${e?.message?.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") || t("no se pudo importar.")}`);
       }
     }
     setImporting(null);
@@ -130,7 +130,7 @@ export function CurseForgeImportDialog({ open, onOpenChange }: { open: boolean; 
     setQueue([]);
     await loadInstances();
     if (done.length > 0) {
-      notify.success(done.length === 1 ? `${done[0]} importada.` : `${done.length} instancias importadas.`);
+      notify.success(done.length === 1 ? t("{value} importada.", { value: done[0] }) : t("{doneCount} instancias importadas.", { doneCount: done.length }));
     }
   };
 
@@ -143,23 +143,22 @@ export function CurseForgeImportDialog({ open, onOpenChange }: { open: boolean; 
         <DialogHeader className="px-5 pt-4 pb-3 border-b border-white/5 shrink-0">
           <DialogTitle className="text-white flex items-center gap-2">
             <CurseForgeLogo className="h-5 w-5 text-[#F16436]" />
-            Importar desde CurseForge
+            {t("Importar desde CurseForge")}
           </DialogTitle>
           <DialogDescription className="text-xs">
-            Crea una instancia privada con la misma versión y modloader, y copia sus mods, configuración, mundos y
-            demás. La instancia de CurseForge no se toca.
+            {t("Crea una instancia privada con la misma versión y modloader, y copia sus mods, configuración, mundos y demás. La instancia de CurseForge no se toca.")}
           </DialogDescription>
           <div className="flex items-center gap-2 pt-1">
             <p className="flex-1 min-w-0 truncate font-mono text-[11px] text-muted-foreground select-text" title={instancesDir}>
               {instancesDir || "…"}
             </p>
-            <Hint label="Volver a buscar">
+            <Hint label={t("Volver a buscar")}>
               <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={busy || scanning} onClick={scan}>
                 <RefreshCw className={cn("h-3.5 w-3.5", scanning && "animate-spin")} />
               </Button>
             </Hint>
             <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs border-white/10" disabled={busy} onClick={chooseFolder}>
-              <FolderOpen className="mr-1.5 h-3.5 w-3.5" /> Cambiar carpeta
+              <FolderOpen className="mr-1.5 h-3.5 w-3.5" /> {t("Cambiar carpeta")}
             </Button>
           </div>
         </DialogHeader>
@@ -172,17 +171,16 @@ export function CurseForgeImportDialog({ open, onOpenChange }: { open: boolean; 
           ) : !found ? (
             <div className="flex flex-col items-center justify-center gap-3 py-14 text-center px-8">
               <CurseForgeLogo className="h-10 w-10 text-[#F16436] opacity-60" />
-              <p className="text-sm text-gray-200">No se ha encontrado la carpeta de instancias de CurseForge.</p>
+              <p className="text-sm text-gray-200">{t("No se ha encontrado la carpeta de instancias de CurseForge.")}</p>
               <p className="text-xs text-muted-foreground">
-                Suele estar en <span className="font-mono">C:\Users\TuUsuario\curseforge\minecraft\Instances</span>. Si la tienes
-                en otro sitio, elígela a mano.
+                {t("Suele estar en")} <span className="font-mono">{t("C:\\Users\\TuUsuario\\curseforge\\minecraft\\Instances")}</span>{t(". Si la tienes en otro sitio, elígela a mano.")}
               </p>
               <Button size="sm" onClick={chooseFolder}>
-                <FolderOpen className="mr-1.5 h-3.5 w-3.5" /> Elegir carpeta
+                <FolderOpen className="mr-1.5 h-3.5 w-3.5" /> {t("Elegir carpeta")}
               </Button>
             </div>
           ) : instances.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-14">No hay ninguna instancia en esa carpeta.</p>
+            <p className="text-sm text-muted-foreground text-center py-14">{t("No hay ninguna instancia en esa carpeta.")}</p>
           ) : (
             instances.map((inst) => {
               const disabled = !!inst.unsupported || busy;
@@ -214,15 +212,15 @@ export function CurseForgeImportDialog({ open, onOpenChange }: { open: boolean; 
                       <p className="text-sm font-medium text-gray-100 truncate">{inst.name}</p>
                       {inst.alreadyImported && (
                         <span className="shrink-0 flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-accent/15 text-accent">
-                          <Check className="h-2.5 w-2.5" /> Ya importada
+                          <Check className="h-2.5 w-2.5" /> {t("Ya importada")}
                         </span>
                       )}
                       {inst.fromModpack && (
-                        <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded-full bg-white/5 text-muted-foreground">Modpack</span>
+                        <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded-full bg-white/5 text-muted-foreground">{t("Modpack")}</span>
                       )}
                     </div>
                     <p className="text-[11px] text-muted-foreground flex items-center gap-1.5 flex-wrap">
-                      <span>Minecraft {inst.minecraftVersion || "?"}</span>
+                      <span>{t("Minecraft {value}", { value: inst.minecraftVersion || "?" })}</span>
                       <span className="opacity-40">·</span>
                       <span className="flex items-center gap-1">
                         {inst.loaderType !== "quilt" && inst.loaderType !== "unknown" && (
@@ -231,11 +229,11 @@ export function CurseForgeImportDialog({ open, onOpenChange }: { open: boolean; 
                         {LOADER_LABEL[inst.loaderType]} {inst.loaderVersion ?? ""}
                       </span>
                       <span className="opacity-40">·</span>
-                      <span>{inst.addonCount} mods</span>
+                      <span>{t("{addonCount} mods", { addonCount: inst.addonCount })}</span>
                       {inst.lastPlayed && (
                         <>
                           <span className="opacity-40">·</span>
-                          <span>jugada hace {formatDistanceToNow(inst.lastPlayed, { locale: es })}</span>
+                          <span>{t("jugada hace {distanceToNow}", { distanceToNow: formatDistanceToNow(inst.lastPlayed, { locale: dateLocale() }) })}</span>
                         </>
                       )}
                     </p>
@@ -248,7 +246,7 @@ export function CurseForgeImportDialog({ open, onOpenChange }: { open: boolean; 
                       <div className="mt-1.5 space-y-1">
                         <Progress value={pct} className="h-1.5" />
                         <p className="text-[10px] text-muted-foreground truncate font-mono">
-                          {progress ? `${formatBytes(progress.done)} / ${formatBytes(progress.total)}` : "Preparando…"}
+                          {progress ? `${formatBytes(progress.done)} / ${formatBytes(progress.total)}` : t("Preparando…")}
                           {progress?.current ? ` · ${progress.current}` : ""}
                         </p>
                       </div>
@@ -273,11 +271,11 @@ export function CurseForgeImportDialog({ open, onOpenChange }: { open: boolean; 
               }
               className="text-xs text-muted-foreground hover:text-white transition-colors disabled:opacity-50"
             >
-              {selected.size === importable.length ? "Quitar selección" : "Seleccionar todas"}
+              {selected.size === importable.length ? t("Quitar selección") : t("Seleccionar todas")}
             </button>
           )}
           <span className="flex-1 text-xs text-muted-foreground text-right">
-            {busy ? `Importando ${queueIndex + 1} de ${queue.length}…` : selected.size > 0 ? `${selected.size} seleccionada${selected.size !== 1 ? "s" : ""}` : ""}
+            {busy ? t("Importando {value} de {queueCount}…", { value: queueIndex + 1, queueCount: queue.length }) : selected.size > 0 ? tn(selected.size, "{n} seleccionada", "{n} seleccionadas") : ""}
           </span>
           <Button
             onClick={() => runImport(instances.filter((i) => selected.has(i.folder)).map((i) => i.folder))}
@@ -285,7 +283,7 @@ export function CurseForgeImportDialog({ open, onOpenChange }: { open: boolean; 
             className="bg-accent hover:bg-accent/90 text-accent-foreground font-bold"
           >
             {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-            {busy ? "Importando…" : selected.size > 1 ? `Importar ${selected.size}` : "Importar"}
+            {busy ? t("Importando…") : selected.size > 1 ? t("Importar {size}", { size: selected.size }) : t("Importar")}
           </Button>
         </div>
       </DialogContent>

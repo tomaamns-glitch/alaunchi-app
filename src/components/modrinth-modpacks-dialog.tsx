@@ -2,7 +2,6 @@ import { Hint } from "@/components/hint";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { formatDistanceToNow } from "date-fns";
-import { es } from "date-fns/locale";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -53,34 +52,35 @@ import { fetchModrinthBanner, fetchModrinthIcon } from "@/lib/modrinth-banner";
 import { ModrinthSummary } from "@/components/modrinth-summary";
 import { ImageLightbox, listNav } from "@/components/image-lightbox";
 
+import { t, localeTag, dateLocale } from "@/i18n";
 // Modrinth's modpack categories, in Spanish.
 const CATEGORIES: { id: string; label: string; icon: LucideIcon }[] = [
-  { id: "adventure", label: "Aventura", icon: MapIcon },
-  { id: "challenging", label: "Desafío", icon: Mountain },
-  { id: "combat", label: "Combate", icon: Swords },
-  { id: "kitchen-sink", label: "Todo incluido", icon: Package },
-  { id: "lightweight", label: "Ligero", icon: Feather },
-  { id: "magic", label: "Magia", icon: Wand2 },
-  { id: "multiplayer", label: "Multijugador", icon: Users },
-  { id: "optimization", label: "Optimización", icon: Gauge },
-  { id: "quests", label: "Misiones", icon: ScrollText },
-  { id: "technology", label: "Tecnología", icon: Cpu },
+  { id: "adventure", label: t("Aventura"), icon: MapIcon },
+  { id: "challenging", label: t("Desafío"), icon: Mountain },
+  { id: "combat", label: t("Combate"), icon: Swords },
+  { id: "kitchen-sink", label: t("Todo incluido"), icon: Package },
+  { id: "lightweight", label: t("Ligero"), icon: Feather },
+  { id: "magic", label: t("Magia"), icon: Wand2 },
+  { id: "multiplayer", label: t("Multijugador"), icon: Users },
+  { id: "optimization", label: t("Optimización"), icon: Gauge },
+  { id: "quests", label: t("Misiones"), icon: ScrollText },
+  { id: "technology", label: t("Tecnología"), icon: Cpu },
 ];
 const CATEGORY_LABEL = Object.fromEntries(CATEGORIES.map((c) => [c.id, c.label]));
 
 const SORTS: { id: ModpackSearch["sort"]; label: string }[] = [
-  { id: "downloads", label: "Más descargados" },
-  { id: "relevance", label: "Relevancia" },
-  { id: "follows", label: "Más seguidos" },
-  { id: "newest", label: "Más nuevos" },
-  { id: "updated", label: "Actualizados" },
+  { id: "downloads", label: t("Más descargados") },
+  { id: "relevance", label: t("Relevancia") },
+  { id: "follows", label: t("Más seguidos") },
+  { id: "newest", label: t("Más nuevos") },
+  { id: "updated", label: t("Actualizados") },
 ];
 
 const LOADERS: { id: ModpackSearch["loader"]; label: string }[] = [
-  { id: null, label: "Cualquier loader" },
-  { id: "fabric", label: "Fabric" },
-  { id: "forge", label: "Forge" },
-  { id: "neoforge", label: "NeoForge" },
+  { id: null, label: t("Cualquier loader") },
+  { id: "fabric", label: t("Fabric") },
+  { id: "forge", label: t("Forge") },
+  { id: "neoforge", label: t("NeoForge") },
 ];
 
 
@@ -166,10 +166,10 @@ export function ModrinthModpacksDialog({
         <DialogHeader className="px-5 pt-4 pb-3 border-b border-white/5 shrink-0 space-y-2">
           <DialogTitle className="text-white flex items-center gap-2">
             <ModrinthGlyph className="h-5 w-5 text-[#1bd96a]" />
-            Modpacks de Modrinth
+            {t("Modpacks de Modrinth")}
           </DialogTitle>
           <DialogDescription className="text-xs">
-            {total > 0 ? `${total.toLocaleString()} modpacks` : "Modpacks públicos"} · se instalan como instancia privada.
+            {t("{value} · se instalan como instancia privada.", { value: total > 0 ? t("{total} modpacks", { total: total.toLocaleString(localeTag()) }) : t("Modpacks públicos") })}
           </DialogDescription>
           <div className="flex items-center gap-2 flex-wrap">
             <div className="relative flex-1 min-w-[14rem]">
@@ -178,7 +178,7 @@ export function ModrinthModpacksDialog({
                 autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Buscar modpacks..."
+                placeholder={t("Buscar modpacks...")}
                 className="h-9 pl-8 bg-background/50 border-white/10"
               />
             </div>
@@ -191,7 +191,7 @@ export function ModrinthModpacksDialog({
             <FilterSelect
               value={gameVersion ?? ""}
               onChange={(v) => setGameVersion(v || null)}
-              options={[{ value: "", label: "Cualquier versión" }, ...gameVersions.map((v) => ({ value: v, label: `Minecraft ${v}` }))]}
+              options={[{ value: "", label: t("Cualquier versión") }, ...gameVersions.map((v) => ({ value: v, label: t("Minecraft {v}", { v }) }))]}
             />
           </div>
         </DialogHeader>
@@ -199,7 +199,7 @@ export function ModrinthModpacksDialog({
         <div className="flex-1 min-h-0 flex">
           {/* Categories */}
           <aside className="w-48 shrink-0 border-r border-white/5 p-3 space-y-1 overflow-y-auto">
-            <p className="px-1.5 pb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Categorías</p>
+            <p className="px-1.5 pb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t("Categorías")}</p>
             {CATEGORIES.map((c) => {
               const active = categories.includes(c.id);
               return (
@@ -224,7 +224,7 @@ export function ModrinthModpacksDialog({
                 onClick={() => setCategories([])}
                 className="w-full px-2 pt-1 text-left text-[11px] text-muted-foreground hover:text-white transition-colors"
               >
-                Quitar filtros
+                {t("Quitar filtros")}
               </button>
             )}
           </aside>
@@ -267,7 +267,7 @@ export function ModrinthModpacksDialog({
                       <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
                     </div>
                   ) : hits.length === 0 ? (
-                    <p className="text-sm text-muted-foreground text-center py-20">No hay modpacks con esos filtros.</p>
+                    <p className="text-sm text-muted-foreground text-center py-20">{t("No hay modpacks con esos filtros.")}</p>
                   ) : (
                     <>
                       <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
@@ -281,7 +281,7 @@ export function ModrinthModpacksDialog({
                             <ProjectIcon url={hit.iconUrl} title={hit.title} className="h-14 w-14 rounded-lg" />
                             <div className="min-w-0 flex-1">
                               <p className="text-sm font-semibold text-gray-100 truncate">{hit.title}</p>
-                              <p className="text-[11px] text-muted-foreground truncate">de {hit.author}</p>
+                              <p className="text-[11px] text-muted-foreground truncate">{t("de {author}", { author: hit.author })}</p>
                               <p className="mt-1 text-xs text-gray-300 line-clamp-2 leading-snug">{hit.description}</p>
                               <div className="mt-1.5 flex items-center gap-2 flex-wrap text-[10px] text-muted-foreground">
                                 <span className="flex items-center gap-0.5">
@@ -305,7 +305,7 @@ export function ModrinthModpacksDialog({
                       </div>
                       {hits.length < total && (
                         <Button variant="ghost" className="w-full mt-2 text-xs text-muted-foreground" disabled={loading} onClick={() => run(hits.length)}>
-                          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Cargar más"}
+                          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : t("Cargar más")}
                         </Button>
                       )}
                     </>
@@ -359,9 +359,9 @@ export function compareMcVersionsDesc(a: string, b: string): number {
 
 type DetailSection = "summary" | "versions" | "images";
 const DETAIL_SECTIONS: { id: DetailSection; label: string; icon: LucideIcon }[] = [
-  { id: "summary", label: "Resumen", icon: FileText },
-  { id: "versions", label: "Versiones", icon: History },
-  { id: "images", label: "Imágenes", icon: ImageIcon },
+  { id: "summary", label: t("Resumen"), icon: FileText },
+  { id: "versions", label: t("Versiones"), icon: History },
+  { id: "images", label: t("Imágenes"), icon: ImageIcon },
 ];
 
 /** Also used by Explorar (pages/explore.tsx) for a modpack's page. */
@@ -499,9 +499,9 @@ export function ModpackDetail({
       });
       await loadInstances();
       setInstalledId(meta.id);
-      notify.success(`${hit.title} instalado como instancia privada.`);
+      notify.success(t("{title} instalado como instancia privada.", { title: hit.title }));
     } catch (e: any) {
-      toast.error(e?.message?.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") || "No se pudo instalar el modpack.");
+      toast.error(e?.message?.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") || t("No se pudo instalar el modpack."));
     } finally {
       setBusy(false);
       onInstallingChange(false);
@@ -509,10 +509,10 @@ export function ModpackDetail({
   };
 
   const stageText = (p: ModrinthInstallProgress | null) => {
-    if (!p) return "Preparando…";
-    if (p.stage === "pack") return `Descargando el modpack${p.total ? ` · ${formatBytes(p.done)} / ${formatBytes(p.total)}` : ""}`;
-    if (p.stage === "files") return `Descargando archivos · ${p.done} / ${p.total}${p.current ? ` · ${p.current}` : ""}`;
-    return "Aplicando configuración…";
+    if (!p) return t("Preparando…");
+    if (p.stage === "pack") return t("Descargando el modpack{value}", { value: p.total ? ` · ${formatBytes(p.done)} / ${formatBytes(p.total)}` : "" });
+    if (p.stage === "files") return t("Descargando archivos · {done} / {total}", { done: p.done, total: p.total }) + (p.current ? ` · ${p.current}` : "");
+    return t("Aplicando configuración…");
   };
   const pct = progress && progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 0;
 
@@ -526,13 +526,13 @@ export function ModpackDetail({
           </div>
         )}
         <div className="relative px-5 py-4 flex items-start gap-4">
-          <Hint label="Volver a la lista">
+          <Hint label={t("Volver a la lista")}>
             <button
               type="button"
               onClick={onBack}
               disabled={busy}
               className="h-8 w-8 shrink-0 flex items-center justify-center rounded-full text-gray-400 hover:bg-white/10 hover:text-white transition-colors disabled:opacity-40"
-              aria-label="Volver a la lista"
+              aria-label={t("Volver a la lista")}
             >
               <ArrowLeft className="h-4 w-4" />
             </button>
@@ -541,8 +541,8 @@ export function ModpackDetail({
           <div className="min-w-0 flex-1">
             <h3 className="text-xl font-bold text-white leading-tight">{hit.title}</h3>
             <p className="text-xs text-muted-foreground">
-              de {hit.author} · {formatCount(hit.downloads)} descargas · actualizado hace{" "}
-              {formatDistanceToNow(new Date(hit.dateModified), { locale: es })}
+              {t("de {author} · {downloads} descargas · actualizado hace", { author: hit.author, downloads: formatCount(hit.downloads) })}
+              {formatDistanceToNow(new Date(hit.dateModified), { locale: dateLocale() })}
             </p>
             <p className="mt-1.5 text-sm text-gray-200 select-text">{hit.description}</p>
             <div className="mt-2 flex items-center gap-1.5 flex-wrap">
@@ -557,7 +557,7 @@ export function ModpackDetail({
                 rel="noreferrer"
                 className="ml-auto flex items-center gap-1 text-[11px] text-muted-foreground hover:text-white transition-colors"
               >
-                Ver en Modrinth <ExternalLink className="h-3 w-3" />
+                {t("Ver en Modrinth")} <ExternalLink className="h-3 w-3" />
               </a>
             </div>
           </div>
@@ -592,15 +592,15 @@ export function ModpackDetail({
           <FilterSelect
             value={mcFilter}
             onChange={setMcFilter}
-            options={[{ value: "", label: "Todas las versiones de Minecraft" }, ...mcOptions.map((v) => ({ value: v, label: `Minecraft ${v}` }))]}
+            options={[{ value: "", label: t("Todas las versiones de Minecraft") }, ...mcOptions.map((v) => ({ value: v, label: t("Minecraft {v}", { v }) }))]}
           />
           <FilterSelect
             value={loaderFilter}
             onChange={setLoaderFilter}
-            options={[{ value: "", label: "Cualquier loader" }, ...loaderOptions.map((l) => ({ value: l, label: LOADER_LABEL[l] ?? l }))]}
+            options={[{ value: "", label: t("Cualquier loader") }, ...loaderOptions.map((l) => ({ value: l, label: LOADER_LABEL[l] ?? l }))]}
           />
           <span className="ml-auto text-[11px] text-muted-foreground">
-            {filteredVersions.length} {filteredVersions.length === 1 ? "versión" : "versiones"}
+            {filteredVersions.length} {filteredVersions.length === 1 ? t("versión") : "versiones"}
           </span>
         </div>
       )}
@@ -614,12 +614,12 @@ export function ModpackDetail({
           <section className="space-y-1.5 pt-4">
             {versions === null ? (
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Cargando versiones...
+                <Loader2 className="h-3.5 w-3.5 animate-spin" /> {t("Cargando versiones...")}
               </div>
             ) : versions.length === 0 ? (
-              <p className="text-xs text-amber-400">Este modpack no tiene versiones instalables.</p>
+              <p className="text-xs text-amber-400">{t("Este modpack no tiene versiones instalables.")}</p>
             ) : filteredVersions.length === 0 ? (
-              <p className="text-xs text-muted-foreground py-8 text-center">Ninguna versión coincide con esos filtros.</p>
+              <p className="text-xs text-muted-foreground py-8 text-center">{t("Ninguna versión coincide con esos filtros.")}</p>
             ) : (
               filteredVersions.map((v) => {
                 const ok = isSupported(v);
@@ -645,7 +645,7 @@ export function ModpackDetail({
                         )}
                         {!ok && (
                           <span className="rounded-full bg-amber-400/15 px-1.5 py-0.5 text-[10px] text-amber-400 shrink-0">
-                            no compatible (Quilt)
+                            {t("no compatible (Quilt)")}
                           </span>
                         )}
                       </span>
@@ -654,8 +654,8 @@ export function ModpackDetail({
                           <LoaderIcon key={l} loader={l} className="h-3 w-3" />
                         ))}
                         <span className="truncate">
-                          Minecraft {v.gameVersions.join(", ")} · hace {formatDistanceToNow(new Date(v.datePublished), { locale: es })} ·{" "}
-                          {formatCount(v.downloads)} descargas · {formatBytes(v.size)}
+                          {t("Minecraft {join} · hace {distanceToNow} ·", { join: v.gameVersions.join(", "), distanceToNow: formatDistanceToNow(new Date(v.datePublished), { locale: dateLocale() }) })}
+                          {t("{downloads} descargas · {size}", { downloads: formatCount(v.downloads), size: formatBytes(v.size) })}
                         </span>
                       </span>
                     </span>
@@ -665,7 +665,7 @@ export function ModpackDetail({
               })
             )}
             {versions && versions.length > 0 && (
-              <p className="text-[11px] text-muted-foreground pt-1">El paquete pesa lo indicado; los mods se descargan aparte al instalar.</p>
+              <p className="text-[11px] text-muted-foreground pt-1">{t("El paquete pesa lo indicado; los mods se descargan aparte al instalar.")}</p>
             )}
           </section>
         )}
@@ -674,7 +674,7 @@ export function ModpackDetail({
           (gallery.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-2">
               <ImageIcon className="h-6 w-6" />
-              <p className="text-sm">Este modpack no tiene imágenes en Modrinth.</p>
+              <p className="text-sm">{t("Este modpack no tiene imágenes en Modrinth.")}</p>
             </div>
           ) : (
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-4">
@@ -704,7 +704,7 @@ export function ModpackDetail({
       )}
       {version && !supported && !busy && (
         <p className="px-5 py-2 border-t border-white/5 text-[11px] text-amber-400 flex items-center gap-1 shrink-0">
-          <AlertTriangle className="h-3 w-3" /> Esta versión usa Quilt, que ALaunchi no admite. Elige otra en Versiones.
+          <AlertTriangle className="h-3 w-3" /> {t("Esta versión usa Quilt, que ALaunchi no admite. Elige otra en Versiones.")}
         </p>
       )}
       <ImageLightbox
@@ -720,7 +720,7 @@ export function ModpackDetail({
       <div className="px-5 py-3 border-t border-white/5 flex items-center justify-end gap-2 shrink-0">
         {installedId ? (
           <Button onClick={() => onOpenInstance(installedId)} className="bg-accent hover:bg-accent/90 text-accent-foreground font-bold">
-            <Check className="mr-2 h-4 w-4" /> Abrir instancia
+            <Check className="mr-2 h-4 w-4" /> {t("Abrir instancia")}
           </Button>
         ) : (
           <Button
@@ -729,7 +729,7 @@ export function ModpackDetail({
             className="bg-accent hover:bg-accent/90 text-accent-foreground font-bold"
           >
             {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
-            {busy ? "Instalando..." : "Instalar como instancia"}
+            {busy ? t("Instalando...") : t("Instalar como instancia")}
           </Button>
         )}
       </div>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getUuidForUsername, getSkinUrlForUuid, fetchTextureAsDataUrl, renderHeadIcon } from "@/services/skin";
 
+import { t } from "@/i18n";
 interface ShowcaseSkinState {
   loading: boolean;
   error: string | null;
@@ -23,15 +24,15 @@ export function useShowcaseSkin(username: string): ShowcaseSkinState {
 
     (async () => {
       const uuid = await getUuidForUsername(username);
-      if (!uuid) throw new Error("Jugador no encontrado.");
+      if (!uuid) throw new Error(t("Jugador no encontrado."));
       const resolved = await getSkinUrlForUuid(uuid);
-      if (!resolved) throw new Error("Sin skin equipada.");
+      if (!resolved) throw new Error(t("Sin skin equipada."));
       const fullDataUrl = await fetchTextureAsDataUrl(resolved.skinUrl);
       const headUrl = await renderHeadIcon(fullDataUrl, 48);
       if (cancelled) return;
       setState({ loading: false, error: null, headUrl, fullDataUrl, variant: resolved.variant === "SLIM" ? "slim" : "classic" });
     })().catch((e) => {
-      if (!cancelled) setState({ loading: false, error: e?.message || "Error", headUrl: null, fullDataUrl: null, variant: "classic" });
+      if (!cancelled) setState({ loading: false, error: e?.message || t("Error"), headUrl: null, fullDataUrl: null, variant: "classic" });
     });
 
     return () => { cancelled = true; };

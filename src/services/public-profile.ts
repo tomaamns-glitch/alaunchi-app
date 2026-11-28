@@ -4,6 +4,7 @@ import type { FavoriteEntry } from "./favorites";
 import type { Modpack } from "./github";
 import { sameRepo } from "@/lib/sources";
 
+import { t } from "@/i18n";
 /**
  * The public half of a player's Perfil — republished by the owner's own
  * Profile page whenever it loads, since none of this (playtime, which
@@ -270,7 +271,7 @@ export async function setProfileFrameOnCharacter(uuid: string, on: boolean): Pro
 
 /** Colours of the frames (see components/profile-frame parseFrameColors). */
 export async function setProfileFrameColor(uuid: string, color: string): Promise<void> {
-  if (!/^[a-z#0-9:,|]{1,120}$/i.test(color)) throw new Error("Color no válido.");
+  if (!/^[a-z#0-9:,|]{1,120}$/i.test(color)) throw new Error(t("Color no válido."));
   await update(ref(rtdb, `profiles/${uuid}`), { frameColor: color });
 }
 
@@ -282,7 +283,7 @@ export async function setProfileIconDecoration(uuid: string, id: string): Promis
  *  account menu, so a pick in Personalizar shows up right away. */
 /** Colours of the recolourable icon decorations (lib/icon-colors.ts). */
 export async function setProfileIconColors(uuid: string, value: string): Promise<void> {
-  if (!/^[a-z#0-9:,|-]{1,200}$/i.test(value)) throw new Error("Color no válido.");
+  if (!/^[a-z#0-9:,|-]{1,200}$/i.test(value)) throw new Error(t("Color no válido."));
   await update(ref(rtdb, `profiles/${uuid}`), { iconColors: value });
 }
 

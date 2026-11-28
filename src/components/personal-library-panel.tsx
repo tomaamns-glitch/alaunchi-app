@@ -52,6 +52,7 @@ import {
   type SavedContentCategory,
 } from "@/services/personal-library";
 
+import { t, tn } from "@/i18n";
 const CATEGORY_ICON: Record<SavedContentCategory, LucideIcon> = {
   mods: Package,
   shaderpacks: Sparkles,
@@ -81,26 +82,26 @@ export function PersonalLibraryPanel() {
     <div className="h-full flex flex-col gap-3 min-h-0">
       <div className="flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-1 p-1 rounded-md bg-white/[0.07] border border-transparent">
-          {(["content", "gallery"] as Tab[]).map((t) => (
+          {(["content", "gallery"] as Tab[]).map((tb) => (
             <button
-              key={t}
+              key={tb}
               type="button"
               onClick={() => {
-                setTab(t);
+                setTab(tb);
                 setBrowsing(false);
               }}
               className={cn(
                 "px-3 py-1 rounded-md text-xs font-semibold transition-colors",
-                tab === t ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-white"
+                tab === tb ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-white"
               )}
             >
-              {t === "content" ? "Contenido" : "Galería"}
+              {tb === "content" ? t("Contenido") : t("Galería")}
             </button>
           ))}
         </div>
         {tab === "content" && !browsing && loaded && (
           <Button size="sm" className="h-7 px-2.5 text-xs shrink-0" onClick={() => setBrowsing(true)}>
-            <Plus className="mr-1 h-3.5 w-3.5" /> Guardar
+            <Plus className="mr-1 h-3.5 w-3.5" /> {t("Guardar")}
           </Button>
         )}
       </div>
@@ -159,9 +160,9 @@ function ContentTab({ browsing, onCloseBrowsing }: { browsing: boolean; onCloseB
     setBusyId(item.id);
     try {
       await installSavedContent(item.id, inst.id);
-      notify.success(`${item.displayName} instalado en ${inst.name}.`);
+      notify.success(t("{displayName} instalado en {name}.", { displayName: item.displayName, name: inst.name }));
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo instalar.");
+      toast.error(e?.message || t("No se pudo instalar."));
     } finally {
       setBusyId(null);
     }
@@ -185,7 +186,7 @@ function ContentTab({ browsing, onCloseBrowsing }: { browsing: boolean; onCloseB
                   : "bg-white/[0.07] text-muted-foreground border-transparent hover:bg-white/[0.14]"
               )}
             >
-              {c === "all" ? "Todo" : SAVED_CATEGORY_LABELS[c]}
+              {c === "all" ? t("Todo") : SAVED_CATEGORY_LABELS[c]}
             </button>
           ))}
         </div>
@@ -194,8 +195,8 @@ function ContentTab({ browsing, onCloseBrowsing }: { browsing: boolean; onCloseB
         {visible.length === 0 ? (
           <p className="text-xs text-muted-foreground text-center py-8 px-4">
             {content.length === 0
-              ? 'Aún no has guardado nada. Pulsa "Guardar" para elegir contenido de una de tus instancias.'
-              : "No hay nada guardado de este tipo."}
+              ? t("Aún no has guardado nada. Pulsa \"Guardar\" para elegir contenido de una de tus instancias.")
+              : t("No hay nada guardado de este tipo.")}
           </p>
         ) : (
           visible.map((item) => (
@@ -205,7 +206,7 @@ function ContentTab({ browsing, onCloseBrowsing }: { browsing: boolean; onCloseB
                 <p className="text-sm font-medium text-gray-100 truncate">{item.displayName}</p>
                 <p className="text-[11px] text-muted-foreground truncate">
                   {SAVED_CATEGORY_LABELS[item.category]}
-                  {item.reference && " · referencia"}
+                  {item.reference && t(" · referencia")}
                   {item.sourceName && ` · de ${item.sourceName}`}
                 </p>
               </div>
@@ -216,13 +217,13 @@ function ContentTab({ browsing, onCloseBrowsing }: { browsing: boolean; onCloseB
                 <DropdownMenuTrigger asChild>
                   <Button size="sm" className="h-7 px-2 text-xs shrink-0" disabled={busyId === item.id}>
                     {busyId === item.id ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Download className="mr-1 h-3.5 w-3.5" />}
-                    Instalar
+                    {t("Instalar")}
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="max-h-64 overflow-y-auto">
-                  <DropdownMenuLabel className="text-xs">Instalar en…</DropdownMenuLabel>
+                  <DropdownMenuLabel className="text-xs">{t("Instalar en…")}</DropdownMenuLabel>
                   {instances.length === 0 ? (
-                    <DropdownMenuItem disabled>No tienes instancias</DropdownMenuItem>
+                    <DropdownMenuItem disabled>{t("No tienes instancias")}</DropdownMenuItem>
                   ) : (
                     instances.map((inst) => (
                       <DropdownMenuItem key={inst.id} onClick={() => install(item, inst)}>
@@ -238,10 +239,10 @@ function ContentTab({ browsing, onCloseBrowsing }: { browsing: boolean; onCloseB
                 </DropdownMenuContent>
               </DropdownMenu>
               )}
-              <Hint label="Quitar de la biblioteca">
+              <Hint label={t("Quitar de la biblioteca")}>
                 <button
                   type="button"
-                  onClick={() => removeContent(item.id).catch(() => toast.error("No se pudo quitar."))}
+                  onClick={() => removeContent(item.id).catch(() => toast.error(t("No se pudo quitar.")))}
                   className="h-7 w-7 shrink-0 flex items-center justify-center rounded-md text-gray-400 hover:text-destructive hover:bg-white/5 transition-colors"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -284,9 +285,9 @@ function ReferenceInstallMenu({ item }: { item: SavedContent }) {
     setBusy(true);
     try {
       await downloadInstanceFile(pack.id, `${item.category}/${v.filename}`, v.url, v.sha1);
-      notify.success(`${item.displayName} ${v.versionNumber} instalado en ${pack.name}.`);
+      notify.success(t("{displayName} {versionNumber} instalado en {name}.", { displayName: item.displayName, versionNumber: v.versionNumber, name: pack.name }));
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo instalar.");
+      toast.error(e?.message || t("No se pudo instalar."));
     } finally {
       setBusy(false);
     }
@@ -297,17 +298,17 @@ function ReferenceInstallMenu({ item }: { item: SavedContent }) {
       <DropdownMenuTrigger asChild>
         <Button size="sm" className="h-7 px-2 text-xs shrink-0" disabled={busy}>
           {busy ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Download className="mr-1 h-3.5 w-3.5" />}
-          Instalar
+          {t("Instalar")}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className={`relative max-h-72 overflow-y-auto ${GLASS_MENU_LINE}`}>
-        <DropdownMenuLabel className="text-xs">Instancias compatibles</DropdownMenuLabel>
+        <DropdownMenuLabel className="text-xs">{t("Instancias compatibles")}</DropdownMenuLabel>
         {!result ? (
           <DropdownMenuItem disabled>
-            <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> Buscando versiones…
+            <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> {t("Buscando versiones…")}
           </DropdownMenuItem>
         ) : result.compatible.length === 0 ? (
-          <DropdownMenuItem disabled>Ninguna de tus instancias es compatible</DropdownMenuItem>
+          <DropdownMenuItem disabled>{t("Ninguna de tus instancias es compatible")}</DropdownMenuItem>
         ) : (
           result.compatible.map((c) => (
             <DropdownMenuItem key={c.pack.id} onClick={() => install(c)}>
@@ -323,7 +324,7 @@ function ReferenceInstallMenu({ item }: { item: SavedContent }) {
         )}
         {!!result?.incompatible.length && (
           <>
-            <DropdownMenuLabel className="text-xs text-muted-foreground">No compatibles</DropdownMenuLabel>
+            <DropdownMenuLabel className="text-xs text-muted-foreground">{t("No compatibles")}</DropdownMenuLabel>
             {result.incompatible.map((p) => (
               <DropdownMenuItem key={p.id} disabled className="text-xs">
                 <span className="truncate">{p.name}</span>
@@ -448,9 +449,9 @@ function InstanceBrowser({
         item.fileName,
         { kind: "instance", modpackId: instance.id, path: item.path }
       );
-      toast.success(alreadySaved ? "Ya estaba en tu biblioteca." : `${item.displayName} guardado.`);
+      toast.success(alreadySaved ? t("Ya estaba en tu biblioteca.") : t("{displayName} guardado.", { displayName: item.displayName }));
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo guardar.");
+      toast.error(e?.message || t("No se pudo guardar."));
     } finally {
       setSavingPath(null);
     }
@@ -461,7 +462,7 @@ function InstanceBrowser({
       <div className="flex items-center gap-1.5 shrink-0">
         <Select value={instanceId} onValueChange={setInstanceId}>
           <SelectTrigger className="h-7 flex-1 min-w-0 text-xs bg-white/[0.07] border-transparent">
-            <SelectValue placeholder="Elige una instancia" />
+            <SelectValue placeholder={t("Elige una instancia")} />
           </SelectTrigger>
           <SelectContent>
             {instances.map((i) => (
@@ -483,7 +484,7 @@ function InstanceBrowser({
             ))}
           </SelectContent>
         </Select>
-        <Hint label="Volver a lo guardado">
+        <Hint label={t("Volver a lo guardado")}>
           <button
             type="button"
             onClick={onClose}
@@ -495,13 +496,13 @@ function InstanceBrowser({
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1">
         {instances.length === 0 ? (
-          <p className="text-xs text-muted-foreground text-center py-8">No tienes ninguna instancia instalada.</p>
+          <p className="text-xs text-muted-foreground text-center py-8">{t("No tienes ninguna instancia instalada.")}</p>
         ) : items === null ? (
           <div className="flex items-center justify-center py-8 text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
           </div>
         ) : items.length === 0 ? (
-          <p className="text-xs text-muted-foreground text-center py-8">Esta instancia no tiene {SAVED_CATEGORY_LABELS[category].toLowerCase()}.</p>
+          <p className="text-xs text-muted-foreground text-center py-8">{t("Esta instancia no tiene {toLowerCase}.", { toLowerCase: SAVED_CATEGORY_LABELS[category].toLowerCase() })}</p>
         ) : (
           items.map((item) => {
             const isSaved =
@@ -518,11 +519,11 @@ function InstanceBrowser({
                 </div>
                 {isSaved ? (
                   <span className="inline-flex items-center gap-1 text-[11px] text-accent shrink-0">
-                    <Check className="h-3.5 w-3.5" /> Guardado
+                    <Check className="h-3.5 w-3.5" /> {t("Guardado")}
                   </span>
                 ) : (
                   <Button size="sm" variant="outline" className="h-7 px-2 text-xs shrink-0 border-white/10" disabled={savingPath === item.path} onClick={() => save(item)}>
-                    {savingPath === item.path ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Guardar"}
+                    {savingPath === item.path ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : t("Guardar")}
                   </Button>
                 )}
               </div>
@@ -555,7 +556,7 @@ function GalleryTab() {
       setLightbox({ src: `data:image/png;base64,${base64}`, title });
     } catch {
       if (token !== loadToken.current) return;
-      toast.error("No se pudo abrir la imagen.");
+      toast.error(t("No se pudo abrir la imagen."));
       setLightbox(null);
     } finally {
       if (token === loadToken.current) setLightboxLoading(false);
@@ -575,16 +576,16 @@ function GalleryTab() {
     <div className="flex-1 min-h-0 flex flex-col gap-2">
       <div className="flex items-center justify-between shrink-0">
         <p className="text-[11px] text-muted-foreground">
-          {gallery.length} imagen{gallery.length === 1 ? "" : "es"}
+          {tn(gallery.length, "{n} imagen", "{n} imágenes")}
         </p>
         <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs border-white/10" onClick={() => showGalleryFile()}>
-          <FolderOpen className="mr-1 h-3.5 w-3.5" /> Abrir carpeta
+          <FolderOpen className="mr-1 h-3.5 w-3.5" /> {t("Abrir carpeta")}
         </Button>
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto pr-1">
         {gallery.length === 0 ? (
           <p className="text-xs text-muted-foreground text-center py-8 px-4">
-            Aquí aparecen las capturas que añadas desde una instancia (Capturas → ⋮ → Agregar a la galería) y las que te envíen por el chat.
+            {t("Aquí aparecen las capturas que añadas desde una instancia (Capturas → ⋮ → Agregar a la galería) y las que te envíen por el chat.")}
           </p>
         ) : (
           <div className="grid grid-cols-3 gap-2">
@@ -605,12 +606,12 @@ function GalleryTab() {
                   {img.from.kind === "chat" ? `De ${img.from.username}` : img.from.name}
                 </p>
                 <DropdownMenu>
-                  <Hint label="Opciones de la imagen">
+                  <Hint label={t("Opciones de la imagen")}>
                     <DropdownMenuTrigger asChild>
                       <button
                         type="button"
                         className="absolute top-1 right-1 h-6 w-6 flex items-center justify-center rounded bg-black/60 text-white opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100 hover:bg-black/80 transition-opacity"
-                        aria-label="Opciones de la imagen"
+                        aria-label={t("Opciones de la imagen")}
                       >
                         <MoreVertical className="h-3.5 w-3.5" />
                       </button>
@@ -618,7 +619,7 @@ function GalleryTab() {
                   </Hint>
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem onClick={() => showGalleryFile(img.id)}>
-                      <FolderOpen className="mr-2 h-4 w-4" /> Abrir carpeta
+                      <FolderOpen className="mr-2 h-4 w-4" /> {t("Abrir carpeta")}
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       onClick={() =>
@@ -631,13 +632,13 @@ function GalleryTab() {
                         })
                       }
                     >
-                      <Send className="mr-2 h-4 w-4" /> Compartir imagen
+                      <Send className="mr-2 h-4 w-4" /> {t("Compartir imagen")}
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       className="text-destructive focus:text-destructive"
-                      onClick={() => removeFromGallery(img.id).catch(() => toast.error("No se pudo quitar."))}
+                      onClick={() => removeFromGallery(img.id).catch(() => toast.error(t("No se pudo quitar.")))}
                     >
-                      <Trash2 className="mr-2 h-4 w-4" /> Quitar de la galería
+                      <Trash2 className="mr-2 h-4 w-4" /> {t("Quitar de la galería")}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>

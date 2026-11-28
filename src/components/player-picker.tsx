@@ -7,6 +7,7 @@ import { usePlayerHeadUrl } from "@/hooks/use-player-head";
 import { PlayerDecoratedIcon } from "@/components/icon-decoration";
 import { useChatHeads } from "@/hooks/use-chat-heads";
 
+import { t } from "@/i18n";
 /**
  * Search box over the player directory (everyone who has opened ALaunchi —
  * services/chat.ts' users/ node), with an action button per result. `blockedReason`
@@ -68,7 +69,7 @@ export function PlayerPicker({
         <div className="space-y-1">
           {results.length === 0 ? (
             <p className="text-xs text-muted-foreground px-1 py-1.5">
-              Nadie con ese nombre ha abierto ALaunchi todavía.
+              {t("Nadie con ese nombre ha abierto ALaunchi todavía.")}
             </p>
           ) : (
             results.map(([uuid, u]) => {

@@ -1,12 +1,9 @@
-import { Hint } from "@/components/hint";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { motion } from "framer-motion";
 import { formatDistanceToNow, format } from "date-fns";
-import { es } from "date-fns/locale";
 import { toast, notify } from "@/lib/toast";
 import {
-  ArrowLeft,
   Building2,
   Calendar,
   Compass,
@@ -17,6 +14,7 @@ import {
   FileText,
   History,
   Image as ImageIcon,
+  Layers,
   Loader2,
   Search,
   User,
@@ -25,6 +23,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { BackButton, CurseForgeBrandLogo, ExploreTabBar, FilterSelect, ModrinthLogo, SideBlock } from "@/components/explore-ui";
+import { CfProjectView, CurseForgeExplore } from "@/components/explore-curseforge";
+import { ExploreHome } from "@/components/explore-home";
+import { AllSearchView } from "@/components/explore-all";
 import { AppBackground } from "@/components/app-background";
 import { ProjectIcon } from "@/components/admin-modrinth-browser";
 import { ModpackDetail, FilterSelect as VersionFilterSelect, LOADER_LABEL, compareMcVersionsDesc } from "@/components/modrinth-modpacks-dialog";
@@ -53,48 +55,55 @@ import {
   type ExploreVersion,
 } from "@/services/modrinth-explore";
 import { cn } from "@/lib/utils";
+import { useTranslatedText } from "@/hooks/use-translated-text";
 
+import { t, tn, dateLocale } from "@/i18n";
 /**
- * Explorar (Hub → Explorar): browse Modrinth — modpacks, mods, shaders, resource
- * packs and data packs — plus creator profiles. Mods/shaders/packs install
- * straight into one of your instances (required mod dependencies included);
- * a modpack installs as a new private instance (same flow as Importar →
- * Modrinth, its ModpackDetail).
+ * Explorar (Hub → Explorar), in two branches picked at the top: Modrinth and
+ * CurseForge. Modrinth: modpacks, mods, shaders, resource packs and data packs
+ * plus creator profiles; mods/shaders/packs install straight into one of your
+ * instances (required mod dependencies included) and a modpack installs as a
+ * new private instance (same flow as Importar → Modrinth, its ModpackDetail).
+ * CurseForge: components/explore-curseforge.tsx. "Todo" searches both at once:
+ * components/explore-all.tsx.
  */
 
-type Tab = ExploreType | "creators";
+export type ExploreSource = "all" | "modrinth" | "curseforge";
+
+type Tab = ExploreType | "creators" | "home";
 
 const TABS: { id: Tab; label: string }[] = [
-  { id: "modpack", label: "Modpacks" },
-  { id: "mod", label: "Mods" },
-  { id: "shader", label: "Shaders" },
-  { id: "resourcepack", label: "Resource packs" },
-  { id: "datapack", label: "Data packs" },
-  { id: "creators", label: "Creadores" },
+  { id: "home", label: t("Inicio") },
+  { id: "modpack", label: t("Modpacks") },
+  { id: "mod", label: t("Mods") },
+  { id: "shader", label: t("Shaders") },
+  { id: "resourcepack", label: t("Resource packs") },
+  { id: "datapack", label: t("Data packs") },
+  { id: "creators", label: t("Creadores") },
 ];
 
 const SORTS: { id: ExploreSort; label: string }[] = [
-  { id: "relevance", label: "Relevancia" },
-  { id: "downloads", label: "Más descargados" },
-  { id: "follows", label: "Más seguidos" },
-  { id: "newest", label: "Más nuevos" },
-  { id: "updated", label: "Actualizados" },
+  { id: "relevance", label: t("Relevancia") },
+  { id: "downloads", label: t("Más descargados") },
+  { id: "follows", label: t("Más seguidos") },
+  { id: "newest", label: t("Más nuevos") },
+  { id: "updated", label: t("Actualizados") },
 ];
 
 const LOADERS = [
-  { id: "any", label: "Cualquier loader" },
-  { id: "fabric", label: "Fabric" },
-  { id: "forge", label: "Forge" },
-  { id: "neoforge", label: "NeoForge" },
-  { id: "quilt", label: "Quilt" },
+  { id: "any", label: t("Cualquier loader") },
+  { id: "fabric", label: t("Fabric") },
+  { id: "forge", label: t("Forge") },
+  { id: "neoforge", label: t("NeoForge") },
+  { id: "quilt", label: t("Quilt") },
 ];
 
 const TYPE_LABEL: Record<ExploreType, string> = {
   modpack: "Modpack",
   mod: "Mod",
   shader: "Shader",
-  resourcepack: "Resource pack",
-  datapack: "Data pack",
+  resourcepack: t("Resource pack"),
+  datapack: t("Data pack"),
 };
 
 /** Where each installable type goes inside an instance. */
@@ -103,7 +112,9 @@ const TYPE_FOLDER: Partial<Record<ExploreType, string>> = { mod: "mods", shader:
 type View =
   | { kind: "search" }
   | { kind: "project"; id: string; type?: ExploreType }
-  | { kind: "creator"; handle: string; prefer: "user" | "organization" };
+  | { kind: "creator"; handle: string; prefer: "user" | "organization" }
+  /** A CurseForge project opened from Inicio. */
+  | { kind: "cfproject"; modId: number; type: ExploreType };
 
 export default function Explore() {
   const [, setLocation] = useLocation();
@@ -112,7 +123,30 @@ export default function Explore() {
   const push = (v: View) => setStack((s) => [...s, v]);
   const back = () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
 
-  const [tab, setTab] = useState<Tab>("modpack");
+  const [source, setSource] = useState<ExploreSource>(() => {
+    try {
+      const saved = localStorage.getItem("alaunchi_explore_source");
+      return saved === "curseforge" || saved === "all" ? saved : "modrinth";
+    } catch {
+      return "modrinth";
+    }
+  });
+  const switchSource = (s: ExploreSource) => {
+    setSource(s);
+    setStack([{ kind: "search" }]);
+    if (s !== "modrinth" && tab === "creators") setTab("modpack");
+    try {
+      localStorage.setItem("alaunchi_explore_source", s);
+    } catch {
+      /* only a convenience */
+    }
+  };
+  // Explorar opens on Inicio: what's new on both sites (components/explore-home.tsx).
+  const [tab, setTab] = useState<Tab>("home");
+  const changeTab = (t: Tab) => {
+    setTab(t);
+    setStack([{ kind: "search" }]);
+  };
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
   useEffect(() => {
@@ -128,10 +162,18 @@ export default function Explore() {
         <div className="shrink-0 bg-gray-500/10 backdrop-blur-md px-6 py-2.5 flex items-center gap-4">
           <div className="min-w-0">
             <h1 className="text-xl font-bold leading-tight flex items-center gap-2">
-              <Compass className="h-5 w-5 text-accent" /> Explorar
+              <Compass className="h-5 w-5 text-accent" /> {t("Explorar")}
             </h1>
             <div className="my-1 h-px w-full bg-white/10" aria-hidden />
-            <p className="text-xs text-muted-foreground">Contenido y creadores de Modrinth</p>
+            <p className="text-xs text-muted-foreground">
+              {tab === "home"
+                ? t("Novedades de Modrinth y CurseForge")
+                : source === "modrinth"
+                  ? t("Contenido y creadores de Modrinth")
+                  : source === "curseforge"
+                    ? t("Contenido de CurseForge")
+                    : t("Contenido de Modrinth y CurseForge a la vez")}
+            </p>
           </div>
           <div className="ml-auto relative w-full max-w-md">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -140,22 +182,34 @@ export default function Explore() {
               onChange={(e) => {
                 setQuery(e.target.value);
                 if (view.kind !== "search") setStack([{ kind: "search" }]);
+                // Searching from Inicio looks for modpacks in the chosen site.
+                if (tab === "home" && e.target.value.trim()) setTab("modpack");
               }}
-              placeholder={tab === "creators" ? "Nombre exacto del creador u organización…" : "Buscar en Modrinth…"}
+              placeholder={
+                source === "all"
+                  ? t("Buscar en Modrinth y CurseForge…")
+                  : source === "curseforge"
+                  ? t("Buscar en CurseForge…")
+                  : tab === "creators"
+                    ? t("Nombre exacto del creador u organización…")
+                    : t("Buscar en Modrinth…")
+              }
               className="h-9 pl-9 focus-visible:ring-0 focus-visible:ring-offset-0"
             />
           </div>
+          <SourceSwitch value={source} onChange={switchSource} />
         </div>
 
         <div className="flex-1 min-h-0 px-6 pt-4 pb-4 flex flex-col">
           <div className="flex-1 min-h-0 rounded-md bg-gray-500/10 overflow-y-auto overflow-x-hidden">
-            {view.kind === "search" ? (
-              <SearchView
-                tab={tab}
-                onTab={setTab}
-                query={debounced}
-                onOpenProject={(hit) => push({ kind: "project", id: hit.projectId, type: hit.projectType })}
-                onOpenCreator={(handle, prefer) => push({ kind: "creator", handle, prefer })}
+            {view.kind === "cfproject" ? (
+              <CfProjectView
+                key={view.modId}
+                modId={view.modId}
+                type={view.type}
+                onBack={back}
+                onOpenInstance={(id) => setLocation(`/modpack/${id}`)}
+                onOpenModrinth={(projectId, type) => push({ kind: "project", id: projectId, type })}
               />
             ) : view.kind === "project" ? (
               <ProjectView
@@ -166,7 +220,7 @@ export default function Explore() {
                 onOpenCreator={(handle, prefer) => push({ kind: "creator", handle, prefer })}
                 onOpenInstance={(id) => setLocation(`/modpack/${id}`)}
               />
-            ) : (
+            ) : view.kind === "creator" ? (
               <CreatorView
                 key={view.handle}
                 handle={view.handle}
@@ -174,10 +228,85 @@ export default function Explore() {
                 onBack={back}
                 onOpenProject={(hit) => push({ kind: "project", id: hit.projectId, type: hit.projectType })}
               />
+            ) : tab === "home" ? (
+              <div>
+                <div className="sticky top-0 z-10 bg-gray-500/10 backdrop-blur-xl border-b border-white/10 px-4 pt-3 pb-1">
+                  <ExploreTabBar
+                    tabs={source === "modrinth" ? TABS : TABS.filter((t) => t.id !== "creators")}
+                    value={tab}
+                    onChange={changeTab}
+                    indicatorClass={source === "curseforge" ? "bg-[#F16436]" : "bg-accent"}
+                  />
+                </div>
+                <ExploreHome
+                  onOpenModrinth={(hit) => push({ kind: "project", id: hit.projectId, type: hit.projectType })}
+                  onOpenCurseForge={(hit) => push({ kind: "cfproject", modId: hit.modId, type: hit.projectType })}
+                  onSeeAll={(s, type) => {
+                    if (s !== source) switchSource(s);
+                    changeTab(type);
+                  }}
+                />
+              </div>
+            ) : source === "all" ? (
+              <AllSearchView
+                tab={tab === "creators" ? "modpack" : tab}
+                onTab={changeTab}
+                query={debounced}
+                onOpenModrinth={(hit) => push({ kind: "project", id: hit.projectId, type: hit.projectType })}
+                onOpenCurseForge={(hit) => push({ kind: "cfproject", modId: hit.modId, type: hit.projectType })}
+              />
+            ) : source === "curseforge" ? (
+              <CurseForgeExplore
+                tab={tab === "creators" ? "modpack" : tab}
+                onTab={changeTab}
+                query={debounced}
+                onOpenInstance={(id) => setLocation(`/modpack/${id}`)}
+                onOpenModrinth={(projectId, type) => {
+                  setSource("modrinth");
+                  setStack([{ kind: "search" }, { kind: "project", id: projectId, type }]);
+                }}
+              />
+            ) : (
+              <SearchView
+                tab={tab}
+                onTab={changeTab}
+                query={debounced}
+                onOpenProject={(hit) => push({ kind: "project", id: hit.projectId, type: hit.projectType })}
+                onOpenCreator={(handle, prefer) => push({ kind: "creator", handle, prefer })}
+              />
             )}
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Modrinth | CurseForge: the two branches of Explorar. */
+function SourceSwitch({ value, onChange }: { value: ExploreSource; onChange: (s: ExploreSource) => void }) {
+  const options: { id: ExploreSource; label: string; icon: React.ReactNode }[] = [
+    { id: "all", label: t("Todo"), icon: <Layers className="h-4 w-4 text-accent" /> },
+    { id: "modrinth", label: t("Modrinth"), icon: <ModrinthLogo className="h-4 w-4" /> },
+    { id: "curseforge", label: t("CurseForge"), icon: <CurseForgeBrandLogo className="h-4 w-4" /> },
+  ];
+  return (
+    <div className="flex items-center gap-1 p-1 rounded-md bg-white/[0.07] shrink-0" role="tablist" aria-label={t("Biblioteca")}>
+      {options.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          role="tab"
+          aria-selected={value === o.id}
+          onClick={() => value !== o.id && onChange(o.id)}
+          className={cn(
+            "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors",
+            value === o.id ? "bg-white/15 text-white" : "text-muted-foreground hover:text-white"
+          )}
+        >
+          {o.icon}
+          {o.label}
+        </button>
+      ))}
     </div>
   );
 }
@@ -191,7 +320,7 @@ function SearchView({
   onOpenProject,
   onOpenCreator,
 }: {
-  tab: Tab;
+  tab: Exclude<Tab, "home">;
   onTab: (t: Tab) => void;
   query: string;
   onOpenProject: (hit: ExploreHit) => void;
@@ -240,7 +369,7 @@ function SearchView({
       setHits((h) => (offset === 0 ? r.hits : [...h, ...r.hits]));
       setTotal(r.total);
     } catch (e: any) {
-      if (id === reqId.current) setError(e?.message || "No se pudo buscar en Modrinth.");
+      if (id === reqId.current) setError(e?.message || t("No se pudo buscar en Modrinth."));
     } finally {
       if (id === reqId.current) setLoading(false);
     }
@@ -255,42 +384,25 @@ function SearchView({
     <div>
       {/* Tabs + filters: a sticky glass band at the top of the card. */}
       <div className="sticky top-0 z-10 bg-gray-500/10 backdrop-blur-xl border-b border-white/10 px-4 pt-3 pb-2 space-y-2">
-        <div className="flex items-center gap-1 overflow-x-auto">
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => onTab(t.id)}
-              className={cn(
-                "relative px-2.5 pb-2 pt-1 text-sm font-medium whitespace-nowrap transition-colors",
-                tab === t.id ? "text-foreground" : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {t.label}
-              {tab === t.id && (
-                <motion.span layoutId="explore-tab" className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-accent" />
-              )}
-            </button>
-          ))}
-        </div>
+        <ExploreTabBar tabs={TABS} value={tab} onChange={onTab} />
         {tab !== "creators" && (
           <div className="flex items-center gap-2 flex-wrap">
             <FilterSelect value={sort} onChange={(v) => setSort(v as ExploreSort)} options={SORTS.map((s) => ({ id: s.id, label: s.label }))} />
             <FilterSelect
               value={gameVersion}
               onChange={setGameVersion}
-              options={[{ id: "any", label: "Cualquier versión" }, ...versions.slice(0, 60).map((v) => ({ id: v, label: v }))]}
+              options={[{ id: "any", label: t("Cualquier versión") }, ...versions.slice(0, 60).map((v) => ({ id: v, label: v }))]}
             />
             {(tab === "mod" || tab === "modpack") && <FilterSelect value={loader} onChange={setLoader} options={LOADERS} />}
             {categories.length > 0 && (
               <FilterSelect
                 value={category}
                 onChange={setCategory}
-                options={[{ id: "any", label: "Todas las categorías" }, ...categories.map((c) => ({ id: c, label: c }))]}
+                options={[{ id: "any", label: t("Todas las categorías") }, ...categories.map((c) => ({ id: c, label: c }))]}
                 capitalize
               />
             )}
-            {total > 0 && <span className="ml-auto text-[11px] text-muted-foreground">{formatCount(total)} resultados</span>}
+            {total > 0 && <span className="ml-auto text-[11px] text-muted-foreground">{t("{total} resultados", { total: formatCount(total) })}</span>}
           </div>
         )}
       </div>
@@ -301,10 +413,10 @@ function SearchView({
         <p className="p-8 text-center text-sm text-red-400">{error}</p>
       ) : hits.length === 0 && loading ? (
         <div className="flex items-center justify-center py-20 text-muted-foreground">
-          <Loader2 className="h-5 w-5 animate-spin mr-2" /> Buscando…
+          <Loader2 className="h-5 w-5 animate-spin mr-2" /> {t("Buscando…")}
         </div>
       ) : hits.length === 0 ? (
-        <p className="p-8 text-center text-sm text-muted-foreground">Nada coincide con esa búsqueda.</p>
+        <p className="p-8 text-center text-sm text-muted-foreground">{t("Nada coincide con esa búsqueda.")}</p>
       ) : (
         <div className="p-4">
           <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))" }}>
@@ -315,7 +427,7 @@ function SearchView({
           {hits.length < total && (
             <div className="flex justify-center pt-4">
               <Button variant="ghost" size="sm" disabled={loading} onClick={() => load(hits.length)} className="gap-1.5">
-                {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Cargar más
+                {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />} {t("Cargar más")}
               </Button>
             </div>
           )}
@@ -325,34 +437,8 @@ function SearchView({
   );
 }
 
-function FilterSelect({
-  value,
-  onChange,
-  options,
-  capitalize,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  options: { id: string; label: string }[];
-  capitalize?: boolean;
-}) {
-  return (
-    <Select value={value} onValueChange={onChange}>
-      <SelectTrigger className={cn("h-8 w-auto min-w-[9rem] gap-2 border-transparent bg-white/[0.06] text-xs focus:ring-0", capitalize && "capitalize")}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent className="max-h-72">
-        {options.map((o) => (
-          <SelectItem key={o.id} value={o.id} className={cn("text-xs", capitalize && "capitalize")}>
-            {o.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
-
 function HitCard({ hit, onOpen, onOpenCreator }: { hit: ExploreHit; onOpen: () => void; onOpenCreator: () => void }) {
+  const description = useTranslatedText(hit.description);
   return (
     <div
       role="button"
@@ -372,9 +458,9 @@ function HitCard({ hit, onOpen, onOpenCreator }: { hit: ExploreHit; onOpen: () =
           }}
           className="text-[11px] text-muted-foreground hover:text-accent hover:underline truncate max-w-full text-left"
         >
-          de {hit.author}
+          {t("de {author}", { author: hit.author })}
         </button>
-        <p className="mt-1 text-xs text-gray-300 line-clamp-2">{hit.description}</p>
+        <p className="mt-1 text-xs text-gray-300 line-clamp-2">{description}</p>
         <div className="mt-1.5 flex items-center gap-3 text-[11px] text-muted-foreground">
           <span className="flex items-center gap-1">
             <Download className="h-3 w-3" /> {formatCount(hit.downloads)}
@@ -413,20 +499,20 @@ function CreatorLookup({ query, onOpenCreator }: { query: string; onOpenCreator:
     return (
       <div className="flex flex-col items-center gap-2 py-20 text-center text-muted-foreground px-6">
         <Users className="h-8 w-8 opacity-50" />
-        <p className="text-sm">Escribe arriba el nombre de un creador u organización de Modrinth.</p>
-        <p className="text-xs">También puedes pulsar el autor de cualquier proyecto para ver su perfil.</p>
+        <p className="text-sm">{t("Escribe arriba el nombre de un creador u organización de Modrinth.")}</p>
+        <p className="text-xs">{t("También puedes pulsar el autor de cualquier proyecto para ver su perfil.")}</p>
       </div>
     );
   }
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20 text-muted-foreground">
-        <Loader2 className="h-5 w-5 animate-spin mr-2" /> Buscando…
+        <Loader2 className="h-5 w-5 animate-spin mr-2" /> {t("Buscando…")}
       </div>
     );
   }
   if (!result) {
-    return <p className="p-8 text-center text-sm text-muted-foreground">No hay ningún creador ni organización llamado «{query}» en Modrinth.</p>;
+    return <p className="p-8 text-center text-sm text-muted-foreground">{t("No hay ningún creador ni organización llamado «{query}» en Modrinth.", { query })}</p>;
   }
   return (
     <div className="p-4">
@@ -439,8 +525,8 @@ function CreatorLookup({ query, onOpenCreator }: { query: string; onOpenCreator:
         <div className="min-w-0 flex-1">
           <p className="font-semibold text-white truncate">{result.name}</p>
           <p className="text-xs text-muted-foreground">
-            {result.kind === "organization" ? "Organización" : `@${result.handle}`} · {result.projects.length} proyectos ·{" "}
-            {formatCount(result.downloads)} descargas
+            {t("{value} · {projectsCount} proyectos ·", { value: result.kind === "organization" ? t("Organización") : `@${result.handle}`, projectsCount: result.projects.length })}
+            {t("{downloads} descargas", { downloads: formatCount(result.downloads) })}
           </p>
           {result.bio && <p className="mt-1 text-xs text-gray-300 line-clamp-2">{result.bio}</p>}
         </div>
@@ -489,7 +575,7 @@ function ProjectView({
           exploreCreator(p.organization, "organization").then((o) => !cancelled && o && setOrgName({ handle: o.handle, name: o.name }));
         }
       })
-      .catch((e) => !cancelled && setError(e?.message || "No se pudo cargar el proyecto."));
+      .catch((e) => !cancelled && setError(e?.message || t("No se pudo cargar el proyecto.")));
     exploreMembers(id).then((m) => !cancelled && setMembers(m));
     return () => {
       cancelled = true;
@@ -507,7 +593,7 @@ function ProjectView({
   if (!project) {
     return (
       <div className="flex items-center justify-center py-24 text-muted-foreground">
-        <Loader2 className="h-5 w-5 animate-spin mr-2" /> Cargando…
+        <Loader2 className="h-5 w-5 animate-spin mr-2" /> {t("Cargando…")}
       </div>
     );
   }
@@ -547,35 +633,11 @@ function ProjectView({
   );
 }
 
-function BackButton({ onBack }: { onBack: () => void }) {
-  return (
-    <Hint label="Volver">
-      <button
-        type="button"
-        onClick={onBack}
-        className="h-8 w-8 shrink-0 flex items-center justify-center rounded-full text-gray-400 hover:bg-white/10 hover:text-white transition-colors"
-        aria-label="Volver"
-      >
-        <ArrowLeft className="h-4 w-4" />
-      </button>
-    </Hint>
-  );
-}
-
-function SideBlock({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="rounded-md bg-white/[0.04] p-3 space-y-1.5">
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{title}</p>
-      {children}
-    </div>
-  );
-}
-
 type ContentSection = "summary" | "versions" | "images";
 const CONTENT_SECTIONS: { id: ContentSection; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { id: "summary", label: "Resumen", icon: FileText },
-  { id: "versions", label: "Versiones", icon: History },
-  { id: "images", label: "Imágenes", icon: ImageIcon },
+  { id: "summary", label: t("Resumen"), icon: FileText },
+  { id: "versions", label: t("Versiones"), icon: History },
+  { id: "images", label: t("Imágenes"), icon: ImageIcon },
 ];
 
 /** A mod / shader / resource pack / data pack: the same layout as a modpack's page
@@ -598,6 +660,7 @@ function ContentProjectView({
   const [section, setSection] = useState<ContentSection>("summary");
   const [actionsEl, setActionsEl] = useState<HTMLDivElement | null>(null);
   const [lightboxImage, setLightboxImage] = useState<{ src: string; title?: string } | null>(null);
+  const description = useTranslatedText(project.description);
 
   // The project's images with their originals; the explore data's urls stand in meanwhile.
   const [galleryDetail, setGalleryDetail] = useState<ModrinthProjectDetail["gallery"] | null>(null);
@@ -691,13 +754,13 @@ function ContentProjectView({
     try {
       const loader = isMod ? inst.loaderType : null;
       const main = chosen ?? (await exploreVersions(project.id, { loader, gameVersion: inst.minecraftVersion }))[0];
-      if (!main) throw new Error(`No hay ninguna versión para Minecraft ${inst.minecraftVersion}${loader ? ` con ${loader}` : ""}.`);
+      if (!main) throw new Error((loader ? t("No hay ninguna versión para Minecraft {minecraftVersion} con {loader}.", { minecraftVersion: inst.minecraftVersion, loader }) : t("No hay ninguna versión para Minecraft {minecraftVersion}.", { minecraftVersion: inst.minecraftVersion })));
       // What's already there, by Modrinth project (so a dependency isn't added twice).
       const files = await listInstanceFiles(inst.id);
       const matches = await identifyModrinthFiles(files.map((f) => ({ path: f.path, sha1: f.sha1 })));
       const present = new Set([...matches.values()].map((m) => m.projectId));
       if (present.has(project.id)) {
-        notify.info(`${project.title} ya está instalado en ${inst.name}.`);
+        notify.info(t("{title} ya está instalado en {name}.", { title: project.title, name: inst.name }));
         return;
       }
       await downloadInstanceFile(inst.id, `${folder}/${main.filename}`, main.url, main.sha1 || undefined);
@@ -712,9 +775,9 @@ function ContentProjectView({
           deps++;
         }
       }
-      notify.success(`${project.title} instalado en ${inst.name}${deps ? ` (+${deps} ${deps === 1 ? "dependencia" : "dependencias"})` : ""}.`);
+      notify.success((deps ? tn(deps, "{title} instalado en {name} (+{n} dependencia).", "{title} instalado en {name} (+{n} dependencias).", { title: project.title, name: inst.name }) : t("{title} instalado en {name}.", { title: project.title, name: inst.name })));
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo instalar.");
+      toast.error(e?.message || t("No se pudo instalar."));
     } finally {
       setBusy(false);
     }
@@ -740,7 +803,7 @@ function ContentProjectView({
             <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground flex-wrap">
               {orgName ? (
                 <button type="button" onClick={() => onOpenCreator(orgName.handle, "organization")} className="hover:text-accent hover:underline">
-                  de {orgName.name}
+                  {t("de {name}", { name: orgName.name })}
                 </button>
               ) : (
                 members.slice(0, 3).map((m, i) => (
@@ -752,11 +815,11 @@ function ContentProjectView({
                   </span>
                 ))
               )}
-              <span>· {formatCount(project.downloads)} descargas</span>
-              <span>· {formatCount(project.followers)} seguidores</span>
-              <span>· actualizado hace {formatDistanceToNow(new Date(project.updated), { locale: es })}</span>
+              <span>{t("· {downloads} descargas", { downloads: formatCount(project.downloads) })}</span>
+              <span>{t("· {followers} seguidores", { followers: formatCount(project.followers) })}</span>
+              <span>{t("· actualizado hace {distanceToNow}", { distanceToNow: formatDistanceToNow(new Date(project.updated), { locale: dateLocale() }) })}</span>
             </div>
-            <p className="mt-1.5 text-sm text-gray-200 select-text">{project.description}</p>
+            <p className="mt-1.5 text-sm text-gray-200 select-text">{description}</p>
             <div className="mt-2 flex items-center gap-1.5 flex-wrap">
               {project.categories.map((c) => (
                 <span key={c} className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-gray-200 capitalize">
@@ -795,17 +858,17 @@ function ContentProjectView({
           <VersionFilterSelect
             value={mcFilter}
             onChange={setMcFilter}
-            options={[{ value: "", label: "Todas las versiones de Minecraft" }, ...mcOptions.map((v) => ({ value: v, label: `Minecraft ${v}` }))]}
+            options={[{ value: "", label: t("Todas las versiones de Minecraft") }, ...mcOptions.map((v) => ({ value: v, label: t("Minecraft {v}", { v }) }))]}
           />
           {isMod && (
             <VersionFilterSelect
               value={loaderFilter}
               onChange={setLoaderFilter}
-              options={[{ value: "", label: "Cualquier loader" }, ...loaderOptions.map((l) => ({ value: l, label: LOADER_LABEL[l] ?? l }))]}
+              options={[{ value: "", label: t("Cualquier loader") }, ...loaderOptions.map((l) => ({ value: l, label: LOADER_LABEL[l] ?? l }))]}
             />
           )}
           <span className="ml-auto text-[11px] text-muted-foreground">
-            {filteredVersions.length} {filteredVersions.length === 1 ? "versión" : "versiones"}
+            {filteredVersions.length} {filteredVersions.length === 1 ? t("versión") : "versiones"}
           </span>
         </div>
       )}
@@ -817,7 +880,7 @@ function ContentProjectView({
               <ModrinthSummary projectId={project.id} onOpenImage={setLightboxImage} actionsEl={actionsEl} showGallery={false} />
             </div>
             <aside className="hidden lg:block w-60 shrink-0 space-y-4 text-xs pt-4">
-              <SideBlock title="Creadores">
+              <SideBlock title={t("Creadores")}>
                 {orgName && (
                   <button
                     type="button"
@@ -843,19 +906,19 @@ function ContentProjectView({
                   </button>
                 ))}
               </SideBlock>
-              <SideBlock title="Detalles">
+              <SideBlock title={t("Detalles")}>
                 <p className="flex items-center gap-1.5 text-muted-foreground">
-                  <Calendar className="h-3 w-3" /> Publicado el {format(new Date(project.published), "d MMM yyyy", { locale: es })}
+                  <Calendar className="h-3 w-3" /> {t("Publicado el {value}", { value: format(new Date(project.published), "d MMM yyyy", { locale: dateLocale() }) })}
                 </p>
-                {project.license && <p className="text-muted-foreground">Licencia: {project.license}</p>}
+                {project.license && <p className="text-muted-foreground">{t("Licencia: {license}", { license: project.license })}</p>}
                 {project.gameVersions.length > 0 && (
                   <p className="text-muted-foreground">
-                    Minecraft {project.gameVersions[0]}
+                    {t("Minecraft {value}", { value: project.gameVersions[0] })}
                     {project.gameVersions.length > 1 ? ` – ${project.gameVersions[project.gameVersions.length - 1]}` : ""}
                   </p>
                 )}
               </SideBlock>
-              <SideBlock title="Enlaces">
+              <SideBlock title={t("Enlaces")}>
                 {project.links.map((l) => (
                   <a key={l.url} href={l.url} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 text-muted-foreground hover:text-accent">
                     <ExternalLink className="h-3 w-3" /> {l.label}
@@ -870,17 +933,17 @@ function ContentProjectView({
           <section className="space-y-1.5 pt-4">
             {versions === null ? (
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Cargando versiones...
+                <Loader2 className="h-3.5 w-3.5 animate-spin" /> {t("Cargando versiones...")}
               </div>
             ) : versions.length === 0 ? (
-              <p className="text-xs text-amber-400">Este proyecto no tiene versiones.</p>
+              <p className="text-xs text-amber-400">{t("Este proyecto no tiene versiones.")}</p>
             ) : filteredVersions.length === 0 ? (
-              <p className="text-xs text-muted-foreground py-8 text-center">Ninguna versión coincide con esos filtros.</p>
+              <p className="text-xs text-muted-foreground py-8 text-center">{t("Ninguna versión coincide con esos filtros.")}</p>
             ) : (
               <>
                 {folder && (
                   <p className="text-[11px] text-muted-foreground pb-1">
-                    Elige una versión para instalar esa en concreto; sin elegir, se instala la última compatible con la instancia.
+                    {t("Elige una versión para instalar esa en concreto; sin elegir, se instala la última compatible con la instancia.")}
                   </p>
                 )}
                 {filteredVersions.slice(0, 100).map((v) => {
@@ -905,9 +968,9 @@ function ContentProjectView({
                         </span>
                         <span className="block text-[11px] text-muted-foreground mt-0.5 truncate capitalize">
                           {v.loaders.filter((l) => l !== "minecraft").join(", ")}
-                          {v.loaders.length ? " · " : ""}Minecraft {v.gameVersions.slice(0, 4).join(", ")}
-                          {v.gameVersions.length > 4 ? "…" : ""} · hace {formatDistanceToNow(new Date(v.datePublished), { locale: es })} ·{" "}
-                          {formatCount(v.downloads)} descargas
+                          {t("{value}Minecraft {join}", { value: v.loaders.length ? " · " : "", join: v.gameVersions.slice(0, 4).join(", ") })}
+                          {t("{value} · hace {distanceToNow} ·", { value: v.gameVersions.length > 4 ? "…" : "", distanceToNow: formatDistanceToNow(new Date(v.datePublished), { locale: dateLocale() }) })}
+                          {t("{downloads} descargas", { downloads: formatCount(v.downloads) })}
                         </span>
                       </span>
                       {selected && <Check className="h-4 w-4 text-accent shrink-0" />}
@@ -923,7 +986,7 @@ function ContentProjectView({
           (gallery.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-2">
               <ImageIcon className="h-6 w-6" />
-              <p className="text-sm">Este proyecto no tiene imágenes en Modrinth.</p>
+              <p className="text-sm">{t("Este proyecto no tiene imágenes en Modrinth.")}</p>
             </div>
           ) : (
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-4">
@@ -945,9 +1008,9 @@ function ContentProjectView({
       <div className="px-5 py-3 border-t border-white/5 flex items-center gap-3 shrink-0">
         {!folder ? (
           <p className="text-xs text-muted-foreground">
-            Los data packs se instalan dentro de cada mundo.{" "}
+            {t("Los data packs se instalan dentro de cada mundo.")}
             <a href={`https://modrinth.com/${project.projectType}/${project.slug}`} target="_blank" rel="noreferrer" className="text-accent hover:underline">
-              Descárgalo en Modrinth
+              {t("Descárgalo en Modrinth")}
             </a>
             .
           </p>
@@ -956,14 +1019,14 @@ function ContentProjectView({
             <p className="min-w-0 flex-1 text-xs text-muted-foreground truncate">
               {candidates.length === 0
                 ? isMod
-                  ? "Ninguna de tus instancias tiene un loader y una versión compatibles."
-                  : "Ninguna de tus instancias tiene una versión compatible."
+                  ? t("Ninguna de tus instancias tiene un loader y una versión compatibles.")
+                  : t("Ninguna de tus instancias tiene una versión compatible.")
                 : chosen
-                  ? `Versión ${chosen.versionNumber}`
-                  : "Se instala la última versión compatible"}
+                  ? t("Versión {versionNumber}", { versionNumber: chosen.versionNumber })
+                  : t("Se instala la última versión compatible")}
               {chosen && (
                 <button type="button" onClick={() => setVersionId(null)} className="ml-2 text-accent hover:underline">
-                  Quitar
+                  {t("Quitar")}
                 </button>
               )}
             </p>
@@ -971,7 +1034,7 @@ function ContentProjectView({
               <>
                 <Select value={target} onValueChange={setTarget}>
                   <SelectTrigger className="h-9 w-56 border-transparent bg-white/[0.06] text-xs focus:ring-0">
-                    <SelectValue placeholder="Elige una instancia" />
+                    <SelectValue placeholder={t("Elige una instancia")} />
                   </SelectTrigger>
                   <SelectContent className="max-h-72">
                     {candidates.map((c) => (
@@ -983,7 +1046,7 @@ function ContentProjectView({
                 </Select>
                 <Button onClick={install} disabled={busy || !target} className="bg-accent hover:bg-accent/90 text-accent-foreground font-bold">
                   {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
-                  {busy ? "Instalando..." : "Instalar"}
+                  {busy ? t("Instalando...") : t("Instalar")}
                 </Button>
               </>
             )}
@@ -1029,7 +1092,7 @@ function CreatorView({
   if (creator === undefined) {
     return (
       <div className="flex items-center justify-center py-24 text-muted-foreground">
-        <Loader2 className="h-5 w-5 animate-spin mr-2" /> Cargando perfil…
+        <Loader2 className="h-5 w-5 animate-spin mr-2" /> {t("Cargando perfil…")}
       </div>
     );
   }
@@ -1037,7 +1100,7 @@ function CreatorView({
     return (
       <div className="p-6">
         <BackButton onBack={onBack} />
-        <p className="mt-6 text-center text-sm text-muted-foreground">No se encontró el perfil de «{handle}» en Modrinth.</p>
+        <p className="mt-6 text-center text-sm text-muted-foreground">{t("No se encontró el perfil de «{handle}» en Modrinth.", { handle })}</p>
       </div>
     );
   }
@@ -1055,13 +1118,12 @@ function CreatorView({
             {creator.name}
             <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-white/10 text-gray-200 flex items-center gap-1">
               {creator.kind === "organization" ? <Building2 className="h-3 w-3" /> : <User className="h-3 w-3" />}
-              {creator.kind === "organization" ? "Organización" : "Creador"}
+              {creator.kind === "organization" ? t("Organización") : t("Creador")}
             </span>
           </h2>
           <p className="text-xs text-muted-foreground">
             {creator.kind === "user" ? `@${creator.handle} · ` : ""}
-            {creator.projects.length} proyectos · {formatCount(creator.downloads)} descargas
-            {creator.joined ? ` · en Modrinth desde ${format(new Date(creator.joined), "MMM yyyy", { locale: es })}` : ""}
+            {t("{projectsCount} proyectos · {downloads} descargas{value}", { projectsCount: creator.projects.length, downloads: formatCount(creator.downloads), value: creator.joined ? t(" · en Modrinth desde {date}", { date: format(new Date(creator.joined), "MMM yyyy", { locale: dateLocale() }) }) : "" })}
           </p>
           {creator.bio && <p className="mt-1.5 text-sm text-gray-200 whitespace-pre-line select-text">{creator.bio}</p>}
           <a
@@ -1070,24 +1132,24 @@ function CreatorView({
             rel="noreferrer"
             className="mt-2 inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-accent"
           >
-            Ver en Modrinth <ExternalLink className="h-3 w-3" />
+            {t("Ver en Modrinth")} <ExternalLink className="h-3 w-3" />
           </a>
         </div>
       </div>
       <div className="p-4 space-y-3">
         {types.length > 1 && (
           <div className="flex items-center gap-1.5 flex-wrap">
-            {(["all", ...types] as const).map((t) => (
+            {(["all", ...types] as const).map((ty) => (
               <button
-                key={t}
+                key={ty}
                 type="button"
-                onClick={() => setFilter(t as ExploreType | "all")}
+                onClick={() => setFilter(ty as ExploreType | "all")}
                 className={cn(
                   "rounded-full px-2.5 py-1 text-[11px] transition-colors",
-                  filter === t ? "bg-accent/15 text-accent" : "bg-white/[0.06] text-muted-foreground hover:text-foreground"
+                  filter === ty ? "bg-accent/15 text-accent" : "bg-white/[0.06] text-muted-foreground hover:text-foreground"
                 )}
               >
-                {t === "all" ? `Todo (${creator.projects.length})` : `${TYPE_LABEL[t as ExploreType] ?? t} (${creator.projects.filter((p) => p.projectType === t).length})`}
+                {ty === "all" ? t("Todo ({projectsCount})", { projectsCount: creator.projects.length }) : `${TYPE_LABEL[ty as ExploreType] ?? ty} (${creator.projects.filter((p) => p.projectType === ty).length})`}
               </button>
             ))}
           </div>
@@ -1097,7 +1159,7 @@ function CreatorView({
             <HitCard key={p.projectId} hit={{ ...p, author: creator.name }} onOpen={() => onOpenProject(p)} onOpenCreator={() => {}} />
           ))}
         </div>
-        {shown.length === 0 && <p className="text-sm text-muted-foreground">Sin proyectos públicos.</p>}
+        {shown.length === 0 && <p className="text-sm text-muted-foreground">{t("Sin proyectos públicos.")}</p>}
       </div>
     </div>
   );

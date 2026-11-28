@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { configFormatFor, humanizeKey, parseConfig, type ConfigField, type FieldValue, type ParsedConfig } from "@/lib/config-file";
 
+import { t, tn } from "@/i18n";
 const FORMAT_LABEL = { json: "JSON", properties: "Properties", toml: "TOML" } as const;
 
 /**
@@ -108,13 +109,13 @@ export function ConfigEditorDialog({
                   <Input
                     value={filter}
                     onChange={(e) => setFilter(e.target.value)}
-                    placeholder={`Buscar entre ${parsed!.fields.length} opciones...`}
+                    placeholder={t("Buscar entre {fieldsCount} opciones...", { fieldsCount: parsed!.fields.length })}
                     className="h-8 pl-8 bg-background/50 border-white/10 text-sm"
                   />
                 </div>
               ) : (
                 <p className="flex-1 text-xs text-muted-foreground">
-                  {format && !formAvailable ? "No se ha podido interpretar como configuración: se edita como texto." : "Editor de texto"}
+                  {format && !formAvailable ? t("No se ha podido interpretar como configuración: se edita como texto.") : t("Editor de texto")}
                 </p>
               )}
               {formAvailable && (
@@ -129,7 +130,7 @@ export function ConfigEditorDialog({
                         mode === m ? "bg-accent text-accent-foreground" : "text-gray-300 hover:bg-white/5"
                       )}
                     >
-                      {m === "form" ? "Formulario" : "Ver como texto"}
+                      {m === "form" ? t("Formulario") : t("Ver como texto")}
                     </button>
                   ))}
                 </div>
@@ -145,7 +146,7 @@ export function ConfigEditorDialog({
             </div>
           ) : showForm ? (
             <div className="p-4 space-y-5">
-              {groups.size === 0 && <p className="text-sm text-muted-foreground text-center py-10">Ninguna opción coincide.</p>}
+              {groups.size === 0 && <p className="text-sm text-muted-foreground text-center py-10">{t("Ninguna opción coincide.")}</p>}
               {[...groups.entries()].map(([section, fields]) => (
                 <section key={section || "_root"} className="space-y-1.5">
                   {section && (
@@ -181,15 +182,15 @@ export function ConfigEditorDialog({
         <div className="px-5 py-3 border-t border-white/5 flex items-center justify-end gap-2 shrink-0">
           {showForm && changed > 0 && (
             <span className="mr-auto text-xs text-accent font-medium">
-              {changed} cambio{changed !== 1 ? "s" : ""} sin guardar
+              {tn(changed, "{n} cambio sin guardar", "{n} cambios sin guardar")}
             </span>
           )}
           <Button variant="outline" className="border-white/10" onClick={onClose} disabled={saving}>
-            Cancelar
+            {t("Cancelar")}
           </Button>
           <Button onClick={save} disabled={loading || saving || !dirty} className="bg-accent hover:bg-accent/90 text-accent-foreground font-bold">
             {saving && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
-            Guardar
+            {t("Guardar")}
           </Button>
         </div>
       </DialogContent>
@@ -216,7 +217,7 @@ function FieldRow({
         <div className="flex items-center gap-1.5">
           <p className="text-sm font-medium text-gray-100">{field.label}</p>
           {changed && (
-            <Hint label="Deshacer">
+            <Hint label={t("Deshacer")}>
               <button type="button" onClick={onReset} className="text-muted-foreground hover:text-white">
                 <RotateCcw className="h-3 w-3" />
               </button>
@@ -236,7 +237,7 @@ function FieldRow({
 function FieldControl({ field, value, onChange }: { field: ConfigField; value: FieldValue; onChange: (v: FieldValue) => void }) {
   if (field.kind === "readonly") {
     return (
-      <span className="flex items-center gap-1.5 text-sm font-mono text-gray-300 select-text" title="Valor informativo, no editable">
+      <span className="flex items-center gap-1.5 text-sm font-mono text-gray-300 select-text" title={t("Valor informativo, no editable")}>
         <Lock className="h-3 w-3 text-muted-foreground" />
         {String(value)}
       </span>
@@ -245,7 +246,7 @@ function FieldControl({ field, value, onChange }: { field: ConfigField; value: F
   if (field.kind === "complex") {
     return (
       <span className="text-[11px] text-muted-foreground text-right" title={field.raw}>
-        Valor complejo — edítalo en "Ver como texto"
+        {t("Valor complejo — edítalo en \"Ver como texto\"")}
       </span>
     );
   }
@@ -282,8 +283,8 @@ function FieldControl({ field, value, onChange }: { field: ConfigField; value: F
           const parts = e.target.value.split(",").map((s) => s.trim()).filter((s) => s !== "");
           onChange(field.listItem === "number" ? parts.map(Number).filter((n) => Number.isFinite(n)) : parts);
         }}
-        placeholder="valor1, valor2..."
-        title="Lista: separa los valores con comas"
+        placeholder={t("valor1, valor2...")}
+        title={t("Lista: separa los valores con comas")}
         className="h-8 bg-background/50 border-white/10 font-mono text-xs"
       />
     );

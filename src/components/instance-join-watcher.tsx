@@ -9,6 +9,7 @@ import { getNicknames } from "@/lib/nicknames";
 import { isAppVisible, notifyUser } from "@/lib/notify";
 import { notify } from "@/lib/toast";
 
+import { t } from "@/i18n";
 /** How long to wait after someone starts playing before deciding to notify:
  *  their "Ausente" flag is written right after the playing state
  *  (user-activity.ts reapplyAway), so deciding on the first snapshot would
@@ -61,8 +62,8 @@ export function InstanceJoinWatcher() {
         if (prevOnline) {
           for (const uuid of online) {
             if (prevOnline.has(uuid)) continue;
-            const t = setTimeout(() => {
-              timers.delete(t);
+            const timer = setTimeout(() => {
+              timers.delete(timer);
               const entry = latest[uuid];
               if (!entry?.online) return; // already gone again
               const activity = activityRef.current[uuid];
@@ -74,11 +75,11 @@ export function InstanceJoinWatcher() {
               lastNoticeRef.current.set(key, Date.now());
               const name = getNicknames()[uuid] || entry.username || "Alguien";
               const packName = namesRef.current.get(id) ?? id;
-              const body = `${name} ha abierto ${packName}`;
+              const body = t("{name} ha abierto {packName}", { name, packName });
               if (isAppVisible()) notify(body);
-              notifyUser({ title: "ALaunchi", body, iconUuid: uuid }).catch(() => {});
+              notifyUser({ title: t("ALaunchi"), body, iconUuid: uuid }).catch(() => {});
             }, SETTLE_MS);
-            timers.add(t);
+            timers.add(timer);
           }
         }
         prevOnline = online;
@@ -86,7 +87,7 @@ export function InstanceJoinWatcher() {
     });
     return () => {
       for (const u of unsubs) u();
-      for (const t of timers) clearTimeout(t);
+      for (const timer of timers) clearTimeout(timer);
     };
     // packsKey stands for `packs` (same ids → same watches).
     // eslint-disable-next-line react-hooks/exhaustive-deps

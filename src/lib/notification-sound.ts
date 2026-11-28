@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 // Most notification sounds are synthesized on the fly with the Web Audio API —
 // no assets to source/license, keeps "personalizar el sonido" to a simple stored
 // preset id instead of a file picker. A few real clips (public/sounds/) are
@@ -8,12 +9,12 @@
 export type NotificationSoundId = "chime" | "ding" | "pop" | "amethyst" | "villager" | "none";
 
 export const NOTIFICATION_SOUNDS: { id: NotificationSoundId; label: string }[] = [
-  { id: "chime", label: "Campanilla" },
-  { id: "ding", label: "Ding" },
-  { id: "pop", label: "Pop" },
-  { id: "amethyst", label: "Amatista" },
-  { id: "villager", label: "Aldeano" },
-  { id: "none", label: "Silencio" },
+  { id: "chime", label: t("Campanilla") },
+  { id: "ding", label: t("Ding") },
+  { id: "pop", label: t("Pop") },
+  { id: "amethyst", label: t("Amatista") },
+  { id: "villager", label: t("Aldeano") },
+  { id: "none", label: t("Silencio") },
 ];
 
 // Presets backed by a bundled clip instead of a synthesized tone. Relative

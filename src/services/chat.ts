@@ -4,6 +4,7 @@ import type { SharedContent } from "./content-share";
 import type { RecipeEntry } from "./public-profile";
 import { BlockedChatError, isBlockedBetween } from "./blocks";
 
+import { t } from "@/i18n";
 export interface ChatMessage {
   /** RTDB push key — set by subscribeMessages. */
   id?: string;
@@ -246,8 +247,8 @@ export async function deleteChatMessage(
   }
   if (wasLatest) {
     await Promise.all([
-      update(ref(rtdb, `chatIndex/${myUuid}/${otherUuid}`), { lastMessage: "Mensaje eliminado" }),
-      update(ref(rtdb, `chatIndex/${otherUuid}/${myUuid}`), { lastMessage: "Mensaje eliminado" }),
+      update(ref(rtdb, `chatIndex/${myUuid}/${otherUuid}`), { lastMessage: t("Mensaje eliminado") }),
+      update(ref(rtdb, `chatIndex/${otherUuid}/${myUuid}`), { lastMessage: t("Mensaje eliminado") }),
     ]).catch(() => {});
   }
 }

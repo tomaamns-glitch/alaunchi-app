@@ -22,8 +22,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Hint } from "@/components/hint";
 import { formatDistanceToNow } from "date-fns";
-import { es } from "date-fns/locale";
 
+import { t, dateLocale } from "@/i18n";
 function PersonAvatar({ uuid, username }: { uuid: string; username: string }) {
   const headUrl = usePlayerHeadUrl(uuid);
   return (
@@ -161,11 +161,11 @@ export function FriendsPanel({ uuid, username, onOpenProfile, onChat }: FriendsP
         {/* Tabs first; picking one clears a search in progress (its results
             replace the tab's list while there's text). */}
         <div className={cn("flex items-center gap-0.5 p-0.5 rounded-md bg-white/[0.04]", searching && "opacity-60")}>
-          <TabButton active={!searching && tab === "all"} label="Todos" count={friendsList.length} onClick={() => { setSearch(""); setTab("all"); }} />
-          <TabButton active={!searching && tab === "online"} label="En línea" count={activeCount} onClick={() => { setSearch(""); setTab("online"); }} />
+          <TabButton active={!searching && tab === "all"} label={t("Todos")} count={friendsList.length} onClick={() => { setSearch(""); setTab("all"); }} />
+          <TabButton active={!searching && tab === "online"} label={t("En línea")} count={activeCount} onClick={() => { setSearch(""); setTab("online"); }} />
           <TabButton
             active={!searching && tab === "requests"}
-            label="Solicitudes"
+            label={t("Solicitudes")}
             count={incomingList.length || sentList.length}
             alert={incomingList.length > 0}
             onClick={() => { setSearch(""); setTab("requests"); }}
@@ -176,7 +176,7 @@ export function FriendsPanel({ uuid, username, onOpenProfile, onChat }: FriendsP
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar jugador por nombre..."
+            placeholder={t("Buscar jugador por nombre...")}
             className="h-8 pl-8 text-sm bg-white/[0.07] border-transparent"
           />
         </div>
@@ -185,9 +185,9 @@ export function FriendsPanel({ uuid, username, onOpenProfile, onChat }: FriendsP
       <div className="flex-1 min-h-0 overflow-y-auto space-y-4 pr-1">
         {searching && (
           <section className="space-y-1.5">
-            <SectionTitle>Resultados</SectionTitle>
+            <SectionTitle>{t("Resultados")}</SectionTitle>
             {searchResults.length === 0 ? (
-              <p className="text-xs text-muted-foreground text-center py-4">Nadie coincide con "{search}".</p>
+              <p className="text-xs text-muted-foreground text-center py-4">{t("Nadie coincide con \"{search}\".", { search })}</p>
             ) : (
               <div className="space-y-1.5">
                 {searchResults.map(([id, u]) => {
@@ -208,19 +208,19 @@ export function FriendsPanel({ uuid, username, onOpenProfile, onChat }: FriendsP
                         </span>
                       </button>
                       {isFriend ? (
-                        <span className="text-[11px] text-muted-foreground shrink-0">Ya sois amigos</span>
+                        <span className="text-[11px] text-muted-foreground shrink-0">{t("Ya sois amigos")}</span>
                       ) : hasIncoming ? (
                         <div className="flex items-center gap-1 shrink-0">
                           <Button
                             size="sm"
                             className="h-7 px-2"
                             disabled={busy}
-                            title="Aceptar"
+                            title={t("Aceptar")}
                             onClick={() => withBusy(id, () => acceptFriendRequest(uuid, username, id, u.username))}
                           >
                             {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
                           </Button>
-                          <Hint label="Rechazar">
+                          <Hint label={t("Rechazar")}>
                             <Button
                               size="sm"
                               variant="outline"
@@ -240,7 +240,7 @@ export function FriendsPanel({ uuid, username, onOpenProfile, onChat }: FriendsP
                           disabled={busy}
                           onClick={() => withBusy(id, () => cancelFriendRequest(uuid, id))}
                         >
-                          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Cancelar"}
+                          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : t("Cancelar")}
                         </Button>
                       ) : (
                         <Button
@@ -254,7 +254,7 @@ export function FriendsPanel({ uuid, username, onOpenProfile, onChat }: FriendsP
                           ) : (
                             <>
                               <UserPlus className="mr-1 h-3.5 w-3.5" />
-                              Añadir
+                              {t("Añadir")}
                             </>
                           )}
                         </Button>
@@ -269,13 +269,13 @@ export function FriendsPanel({ uuid, username, onOpenProfile, onChat }: FriendsP
 
         {!searching && tab === "requests" && incomingList.length === 0 && sentList.length === 0 && (
           <p className="text-xs text-muted-foreground text-center py-6">
-            No tienes solicitudes pendientes. Busca a alguien por nombre arriba para enviarle una.
+            {t("No tienes solicitudes pendientes. Busca a alguien por nombre arriba para enviarle una.")}
           </p>
         )}
 
         {!searching && tab === "requests" && incomingList.length > 0 && (
           <section className="space-y-1.5">
-            <SectionTitle>Recibidas</SectionTitle>
+            <SectionTitle>{t("Recibidas")}</SectionTitle>
             <div className="space-y-1.5">
               {incomingList.map(([id, r]) => {
                 const busy = busyUuid === id;
@@ -284,7 +284,7 @@ export function FriendsPanel({ uuid, username, onOpenProfile, onChat }: FriendsP
                     <PersonAvatar uuid={id} username={r.username} />
                     <div className="flex-1 min-w-0">
                       <div className="text-sm font-medium truncate">{r.username}</div>
-                      <div className="text-[10px] text-muted-foreground">hace {formatDistanceToNow(r.sentAt, { locale: es })}</div>
+                      <div className="text-[10px] text-muted-foreground">{t("hace {distanceToNow}", { distanceToNow: formatDistanceToNow(r.sentAt, { locale: dateLocale() }) })}</div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                       <Button
@@ -293,9 +293,9 @@ export function FriendsPanel({ uuid, username, onOpenProfile, onChat }: FriendsP
                         disabled={busy}
                         onClick={() => withBusy(id, () => acceptFriendRequest(uuid, username, id, r.username))}
                       >
-                        {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Aceptar"}
+                        {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : t("Aceptar")}
                       </Button>
-                      <Hint label="Rechazar">
+                      <Hint label={t("Rechazar")}>
                         <Button
                           size="sm"
                           variant="outline"
@@ -316,7 +316,7 @@ export function FriendsPanel({ uuid, username, onOpenProfile, onChat }: FriendsP
 
         {!searching && tab === "requests" && sentList.length > 0 && (
           <section className="space-y-1.5">
-            <SectionTitle>Enviadas</SectionTitle>
+            <SectionTitle>{t("Enviadas")}</SectionTitle>
             <div className="space-y-1.5">
               {sentList.map(([id, r]) => {
                 const busy = busyUuid === id;
@@ -331,7 +331,7 @@ export function FriendsPanel({ uuid, username, onOpenProfile, onChat }: FriendsP
                       <div className="flex-1 min-w-0">
                         <div className="text-sm font-medium truncate hover:text-accent transition-colors">{r.username}</div>
                         <div className="text-[10px] text-muted-foreground">
-                          Enviada hace {formatDistanceToNow(r.sentAt, { locale: es })}
+                          {t("Enviada hace {distanceToNow}", { distanceToNow: formatDistanceToNow(r.sentAt, { locale: dateLocale() }) })}
                         </div>
                       </div>
                     </button>
@@ -342,7 +342,7 @@ export function FriendsPanel({ uuid, username, onOpenProfile, onChat }: FriendsP
                       disabled={busy}
                       onClick={() => withBusy(id, () => cancelFriendRequest(uuid, id))}
                     >
-                      {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Cancelar"}
+                      {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : t("Cancelar")}
                     </Button>
                   </Row>
                 );
@@ -356,8 +356,8 @@ export function FriendsPanel({ uuid, username, onOpenProfile, onChat }: FriendsP
           {(tab === "online" ? onlineList : friendsList).length === 0 ? (
             <p className="text-xs text-muted-foreground text-center py-6">
               {tab === "online" && friendsList.length > 0
-                ? "Ninguno de tus amigos está conectado ahora."
-                : "Aún no tienes amigos añadidos. Búscalos por nombre arriba."}
+                ? t("Ninguno de tus amigos está conectado ahora.")
+                : t("Aún no tienes amigos añadidos. Búscalos por nombre arriba.")}
             </p>
           ) : (
             <div className="space-y-1.5">
@@ -380,46 +380,46 @@ export function FriendsPanel({ uuid, username, onOpenProfile, onChat }: FriendsP
                               <>
                                 <span className="h-1.5 w-1.5 rounded-full bg-amber-400 shrink-0" />
                                 <span className="truncate">
-                                  Ausente{a.status === "playing" ? ` · Jugando a ${a.instanceName || "Minecraft"}` : ""}
+                                  {(a.status === "playing" ? t("Ausente · Jugando a {value}", { value: a.instanceName || "Minecraft" }) : t("Ausente"))}
                                 </span>
                               </>
                             ) : a?.status === "playing" ? (
                               <>
                                 <Gamepad2 className="h-3 w-3 shrink-0" />
-                                <span className="truncate">Jugando a {a.instanceName || "Minecraft"}</span>
+                                <span className="truncate">{t("Jugando a {value}", { value: a.instanceName || "Minecraft" })}</span>
                               </>
                             ) : (
                               <>
                                 <span className="h-1.5 w-1.5 rounded-full bg-green-400 shrink-0" />
-                                En línea
+                                {t("En línea")}
                               </>
                             )}
                           </div>
                         ) : (
                           <div className="text-[10px] text-muted-foreground truncate">
-                            Amigos desde hace {formatDistanceToNow(f.since, { locale: es })}
+                            {t("Amigos desde hace {distanceToNow}", { distanceToNow: formatDistanceToNow(f.since, { locale: dateLocale() }) })}
                           </div>
                         )}
                       </div>
                     </button>
                     <div className="flex items-center gap-1 shrink-0">
-                      <Hint label="Chatear">
+                      <Hint label={t("Chatear")}>
                         <Button
                           size="icon"
                           variant="outline"
                           className="h-7 w-7"
-                          aria-label="Chatear"
+                          aria-label={t("Chatear")}
                           onClick={() => onChat(id)}
                         >
                           <MessageCircle className="h-3.5 w-3.5" />
                         </Button>
                       </Hint>
-                      <Hint label="Quitar amigo">
+                      <Hint label={t("Quitar amigo")}>
                         <Button
                           size="icon"
                           variant="ghost"
                           className="h-7 w-7 text-gray-400 hover:text-destructive"
-                          aria-label="Quitar amigo"
+                          aria-label={t("Quitar amigo")}
                           disabled={busy}
                           onClick={() => withBusy(id, () => removeFriend(uuid, id))}
                         >

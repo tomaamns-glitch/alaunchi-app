@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
+import { t } from "@/i18n";
 interface NewFolderDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -30,25 +31,25 @@ export function NewFolderDialog({ open, onOpenChange, onCreate }: NewFolderDialo
     >
       <DialogContent className="max-w-sm">
         <DialogHeader>
-          <DialogTitle>Nueva carpeta</DialogTitle>
+          <DialogTitle>{t("Nueva carpeta")}</DialogTitle>
         </DialogHeader>
         <div className="space-y-1.5">
-          <Label htmlFor="folder-name">Nombre</Label>
+          <Label htmlFor="folder-name">{t("Nombre")}</Label>
           <Input
             id="folder-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleCreate()}
-            placeholder="Mis packs de aventura"
+            placeholder={t("Mis packs de aventura")}
             autoFocus
           />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancelar
+            {t("Cancelar")}
           </Button>
           <Button onClick={handleCreate} disabled={!name.trim()}>
-            Crear
+            {t("Crear")}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -18,6 +18,7 @@ import {
 } from "@/hooks/use-instance-run-state";
 import { toast, notify } from "@/lib/toast";
 
+import { t } from "@/i18n";
 export type LaunchStage = "idle" | "updating" | "launching";
 
 /**
@@ -47,7 +48,7 @@ export function useLaunchModpack(pack: Modpack | undefined) {
         try {
           const { repoUrl, token } = requirePackSource(pack);
           const manifest = await fetchSnapshot(repoUrl, pack.id, token || undefined);
-          if (!manifest) throw new Error("No hay manifiesto publicado para este modpack todavía.");
+          if (!manifest) throw new Error(t("No hay manifiesto publicado para este modpack todavía."));
 
           const baseUrl = snapshotBaseUrl(repoUrl, manifest);
           await installSnapshot(
@@ -58,7 +59,7 @@ export function useLaunchModpack(pack: Modpack | undefined) {
             token || undefined
           );
           updateModpackStatus(pack.id, { installed: true, installedVersion: manifest.version, updateAvailable: false });
-          notify.success(`${pack.name} actualizado a v${manifest.version}.`);
+          notify.success(t("{name} actualizado a v{version}.", { name: pack.name, version: manifest.version }));
         } catch (e) {
           reportCaughtError(`modpack:updating:${pack.id}`, e);
           throw e;
@@ -71,15 +72,15 @@ export function useLaunchModpack(pack: Modpack | undefined) {
       // avoids "Invalid session" errors on online servers with a stale token.
       const auth = await getValidTokenForLaunch();
       if (!auth) {
-        toast.error("Tu sesión de Microsoft ha caducado. Por favor, inicia sesión de nuevo.");
+        toast.error(t("Tu sesión de Microsoft ha caducado. Por favor, inicia sesión de nuevo."));
         return;
       }
       if (!auth.mcToken || !auth.username || !auth.uuid) {
-        toast.error("Sesión de Microsoft incompleta. Cierra sesión y vuelve a iniciar sesión.");
+        toast.error(t("Sesión de Microsoft incompleta. Cierra sesión y vuelve a iniciar sesión."));
         return;
       }
       if (!auth.xuid) {
-        toast.error("Falta el XUID de Xbox. Cierra sesión y vuelve a iniciar sesión para activar servidores online.");
+        toast.error(t("Falta el XUID de Xbox. Cierra sesión y vuelve a iniciar sesión para activar servidores online."));
         return;
       }
 
@@ -98,10 +99,10 @@ export function useLaunchModpack(pack: Modpack | undefined) {
       // Out-of-network (past) instances have no instance presence anymore.
       if (!pack.outOfNetwork) markOnline(pack.id, auth.uuid, auth.username).catch(() => {});
       markPlayingInstance(auth.uuid, auth.username, pack.id, pack.name, pack.source === "custom" ? "custom" : "github").catch(() => {});
-      toast.success(`¡${pack.name} iniciado!`);
+      toast.success(t("¡{name} iniciado!", { name: pack.name }));
     } catch (e: any) {
       reportCaughtError(`modpack:launching:${pack.id}`, e);
-      toast.error(e?.message || "Error al iniciar.");
+      toast.error(e?.message || t("Error al iniciar."));
     } finally {
       setStage("idle");
       setInstancePending(pack.id, false);
@@ -114,7 +115,7 @@ export function useLaunchModpack(pack: Modpack | undefined) {
       await stopInstance(pack.id);
     } catch (e: any) {
       reportCaughtError(`modpack:stopping:${pack.id}`, e);
-      toast.error(e?.message || "No se pudo cerrar Minecraft.");
+      toast.error(e?.message || t("No se pudo cerrar Minecraft."));
     }
   }, [pack]);
 

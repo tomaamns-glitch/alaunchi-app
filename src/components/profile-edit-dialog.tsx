@@ -35,6 +35,7 @@ import {
 } from "@/services/public-profile";
 import { BannerMedia } from "@/components/banner-media";
 
+import { t } from "@/i18n";
 // Editar perfil is being rebuilt step by step: for now, with the account menu's
 // preview (`customize` given), the dialog shows ONLY the preview. The editors
 // (bio, banner, visibility and the Decoraciones tab) are kept below, switched off.
@@ -42,10 +43,10 @@ const SHOW_EDITORS = false;
 
 type SideSection = "character" | "icon" | "banner" | "frame";
 const SIDE_SECTIONS: { id: SideSection; label: string; hint: string }[] = [
-  { id: "character", label: "Personaje", hint: "El efecto que rodea a tu personaje." },
-  { id: "icon", label: "Avatar", hint: "La decoración de tu icono (la cabeza) en listas y perfiles." },
-  { id: "banner", label: "Banner", hint: "La imagen de fondo de tu tarjeta." },
-  { id: "frame", label: "Marco", hint: "El borde animado de tu tarjeta de perfil." },
+  { id: "character", label: t("Personaje"), hint: t("El efecto que rodea a tu personaje.") },
+  { id: "icon", label: t("Avatar"), hint: t("La decoración de tu icono (la cabeza) en listas y perfiles.") },
+  { id: "banner", label: t("Banner"), hint: t("La imagen de fondo de tu tarjeta.") },
+  { id: "frame", label: t("Marco"), hint: t("El borde animado de tu tarjeta de perfil.") },
 ];
 
 const BIO_MAX = 160;
@@ -111,11 +112,11 @@ function BannerThumb({
         )}
       </button>
       {onRemove && (
-        <Hint label="Eliminar banner">
+        <Hint label={t("Eliminar banner")}>
           <button
             type="button"
             onClick={onRemove}
-            aria-label="Eliminar banner"
+            aria-label={t("Eliminar banner")}
             className="absolute left-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/70 text-gray-200 opacity-0 transition-opacity hover:bg-destructive hover:text-white group-hover:opacity-100 focus-visible:opacity-100"
           >
             <X className="h-3 w-3" />
@@ -161,7 +162,7 @@ export function ProfileEditDialog({
       const recent = await setProfileBannerRemembered(uuid, url, remember);
       if (remember) onChange({ recentBanners: recent });
     } catch {
-      toast.error("No se pudo cambiar el banner.");
+      toast.error(t("No se pudo cambiar el banner."));
     }
   };
 
@@ -169,9 +170,9 @@ export function ProfileEditDialog({
     try {
       const { recent, clearedCurrent } = await removeRecentBanner(uuid, url);
       onChange(clearedCurrent ? { recentBanners: recent, bannerUrl: null } : { recentBanners: recent });
-      toast.success(clearedCurrent ? "Banner eliminado. Vuelves a tener el banner por defecto." : "Banner eliminado.");
+      toast.success(clearedCurrent ? t("Banner eliminado. Vuelves a tener el banner por defecto.") : t("Banner eliminado."));
     } catch {
-      toast.error("No se pudo eliminar el banner.");
+      toast.error(t("No se pudo eliminar el banner."));
     }
   };
 
@@ -179,7 +180,7 @@ export function ProfileEditDialog({
     try {
       setCropSrc(await readFileAsDataUrl(file));
     } catch {
-      toast.error("No se pudo leer la imagen.");
+      toast.error(t("No se pudo leer la imagen."));
     }
   };
 
@@ -193,11 +194,11 @@ export function ProfileEditDialog({
         setDraft((d) => ({ ...d, bannerUrl: url, recent: [url, ...d.recent.filter((u) => u !== url)] }));
       } else {
         await applyBanner(url, true);
-        toast.success("Banner actualizado.");
+        toast.success(t("Banner actualizado."));
       }
       setCropSrc(null);
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo subir el banner.");
+      toast.error(e?.message || t("No se pudo subir el banner."));
     } finally {
       setUploading(false);
     }
@@ -307,7 +308,7 @@ export function ProfileEditDialog({
       refreshProfileLook(uuid);
       onOpenChange(false);
     } catch {
-      toast.error("No se pudieron guardar los cambios.");
+      toast.error(t("No se pudieron guardar los cambios."));
     } finally {
       setSaving(false);
     }
@@ -319,9 +320,9 @@ export function ProfileEditDialog({
     try {
       await setProfileBio(uuid, draftBio);
       onChange({ bio: draftBio.trim() });
-      toast.success("Biografía guardada.");
+      toast.success(t("Biografía guardada."));
     } catch {
-      toast.error("No se pudo guardar la biografía.");
+      toast.error(t("No se pudo guardar la biografía."));
     } finally {
       setSavingBio(false);
     }
@@ -338,7 +339,7 @@ export function ProfileEditDialog({
       >
         {!customize && (
           <DialogHeader>
-            <DialogTitle>Editar perfil</DialogTitle>
+            <DialogTitle>{t("Editar perfil")}</DialogTitle>
           </DialogHeader>
         )}
 
@@ -350,11 +351,11 @@ export function ProfileEditDialog({
           <div className="relative flex items-stretch rounded-md shadow-[0_8px_24px_rgba(0,0,0,0.35)]">
             {/* A tab sticking out of the block's left edge — the panel's when it's
                 open, the preview's when folded — that folds / unfolds the panel. */}
-            <Hint label={panelOpen ? "Ocultar personalización" : "Mostrar personalización"}>
+            <Hint label={panelOpen ? t("Ocultar personalización") : t("Mostrar personalización")}>
               <button
                 type="button"
                 onClick={() => setPanelOpen((o) => !o)}
-                aria-label={panelOpen ? "Ocultar personalización" : "Mostrar personalización"}
+                aria-label={panelOpen ? t("Ocultar personalización") : t("Mostrar personalización")}
                 className="absolute -left-[31px] top-5 z-10 flex h-16 w-8 items-center justify-center rounded-l-md bg-gray-500/20 text-muted-foreground shadow-[-6px_4px_16px_rgba(0,0,0,0.25)] backdrop-blur-xl transition-colors hover:bg-gray-500/30 hover:text-accent"
               >
                 {panelOpen ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
@@ -432,7 +433,7 @@ export function ProfileEditDialog({
                           className="aspect-[16/6] rounded-md border-2 border-dashed border-white/15 flex flex-col items-center justify-center gap-1 text-[11px] text-muted-foreground hover:border-accent/50 hover:text-white transition-colors disabled:opacity-60"
                         >
                           {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-                          Subir
+                          {t("Subir")}
                         </button>
                       </div>
                     </div>
@@ -449,7 +450,7 @@ export function ProfileEditDialog({
 
             <div className={`flex flex-col gap-4 bg-gray-500/20 p-6 backdrop-blur-xl ${panelOpen ? "rounded-r-md" : "rounded-md"}`}>
               <DialogHeader>
-                <DialogTitle>Editar perfil</DialogTitle>
+                <DialogTitle>{t("Editar perfil")}</DialogTitle>
               </DialogHeader>
               <ProfilePreview
                 uuid={uuid}
@@ -470,12 +471,12 @@ export function ProfileEditDialog({
                         {
                           key: "frameOnCharacter",
                           icon: Frame,
-                          label: "Marco en el personaje",
-                          hint: "El marco del banner rodea también a tu personaje.",
+                          label: t("Marco en el personaje"),
+                          hint: t("El marco del banner rodea también a tu personaje."),
                           disabled: draft.frame === "none",
                         },
-                        { key: "hideInstances", icon: Gamepad2, label: "Ocultar mis instancias", hint: "Nadie verá tus instancias ni su contador." },
-                        { key: "hideFavorites", icon: Heart, label: "Ocultar mis favoritos", hint: "Nadie verá tus favoritos ni su contador." },
+                        { key: "hideInstances", icon: Gamepad2, label: t("Ocultar mis instancias"), hint: t("Nadie verá tus instancias ni su contador.") },
+                        { key: "hideFavorites", icon: Heart, label: t("Ocultar mis favoritos"), hint: t("Nadie verá tus favoritos ni su contador.") },
                       ] as const
                     ).map(({ key, icon: Icon, label, hint, ...rest }) => {
                       const disabled = "disabled" in rest && rest.disabled;
@@ -517,7 +518,7 @@ export function ProfileEditDialog({
                   className="min-w-[6rem] border-transparent bg-accent font-semibold text-accent-foreground shadow-[0_4px_16px_hsl(var(--accent)/0.25)] hover:bg-accent/85"
                 >
                   {saving && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
-                  Listo
+                  {t("Listo")}
                 </Button>
               </DialogFooter>
             </div>
@@ -528,21 +529,21 @@ export function ProfileEditDialog({
           <Tabs defaultValue="profile">
             <TabsList className="w-full">
               <TabsTrigger value="profile" className="flex-1">
-                Perfil
+                {t("Perfil")}
               </TabsTrigger>
               <TabsTrigger value="decorations" className="flex-1">
-                Decoraciones
+                {t("Decoraciones")}
               </TabsTrigger>
             </TabsList>
             <TabsContent value="profile" className="pt-4">
             <div className="space-y-5">
               <div className="space-y-1.5">
-                <Label htmlFor="bio">Biografía</Label>
+                <Label htmlFor="bio">{t("Biografía")}</Label>
                 <Textarea
                   id="bio"
                   value={draftBio}
                   onChange={(e) => setDraftBio(e.target.value.slice(0, BIO_MAX))}
-                  placeholder="Algo sobre ti — sale debajo de tu nombre."
+                  placeholder={t("Algo sobre ti — sale debajo de tu nombre.")}
                   rows={2}
                   className="resize-none"
                 />
@@ -552,13 +553,13 @@ export function ProfileEditDialog({
                   </span>
                   <Button size="sm" variant="secondary" className="h-7" onClick={saveBio} disabled={savingBio || draftBio.trim() === bio.trim()}>
                     {savingBio && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
-                    Guardar biografía
+                    {t("Guardar biografía")}
                   </Button>
                 </div>
               </div>
 
               <div className="space-y-2">
-                <Label>Banner</Label>
+                <Label>{t("Banner")}</Label>
                 <input
                   ref={fileRef}
                   type="file"
@@ -583,14 +584,14 @@ export function ProfileEditDialog({
                     className="aspect-[16/6] rounded-md border-2 border-dashed border-white/15 flex flex-col items-center justify-center gap-1 text-[11px] text-muted-foreground hover:border-accent/50 hover:text-white transition-colors disabled:opacity-60"
                   >
                     {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-                    Subir
+                    {t("Subir")}
                   </button>
                 </div>
-                <p className="text-[11px] text-muted-foreground">Presets de la app, tus últimos banners y la opción de subir uno nuevo.</p>
+                <p className="text-[11px] text-muted-foreground">{t("Presets de la app, tus últimos banners y la opción de subir uno nuevo.")}</p>
               </div>
 
               <div className="space-y-2">
-                <Label>Quién puede ver tus instancias y favoritos</Label>
+                <Label>{t("Quién puede ver tus instancias y favoritos")}</Label>
                 <ToggleGroup
                   type="single"
                   value={visibility}
@@ -598,17 +599,17 @@ export function ProfileEditDialog({
                     if (!v) return;
                     const next = v as ProfileVisibility;
                     onChange({ visibility: next });
-                    setProfileVisibility(uuid, next).catch(() => toast.error("No se pudo cambiar la visibilidad."));
+                    setProfileVisibility(uuid, next).catch(() => toast.error(t("No se pudo cambiar la visibilidad.")));
                   }}
                   className="justify-start"
                 >
                   <ToggleGroupItem value="everyone" className="h-8 px-3 text-xs gap-1.5 data-[state=on]:bg-accent/15 data-[state=on]:text-accent">
                     <Globe className="h-3.5 w-3.5" />
-                    Todos
+                    {t("Todos")}
                   </ToggleGroupItem>
                   <ToggleGroupItem value="friends" className="h-8 px-3 text-xs gap-1.5 data-[state=on]:bg-accent/15 data-[state=on]:text-accent">
                     <Lock className="h-3.5 w-3.5" />
-                    Solo amigos
+                    {t("Solo amigos")}
                   </ToggleGroupItem>
                 </ToggleGroup>
               </div>
@@ -621,12 +622,12 @@ export function ProfileEditDialog({
         ) : (
           <div className="space-y-5">
             <div className="space-y-1.5">
-              <Label htmlFor="bio">Biografía</Label>
+              <Label htmlFor="bio">{t("Biografía")}</Label>
               <Textarea
                 id="bio"
                 value={draftBio}
                 onChange={(e) => setDraftBio(e.target.value.slice(0, BIO_MAX))}
-                placeholder="Algo sobre ti — sale debajo de tu nombre."
+                placeholder={t("Algo sobre ti — sale debajo de tu nombre.")}
                 rows={2}
                 className="resize-none"
               />
@@ -636,13 +637,13 @@ export function ProfileEditDialog({
                 </span>
                 <Button size="sm" variant="secondary" className="h-7" onClick={saveBio} disabled={savingBio || draftBio.trim() === bio.trim()}>
                   {savingBio && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
-                  Guardar biografía
+                  {t("Guardar biografía")}
                 </Button>
               </div>
             </div>
 
             <div className="space-y-2">
-              <Label>Banner</Label>
+              <Label>{t("Banner")}</Label>
               <input
                 ref={fileRef}
                 type="file"
@@ -667,14 +668,14 @@ export function ProfileEditDialog({
                   className="aspect-[16/6] rounded-md border-2 border-dashed border-white/15 flex flex-col items-center justify-center gap-1 text-[11px] text-muted-foreground hover:border-accent/50 hover:text-white transition-colors disabled:opacity-60"
                 >
                   {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-                  Subir
+                  {t("Subir")}
                 </button>
               </div>
-              <p className="text-[11px] text-muted-foreground">Presets de la app, tus últimos banners y la opción de subir uno nuevo.</p>
+              <p className="text-[11px] text-muted-foreground">{t("Presets de la app, tus últimos banners y la opción de subir uno nuevo.")}</p>
             </div>
 
             <div className="space-y-2">
-              <Label>Quién puede ver tus instancias y favoritos</Label>
+              <Label>{t("Quién puede ver tus instancias y favoritos")}</Label>
               <ToggleGroup
                 type="single"
                 value={visibility}
@@ -682,17 +683,17 @@ export function ProfileEditDialog({
                   if (!v) return;
                   const next = v as ProfileVisibility;
                   onChange({ visibility: next });
-                  setProfileVisibility(uuid, next).catch(() => toast.error("No se pudo cambiar la visibilidad."));
+                  setProfileVisibility(uuid, next).catch(() => toast.error(t("No se pudo cambiar la visibilidad.")));
                 }}
                 className="justify-start"
               >
                 <ToggleGroupItem value="everyone" className="h-8 px-3 text-xs gap-1.5 data-[state=on]:bg-accent/15 data-[state=on]:text-accent">
                   <Globe className="h-3.5 w-3.5" />
-                  Todos
+                  {t("Todos")}
                 </ToggleGroupItem>
                 <ToggleGroupItem value="friends" className="h-8 px-3 text-xs gap-1.5 data-[state=on]:bg-accent/15 data-[state=on]:text-accent">
                   <Lock className="h-3.5 w-3.5" />
-                  Solo amigos
+                  {t("Solo amigos")}
                 </ToggleGroupItem>
               </ToggleGroup>
             </div>
@@ -701,7 +702,7 @@ export function ProfileEditDialog({
 
         {!customize && (
           <DialogFooter>
-            <Button onClick={() => onOpenChange(false)}>Listo</Button>
+            <Button onClick={() => onOpenChange(false)}>{t("Listo")}</Button>
           </DialogFooter>
         )}
       </DialogContent>

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { usePlayerHeadUrl } from "@/hooks/use-player-head";
 import { useDevBannerOverride } from "@/lib/dev-banner-override";
 
+import { t } from "@/i18n";
 // DEV ONLY — tries a third-party nameplate pack (webm, read from its zip by
 // main.js "dev:pack-*") as the profile banner. Nothing is saved or bundled:
 // "Probar en mi perfil" only sets an in-memory override (dev-banner-override.ts)
@@ -17,9 +18,9 @@ function getNameplateUrl(name: string): Promise<string> {
   let p = urlCache.get(name);
   if (!p) {
     p = (async () => {
-      if (!eAPI?.devPackGet) throw new Error("reinicia la app en dev (falta devPackGet)");
+      if (!eAPI?.devPackGet) throw new Error(t("reinicia la app en dev (falta devPackGet)"));
       const b64: string | null = await eAPI.devPackGet("nameplate", name);
-      if (!b64) throw new Error("no se pudo leer del zip");
+      if (!b64) throw new Error(t("no se pudo leer del zip"));
       const bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
       return URL.createObjectURL(new Blob([bytes], { type: "video/webm" }));
     })();
@@ -45,7 +46,7 @@ function BannerPreview({ videoUrl, headUrl, username }: { videoUrl: string; head
         </div>
         <div>
           <div className="text-lg font-bold leading-tight">{username}</div>
-          <div className="text-xs text-muted-foreground">Así se vería el banner de tu perfil</div>
+          <div className="text-xs text-muted-foreground">{t("Así se vería el banner de tu perfil")}</div>
         </div>
       </div>
     </div>
@@ -64,7 +65,7 @@ export function DevBannerLab({ uuid, username }: { uuid: string; username: strin
 
   useEffect(() => {
     if (!eAPI?.devPackList) {
-      setListError("Reinicia la app en dev: esta ventana no tiene las funciones de pruebas cargadas.");
+      setListError(t("Reinicia la app en dev: esta ventana no tiene las funciones de pruebas cargadas."));
       setNames(null);
       return;
     }
@@ -99,7 +100,7 @@ export function DevBannerLab({ uuid, username }: { uuid: string; username: strin
   if (names === null) {
     return (
       <p className="text-xs text-muted-foreground">
-        {listError ?? "No se encontró el pack de nameplates (Descargas/nameplates.zip, o ALAUNCHI_NAMEPLATE_ZIP)."}
+        {listError ?? t("No se encontró el pack de nameplates (Descargas/nameplates.zip, o ALAUNCHI_NAMEPLATE_ZIP).")}
       </p>
     );
   }
@@ -116,7 +117,7 @@ export function DevBannerLab({ uuid, username }: { uuid: string; username: strin
         )
       ) : (
         <div className="h-[120px] rounded-xl border border-dashed border-white/10 flex items-center justify-center text-[11px] text-muted-foreground">
-          Elige una para verla como banner.
+          {t("Elige una para verla como banner.")}
         </div>
       )}
 
@@ -126,7 +127,7 @@ export function DevBannerLab({ uuid, username }: { uuid: string; username: strin
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={`Buscar entre ${names.length}...`}
+            placeholder={t("Buscar entre {namesCount}...", { namesCount: names.length })}
             className="h-8 pl-8 text-sm"
           />
         </div>
@@ -136,16 +137,16 @@ export function DevBannerLab({ uuid, username }: { uuid: string; username: strin
           disabled={!selected || !videoUrl}
           onClick={() => selected && videoUrl && override.set(selected, videoUrl)}
         >
-          Probar en mi perfil
+          {t("Probar en mi perfil")}
         </Button>
         {override.name && (
           <Button size="sm" variant="outline" className="h-8" onClick={override.clear}>
-            Quitar
+            {t("Quitar")}
           </Button>
         )}
       </div>
       {override.name && (
-        <p className="text-[11px] text-accent">Probando en tu perfil: {label(override.name)}</p>
+        <p className="text-[11px] text-accent">{t("Probando en tu perfil: {name}", { name: label(override.name) })}</p>
       )}
 
       <div className="grid grid-cols-3 gap-1 max-h-[160px] overflow-y-auto pr-1">
@@ -163,7 +164,7 @@ export function DevBannerLab({ uuid, username }: { uuid: string; username: strin
         ))}
       </div>
       <p className="text-[10px] text-amber-400/80">
-        Solo en desarrollo: el banner de prueba no se guarda ni se publica, y desaparece al cerrar la app.
+        {t("Solo en desarrollo: el banner de prueba no se guarda ni se publica, y desaparece al cerrar la app.")}
       </p>
     </div>
   );

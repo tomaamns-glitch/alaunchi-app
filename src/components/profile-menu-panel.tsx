@@ -25,14 +25,15 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
+import { t } from "@/i18n";
 const customizationCache = new Map<string, Awaited<ReturnType<typeof getProfileCustomization>>>();
 
 type Tab = "online" | "private" | "favorites";
 
 const TABS: { id: Tab; label: string }[] = [
-  { id: "online", label: "Online" },
-  { id: "private", label: "Privadas" },
-  { id: "favorites", label: "Favoritas" },
+  { id: "online", label: t("Online") },
+  { id: "private", label: t("Privadas") },
+  { id: "favorites", label: t("Favoritas") },
 ];
 
 const FAV_PATH: Record<FavoriteCategory, string> = {
@@ -157,18 +158,18 @@ export function ProfileBannerCard({ uuid, username, onNavigate }: ProfileMenuPan
 
   const renderStats = (hidden: { hideInstances: boolean; hideFavorites: boolean }) => (
     <>
-      <MiniStat icon={Clock} value={formatPlaytime(totalPlaytimeMs)} title="Tiempo jugado" />
+      <MiniStat icon={Clock} value={formatPlaytime(totalPlaytimeMs)} title={t("Tiempo jugado")} />
       {/* What you chose to hide (Editar perfil) leaves the banner too. */}
       {!hidden.hideInstances && (
         <>
           <StatDivider />
-          <MiniStat icon={Gamepad2} value={String(onlineInstances.length + instances.length)} title="Instancias" />
+          <MiniStat icon={Gamepad2} value={String(onlineInstances.length + instances.length)} title={t("Instancias")} />
         </>
       )}
       {!hidden.hideFavorites && (
         <>
           <StatDivider />
-          <MiniStat icon={Heart} value={String(favorites.length)} title="Favoritas" />
+          <MiniStat icon={Heart} value={String(favorites.length)} title={t("Favoritas")} />
         </>
       )}
     </>
@@ -187,12 +188,12 @@ export function ProfileBannerCard({ uuid, username, onNavigate }: ProfileMenuPan
         devBannerVideo={devBannerVideo}
         menu={
           <DropdownMenu modal={false}>
-          <Hint label="Opciones del perfil">
+          <Hint label={t("Opciones del perfil")}>
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
                 className="absolute top-2 right-2 z-10 flex h-7 w-7 items-center justify-center rounded-md bg-black/50 backdrop-blur-sm text-gray-200 hover:bg-black/70 hover:text-white transition-colors"
-                aria-label="Opciones del perfil"
+                aria-label={t("Opciones del perfil")}
               >
                 <MoreVertical className="h-3.5 w-3.5" />
               </button>
@@ -201,11 +202,11 @@ export function ProfileBannerCard({ uuid, username, onNavigate }: ProfileMenuPan
           <DropdownMenuContent align="end" className="z-[60]">
             <DropdownMenuItem onClick={() => setEditOpen(true)}>
               <Pencil className="mr-2 h-4 w-4" />
-              Editar perfil
+              {t("Editar perfil")}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => onNavigate("/profile")}>
               <ExternalLink className="mr-2 h-4 w-4" />
-              Ver perfil completo
+              {t("Ver perfil completo")}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
@@ -216,7 +217,7 @@ export function ProfileBannerCard({ uuid, username, onNavigate }: ProfileMenuPan
               }}
             >
               <LogOut className="mr-2 h-4 w-4" />
-              Cerrar sesión
+              {t("Cerrar sesión")}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -298,7 +299,7 @@ export function ProfileMenuPanel({ uuid, username, onNavigate }: ProfileMenuPane
       <div className="flex-1 min-h-0 overflow-y-auto space-y-1 pr-1">
         {tab === "favorites" ? (
           favorites.length === 0 ? (
-            <Empty text="Aún no has marcado nada como favorito." />
+            <Empty text={t("Aún no has marcado nada como favorito.")} />
           ) : (
             favorites.map((f) => (
               <a
@@ -319,7 +320,7 @@ export function ProfileMenuPanel({ uuid, username, onNavigate }: ProfileMenuPane
           if (items.length === 0) {
             return (
               <Empty
-                text={tab === "online" ? "No tienes ninguna instancia online instalada." : "No tienes ninguna instancia privada."}
+                text={tab === "online" ? t("No tienes ninguna instancia online instalada.") : t("No tienes ninguna instancia privada.")}
               />
             );
           }
@@ -361,8 +362,8 @@ function InstanceRow({ pack, onOpen }: { pack: Modpack; onOpen: () => void }) {
         type="button"
         onClick={toggle}
         disabled={busy}
-        title={running ? "Cerrar Minecraft" : "Jugar"}
-        aria-label={running ? "Cerrar Minecraft" : "Jugar"}
+        title={running ? t("Cerrar Minecraft") : t("Jugar")}
+        aria-label={running ? t("Cerrar Minecraft") : t("Jugar")}
         className={`h-7 w-7 shrink-0 flex items-center justify-center rounded-full disabled:opacity-60 transition-colors ${
             running ? "bg-red-600 text-white hover:bg-red-500" : "bg-accent text-accent-foreground hover:bg-accent/90"
           }`}

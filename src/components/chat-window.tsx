@@ -2,7 +2,6 @@ import { Hint } from "@/components/hint";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { format, formatDistanceToNow } from "date-fns";
-import { es } from "date-fns/locale";
 import {
   Send,
   X,
@@ -83,6 +82,7 @@ import { hiddenKey, useHiddenMessages } from "@/lib/hidden-messages";
 export type { ChatMode } from "@/lib/instance-context";
 import type { ChatMode } from "@/lib/instance-context";
 
+import { t, tn, dateLocale } from "@/i18n";
 interface ChatWindowProps {
   myUuid: string;
   myUsername: string;
@@ -386,9 +386,9 @@ export function ChatWindow({ myUuid, myUsername, defaultMode }: ChatWindowProps)
     try {
       if (block) await useBlocks.getState().block(displayUuid);
       else await useBlocks.getState().unblock(displayUuid);
-      toast.success(block ? `Has bloqueado a ${alias || otherUsername}.` : `Has desbloqueado a ${alias || otherUsername}.`);
+      toast.success(block ? t("Has bloqueado a {value}.", { value: alias || otherUsername }) : t("Has desbloqueado a {value}.", { value: alias || otherUsername }));
     } catch {
-      toast.error(block ? "No se pudo bloquear. Inténtalo de nuevo." : "No se pudo desbloquear. Inténtalo de nuevo.");
+      toast.error(block ? t("No se pudo bloquear. Inténtalo de nuevo.") : t("No se pudo desbloquear. Inténtalo de nuevo."));
     } finally {
       setBlockBusy(false);
       setConfirmBlock(false);
@@ -407,7 +407,7 @@ export function ChatWindow({ myUuid, myUsername, defaultMode }: ChatWindowProps)
         <motion.button
           key="chat-backdrop"
           type="button"
-          aria-label="Minimizar chat"
+          aria-label={t("Minimizar chat")}
           onClick={minimizeChat}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -443,7 +443,7 @@ export function ChatWindow({ myUuid, myUsername, defaultMode }: ChatWindowProps)
                   {...tapHover}
                   type="button"
                   onClick={() => displayUuid && useHeaderOverlay.getState().openUserProfile(displayUuid)}
-                  title="Ver perfil"
+                  title={t("Ver perfil")}
                   className="block text-sm font-semibold text-white hover:text-accent transition-colors truncate text-left"
                 >
                   {alias || otherUsername}
@@ -451,22 +451,22 @@ export function ChatWindow({ myUuid, myUsername, defaultMode }: ChatWindowProps)
                 <p className="text-[11px] text-muted-foreground truncate">
                   {activity?.away && activity.status !== "offline" ? (
                     <span className="text-amber-300">
-                      ● Ausente{activity.status === "playing" && activity.instanceName ? ` · Jugando a ${activity.instanceName}` : ""}
+                      {(activity.status === "playing" && activity.instanceName ? t("● Ausente · Jugando a {instanceName}", { instanceName: activity.instanceName }) : t("● Ausente"))}
                     </span>
                   ) : activity?.status === "playing" ? (
                     activity.instanceSource === "custom" ? (
-                      <span>Jugando a {activity.instanceName} (Local)</span>
+                      <span>{t("Jugando a {instanceName} (Local)", { instanceName: activity.instanceName })}</span>
                     ) : (
                       <span style={activityColor ? { color: activityColor } : undefined} className="font-medium">
-                        Jugando a {activity.instanceName}
+                        {t("Jugando a {instanceName}", { instanceName: activity.instanceName })}
                       </span>
                     )
                   ) : activity?.status === "online" ? (
-                    <span className="text-green-400">● En línea</span>
+                    <span className="text-green-400">{t("● En línea")}</span>
                   ) : activity?.lastSeen ? (
-                    `Última conexión: hace ${formatDistanceToNow(activity.lastSeen, { locale: es })}`
+                    t("Última conexión: hace {distanceToNow}", { distanceToNow: formatDistanceToNow(activity.lastSeen, { locale: dateLocale() }) })
                   ) : (
-                    "Última conexión: sin registrar"
+                    t("Última conexión: sin registrar")
                   )}
                 </p>
               </div>
@@ -478,8 +478,8 @@ export function ChatWindow({ myUuid, myUsername, defaultMode }: ChatWindowProps)
                 <Hint
                   label={
                     mutedUuids.has(displayUuid)
-                      ? "Silenciado: pulsa para volver a recibir sus avisos"
-                      : "Silenciar (sin avisos de sus mensajes ni de cuando entra en una instancia)"
+                      ? t("Silenciado: pulsa para volver a recibir sus avisos")
+                      : t("Silenciar (sin avisos de sus mensajes ni de cuando entra en una instancia)")
                   }
                 >
                   <motion.button
@@ -487,7 +487,7 @@ export function ChatWindow({ myUuid, myUsername, defaultMode }: ChatWindowProps)
                     type="button"
                     onClick={() => toggleMute(displayUuid)}
                     aria-pressed={mutedUuids.has(displayUuid)}
-                    aria-label={mutedUuids.has(displayUuid) ? "Activar avisos" : "Silenciar"}
+                    aria-label={mutedUuids.has(displayUuid) ? t("Activar avisos") : t("Silenciar")}
                     className={`h-6 w-6 shrink-0 flex items-center justify-center rounded hover:bg-white/10 transition-colors ${
                       mutedUuids.has(displayUuid) ? "text-amber-300 hover:text-amber-200" : "text-gray-400 hover:text-gray-200"
                     }`}
@@ -499,12 +499,12 @@ export function ChatWindow({ myUuid, myUsername, defaultMode }: ChatWindowProps)
 
               {displayUuid && (
                 <DropdownMenu>
-                  <Hint label="Más opciones">
+                  <Hint label={t("Más opciones")}>
                     <DropdownMenuTrigger asChild>
                       <motion.button
                         {...tapHover}
                         type="button"
-                        aria-label="Más opciones"
+                        aria-label={t("Más opciones")}
                         className="h-6 w-6 shrink-0 flex items-center justify-center rounded hover:bg-white/10 text-gray-400 hover:text-gray-200 transition-colors data-[state=open]:bg-white/10"
                       >
                         <MoreVertical className="h-3.5 w-3.5" />
@@ -514,12 +514,12 @@ export function ChatWindow({ myUuid, myUsername, defaultMode }: ChatWindowProps)
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem onClick={() => setReportOpen(true)}>
                       <Flag className="mr-2 h-3.5 w-3.5" />
-                      Reportar
+                      {t("Reportar")}
                     </DropdownMenuItem>
                     {iBlocked ? (
                       <DropdownMenuItem disabled={blockBusy} onClick={() => void setBlocked(false)}>
                         <Ban className="mr-2 h-3.5 w-3.5" />
-                        Desbloquear
+                        {t("Desbloquear")}
                       </DropdownMenuItem>
                     ) : (
                       <DropdownMenuItem
@@ -528,14 +528,14 @@ export function ChatWindow({ myUuid, myUsername, defaultMode }: ChatWindowProps)
                         onClick={() => setConfirmBlock(true)}
                       >
                         <Ban className="mr-2 h-3.5 w-3.5" />
-                        Bloquear
+                        {t("Bloquear")}
                       </DropdownMenuItem>
                     )}
                   </DropdownMenuContent>
                 </DropdownMenu>
               )}
 
-              <Hint label="Cerrar">
+              <Hint label={t("Cerrar")}>
                 <motion.button
                   {...tapHover}
                   type="button"
@@ -556,7 +556,7 @@ export function ChatWindow({ myUuid, myUsername, defaultMode }: ChatWindowProps)
               <div ref={messagesContentRef} className="space-y-2">
               {visibleMessages.length === 0 ? (
                 <p className="text-xs text-muted-foreground text-center py-6">
-                  Todavía no hay mensajes con {alias || otherUsername}.
+                  {t("Todavía no hay mensajes con {value}.", { value: alias || otherUsername })}
                 </p>
               ) : (
                 visibleMessages
@@ -642,7 +642,7 @@ export function ChatWindow({ myUuid, myUsername, defaultMode }: ChatWindowProps)
             <ChatMessageMenu menu={messageMenu.menu} onClose={messageMenu.close} />
             <AnimatePresence>
               {!atBottom && (
-                <Hint label="Ir a los mensajes más recientes">
+                <Hint label={t("Ir a los mensajes más recientes")}>
                   <motion.button
                     type="button"
                     initial={{ opacity: 0, scale: 0.8 }}
@@ -665,8 +665,8 @@ export function ChatWindow({ myUuid, myUsername, defaultMode }: ChatWindowProps)
                 <Ban className="h-4 w-4 shrink-0 text-destructive/80" />
                 <span className="flex-1 min-w-0">
                   {iBlocked
-                    ? `Has bloqueado a ${alias || otherUsername}: no podéis enviaros mensajes ni archivos.`
-                    : "No puedes enviar mensajes ni archivos a este jugador."}
+                    ? t("Has bloqueado a {value}: no podéis enviaros mensajes ni archivos.", { value: alias || otherUsername })
+                    : t("No puedes enviar mensajes ni archivos a este jugador.")}
                 </span>
                 {iBlocked && (
                   <button
@@ -675,14 +675,14 @@ export function ChatWindow({ myUuid, myUsername, defaultMode }: ChatWindowProps)
                     onClick={() => void setBlocked(false)}
                     className="shrink-0 rounded-md px-2.5 py-1.5 bg-white/[0.07] hover:bg-white/[0.14] text-gray-200 font-medium transition-colors disabled:opacity-50"
                   >
-                    Desbloquear
+                    {t("Desbloquear")}
                   </button>
                 )}
               </div>
             ) : (
             <div className="p-3 border-t border-white/5 flex items-center gap-2">
               <div className="relative">
-                <Hint label="Enviar contenido">
+                <Hint label={t("Enviar contenido")}>
                   <motion.button
                     {...tapHover}
                     type="button"
@@ -712,7 +712,7 @@ export function ChatWindow({ myUuid, myUsername, defaultMode }: ChatWindowProps)
                 </AnimatePresence>
               </div>
               <div className="relative">
-                <Hint label="Compartir server">
+                <Hint label={t("Compartir server")}>
                   <motion.button
                     {...tapHover}
                     type="button"
@@ -747,10 +747,10 @@ export function ChatWindow({ myUuid, myUsername, defaultMode }: ChatWindowProps)
                 onKeyDown={(e) => {
                   if (e.key === "Enter") handleSend();
                 }}
-                placeholder="Escribe un mensaje..."
+                placeholder={t("Escribe un mensaje...")}
                 className="flex-1 bg-white/[0.07] border-transparent"
               />
-              <Hint label="Enviar">
+              <Hint label={t("Enviar")}>
                 <motion.button
                   whileHover={draft.trim() ? { scale: 1.08 } : undefined}
                   whileTap={draft.trim() ? { scale: 0.9 } : undefined}
@@ -778,14 +778,13 @@ export function ChatWindow({ myUuid, myUsername, defaultMode }: ChatWindowProps)
             <AlertDialog open={confirmBlock} onOpenChange={(o) => !blockBusy && setConfirmBlock(o)}>
               <AlertDialogContent>
                 <AlertDialogHeader>
-                  <AlertDialogTitle>¿Bloquear a {alias || otherUsername}?</AlertDialogTitle>
+                  <AlertDialogTitle>{t("¿Bloquear a {value}?", { value: alias || otherUsername })}</AlertDialogTitle>
                   <AlertDialogDescription>
-                    No podréis enviaros mensajes ni archivos, lo que os habéis compartido ya no se podrá instalar ni
-                    guardar, y no podrá ver tu perfil. La conversación se conserva. Puedes desbloquearlo cuando quieras.
+                    {t("No podréis enviaros mensajes ni archivos, lo que os habéis compartido ya no se podrá instalar ni guardar, y no podrá ver tu perfil. La conversación se conserva. Puedes desbloquearlo cuando quieras.")}
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                  <AlertDialogCancel disabled={blockBusy}>Cancelar</AlertDialogCancel>
+                  <AlertDialogCancel disabled={blockBusy}>{t("Cancelar")}</AlertDialogCancel>
                   <AlertDialogAction
                     disabled={blockBusy}
                     className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
@@ -794,7 +793,7 @@ export function ChatWindow({ myUuid, myUsername, defaultMode }: ChatWindowProps)
                       void setBlocked(true);
                     }}
                   >
-                    Bloquear
+                    {t("Bloquear")}
                   </AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>
@@ -802,7 +801,7 @@ export function ChatWindow({ myUuid, myUsername, defaultMode }: ChatWindowProps)
           </div>
           ) : (
             <div className="relative flex-1 min-w-0 flex flex-col items-center justify-center gap-2 p-6 text-center text-muted-foreground">
-              <Hint label="Cerrar">
+              <Hint label={t("Cerrar")}>
                 <motion.button
                   {...tapHover}
                   type="button"
@@ -813,7 +812,7 @@ export function ChatWindow({ myUuid, myUsername, defaultMode }: ChatWindowProps)
                 </motion.button>
               </Hint>
               <MessageCircle className="h-6 w-6" />
-              <p className="text-sm">Elige una conversación o busca a alguien para empezar una.</p>
+              <p className="text-sm">{t("Elige una conversación o busca a alguien para empezar una.")}</p>
             </div>
           )}
         </motion.div>
@@ -832,7 +831,7 @@ function LockedContent({ locked, children }: { locked: boolean; children: React.
         {children}
       </div>
       <span className="flex items-center gap-1 px-1 text-[10px] text-muted-foreground">
-        <Ban className="h-3 w-3" /> Bloqueado
+        <Ban className="h-3 w-3" /> {t("Bloqueado")}
       </span>
     </div>
   );
@@ -856,12 +855,12 @@ function SharedInstanceCard({ instance, fromMe }: { instance: SharedInstance; fr
       await useCustomInstances.getState().loadInstances();
       setState("done");
       toast.success(
-        `${instance.name} creada — ${r.installedCount} de ${recipe.length} elemento${recipe.length === 1 ? "" : "s"} instalados.`,
-        { action: { label: "Abrir", onClick: () => setLocation(`/modpack/${r.instanceId}`) } }
+        tn(recipe.length, "{name} creada — {installedCount} de {n} elemento instalados.", "{name} creada — {installedCount} de {n} elementos instalados.", { name: instance.name, installedCount: r.installedCount }),
+        { action: { label: t("Abrir"), onClick: () => setLocation(`/modpack/${r.instanceId}`) } }
       );
     } catch (e: any) {
       setState("idle");
-      toast.error(e?.message || "No se pudo crear la instancia.");
+      toast.error(e?.message || t("No se pudo crear la instancia."));
     }
   };
 
@@ -877,12 +876,12 @@ function SharedInstanceCard({ instance, fromMe }: { instance: SharedInstance; fr
       <div className="min-w-0 flex-1">
         <p className="text-sm text-gray-100 truncate font-medium">{instance.name}</p>
         <p className="text-[10px] text-muted-foreground flex items-center gap-1">
-          Instancia · {instance.minecraftVersion} · <LoaderIcon loader={instance.loaderType} className="h-3 w-3" />
+          {t("Instancia · {minecraftVersion} ·", { minecraftVersion: instance.minecraftVersion })} <LoaderIcon loader={instance.loaderType} className="h-3 w-3" />
           <span className="capitalize">{instance.loaderType}</span>
         </p>
         <p className="text-[10px] text-muted-foreground">
-          {recipe.length} elemento{recipe.length === 1 ? "" : "s"}
-          {instance.unresolvedCount > 0 && ` · ${instance.unresolvedCount} no incluidos`}
+          {tn(recipe.length, "{n} elemento", "{n} elementos")}
+          {instance.unresolvedCount > 0 && t(" · {unresolvedCount} no incluidos", { unresolvedCount: instance.unresolvedCount })}
         </p>
       </div>
       {!fromMe && (
@@ -901,7 +900,7 @@ function SharedInstanceCard({ instance, fromMe }: { instance: SharedInstance; fr
           ) : (
             <Download className="h-3 w-3" />
           )}
-          {state === "installing" ? "Instalando…" : state === "done" ? "Instalada" : "Instalar"}
+          {state === "installing" ? t("Instalando…") : state === "done" ? t("Instalada") : t("Instalar")}
         </motion.button>
       )}
     </div>
@@ -955,11 +954,11 @@ export function SharedContentCard({
       } else {
         await downloadInstanceFile(targetId, `${content.category}/${fileName}`, url, sha1);
       }
-      notify.success(`${content.displayName} instalado en ${targetName}.`);
+      notify.success(t("{displayName} instalado en {targetName}.", { displayName: content.displayName, targetName }));
       onInstalled();
       setShowPicker(false);
     } catch (e: any) {
-      toast.error(e?.message || "Error al instalar.");
+      toast.error(e?.message || t("Error al instalar."));
     } finally {
       setInstalling(false);
     }
@@ -974,9 +973,9 @@ export function SharedContentCard({
           content.fileName,
           { kind: "chat", username: senderUsername }
         );
-        toast.success(alreadySaved ? "Ya estaba en tu galería." : "Guardada en tu galería.");
+        toast.success(alreadySaved ? t("Ya estaba en tu galería.") : t("Guardada en tu galería."));
       } catch (e: any) {
-        toast.error(e?.message || "No se pudo guardar la imagen.");
+        toast.error(e?.message || t("No se pudo guardar la imagen."));
       } finally {
         setInstalling(false);
       }
@@ -987,10 +986,10 @@ export function SharedContentCard({
       try {
         const base64 = await fetchAsBase64(content.downloadUrl);
         await saveToSkinLibrary(content.displayName, content.skinVariant ?? "classic", base64);
-        notify.success(`${content.displayName} instalado.`);
+        notify.success(t("{displayName} instalado.", { displayName: content.displayName }));
         onInstalled();
       } catch (e: any) {
-        toast.error(e?.message || "Error al instalar.");
+        toast.error(e?.message || t("Error al instalar."));
       } finally {
         setInstalling(false);
       }
@@ -1065,13 +1064,13 @@ export function SharedContentCard({
           )}
           {isScreenshot
             ? installed
-              ? "En tu galería"
-              : "Guardar en galería"
+              ? t("En tu galería")
+              : t("Guardar en galería")
             : isOneClick
             ? installed
-              ? "Volver a descargar"
-              : "Descargar"
-            : "Instalar"}
+              ? t("Volver a descargar")
+              : t("Descargar")
+            : t("Instalar")}
         </motion.button>
         <AnimatePresence>
           {showPicker && (
@@ -1089,7 +1088,7 @@ export function SharedContentCard({
               ) : compatible !== null ? (
                 compatible.length === 0 ? (
                   <p className="text-[10px] text-muted-foreground px-2.5 py-2 text-left">
-                    No se encontró ninguna instancia compatible (versión de Minecraft / loader).
+                    {t("No se encontró ninguna instancia compatible (versión de Minecraft / loader).")}
                   </p>
                 ) : (
                   compatible.map((c) => (
@@ -1113,10 +1112,10 @@ export function SharedContentCard({
               ) : (
                 <>
                   <p className="text-[9px] text-muted-foreground px-2.5 pt-1.5 pb-1 text-left">
-                    No se detectó compatibilidad — elige dónde instalarlo:
+                    {t("No se detectó compatibilidad — elige dónde instalarlo:")}
                   </p>
                   {allMyInstances.length === 0 ? (
-                    <p className="text-[10px] text-muted-foreground px-2.5 py-2 text-left">No tienes ninguna instancia.</p>
+                    <p className="text-[10px] text-muted-foreground px-2.5 py-2 text-left">{t("No tienes ninguna instancia.")}</p>
                   ) : (
                     allMyInstances.map((p) => (
                       <button
@@ -1175,7 +1174,7 @@ function ScreenshotCard({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        title="Ver a tamaño completo"
+        title={t("Ver a tamaño completo")}
         className="relative block w-full overflow-hidden rounded-xl bg-black/30 aspect-video"
       >
         {preview ? (
@@ -1214,7 +1213,7 @@ function ScreenshotCard({
         ) : (
           <ImagePlus className="h-3 w-3" />
         )}
-        {saved ? "En tu galería" : "Agregar a galería"}
+        {saved ? t("En tu galería") : t("Agregar a galería")}
       </motion.button>
       <ImageLightbox
         image={open ? { src: fullFailed ? content.iconUrl || content.downloadUrl : content.downloadUrl, title: content.displayName } : null}

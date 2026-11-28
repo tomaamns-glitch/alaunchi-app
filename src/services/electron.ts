@@ -1,6 +1,7 @@
 import { toast } from "@/lib/toast";
 import type { SnapshotManifest } from "./github";
 
+import { t } from "@/i18n";
 const eAPI = (window as any).electronAPI;
 export const isElectron = !!eAPI;
 
@@ -102,6 +103,19 @@ export async function writeSettings(settings: Record<string, any>): Promise<void
   if (isElectron) await eAPI.writeSettings(settings);
 }
 
+/** The app's language as main has it (settings.json `language`). The renderer
+ *  normally reads it through src/i18n (getLanguage), which takes it straight
+ *  from the preload — not from here, to keep i18n free of this module. */
+export function getAppLanguage(): "es" | "en" | "ja" {
+  return eAPI?.language === "en" || eAPI?.language === "ja" ? eAPI.language : "es";
+}
+
+/** Saves the language; main's own texts (tray, dialogs…) switch right away.
+ *  Use src/i18n setLanguage, which also reloads the window. */
+export async function setAppLanguage(lang: "es" | "en" | "ja"): Promise<void> {
+  if (isElectron) await eAPI.setLanguage(lang);
+}
+
 export const DEFAULT_OVERLAY_SHORTCUT = "F10";
 
 export interface OverlayState {
@@ -171,6 +185,13 @@ export async function listInstanceFiles(modpackId: string): Promise<InstanceFile
   return eAPI.listInstanceFiles({ modpackId });
 }
 
+/** CurseForge fingerprints (murmur2) of content files, by path. Disabled mods
+ *  go by their enabled name. Missing/unreadable files are left out. */
+export async function curseForgeFingerprints(modpackId: string, paths: string[]): Promise<Record<string, number>> {
+  if (!isElectron || paths.length === 0) return {};
+  return eAPI.curseForgeFingerprints({ modpackId, paths });
+}
+
 export async function deleteInstanceFile(modpackId: string, path: string): Promise<void> {
   if (isElectron) await eAPI.deleteInstanceFile({ modpackId, path });
 }
@@ -197,11 +218,11 @@ export async function updateInstanceFile(
 /** Downloads a brand-new file into the instance (no existing file to replace). */
 /** Renames an emote or schematic (extension kept). Returns the new relative path. */
 export async function renameInstanceFile(modpackId: string, path: string, newName: string): Promise<string> {
-  if (!isElectron) throw new Error("Solo disponible en la app de escritorio.");
+  if (!isElectron) throw new Error(t("Solo disponible en la app de escritorio."));
   try {
     return (await eAPI.renameInstanceFile({ modpackId, path, newName })).path;
   } catch (e: any) {
-    throw new Error(e?.message?.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") || "No se pudo renombrar.");
+    throw new Error(e?.message?.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") || t("No se pudo renombrar."));
   }
 }
 
@@ -213,7 +234,7 @@ export async function downloadInstanceFile(modpackId: string, path: string, url:
  *  `added: false` = that address was already in the list. Throws if the
  *  instance is open — Minecraft would overwrite the file when closing. */
 export async function addServerToInstance(modpackId: string, name: string, ip: string): Promise<{ added: boolean }> {
-  if (!isElectron) throw new Error("Solo disponible en la app de escritorio.");
+  if (!isElectron) throw new Error(t("Solo disponible en la app de escritorio."));
   return eAPI.addServerToInstance({ modpackId, name, ip });
 }
 
@@ -234,7 +255,7 @@ export async function pingServer(address: string): Promise<ServerStatus> {
 /** Reads a file already inside an instance as base64 — used to upload the
  *  sender's own copy when sharing content in chat. */
 export async function readInstanceFile(modpackId: string, path: string): Promise<string> {
-  if (!isElectron) throw new Error("Solo disponible en la app de escritorio.");
+  if (!isElectron) throw new Error(t("Solo disponible en la app de escritorio."));
   const { base64 } = await eAPI.readInstanceFile({ modpackId, path });
   return base64;
 }
@@ -256,7 +277,7 @@ export interface CreateInstanceInput {
 /** Creates a brand-new local instance (not backed by any GitHub catalog) and
  *  writes its alaunchi-meta.json — mirrors the shape mc:get-installed-modpacks reads. */
 export async function createInstance(input: CreateInstanceInput): Promise<Record<string, any>> {
-  if (!isElectron) throw new Error("Solo disponible en la app de escritorio.");
+  if (!isElectron) throw new Error(t("Solo disponible en la app de escritorio."));
   const meta = await eAPI.createInstance(input);
   prepareInstanceInBackground(meta);
   return meta;
@@ -286,17 +307,17 @@ export function prepareInstanceInBackground(
     .catch((e: any) => {
       // Nothing is lost: the first "Jugar" downloads what's missing and retries.
       const why = String(e?.message || "").replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
-      toast.error(`No se pudo preparar ${meta.name || "la instancia"} (se reintentará al jugar).`, { description: why || undefined });
+      toast.error(t("No se pudo preparar {value} (se reintentará al jugar).", { value: meta.name || t("la instancia") }), { description: why || undefined });
     });
 }
 
 /** Copies a private instance (all its files) under a new name. Returns the new meta. */
 export async function duplicateInstance(id: string, name: string, markAsCopy: boolean): Promise<Record<string, any>> {
-  if (!isElectron) throw new Error("Solo disponible en la app de escritorio.");
+  if (!isElectron) throw new Error(t("Solo disponible en la app de escritorio."));
   try {
     return await eAPI.duplicateInstance({ id, name, markAsCopy });
   } catch (e: any) {
-    throw new Error(e?.message?.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") || "No se pudo duplicar la instancia.");
+    throw new Error(e?.message?.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") || t("No se pudo duplicar la instancia."));
   }
 }
 
@@ -306,7 +327,7 @@ export async function duplicateInstance(id: string, name: string, markAsCopy: bo
  *  stops appearing anywhere in the app but its folder (mods, saves, config)
  *  stays on disk untouched; without it, the whole folder is deleted. */
 export async function deleteInstance(id: string, keepFiles?: boolean): Promise<void> {
-  if (!isElectron) throw new Error("Solo disponible en la app de escritorio.");
+  if (!isElectron) throw new Error(t("Solo disponible en la app de escritorio."));
   await eAPI.deleteInstance({ id, keepFiles });
 }
 
@@ -551,7 +572,7 @@ export function onAppUpdateReady(callback: (info: { version: string | null }) =>
 /** Closes the launcher, runs the installer and reopens it. Refused (with the
  *  reason) while Minecraft or a modpack install is running. */
 export async function installAppUpdate(): Promise<{ ok: boolean; reason?: string }> {
-  if (!isElectron) return { ok: false, reason: "Solo en la app de escritorio." };
+  if (!isElectron) return { ok: false, reason: t("Solo en la app de escritorio.") };
   return eAPI.installAppUpdate();
 }
 
@@ -691,13 +712,13 @@ export async function diagnoseCrash(opts: {
   mcVersion?: string;
   loaderType?: string;
 }): Promise<CrashDiagnosis> {
-  if (!isElectron) throw new Error("Solo disponible en la app de escritorio.");
+  if (!isElectron) throw new Error(t("Solo disponible en la app de escritorio."));
   return eAPI.diagnoseCrash(opts);
 }
 
 /** Every fix except "repair-files", which reinstalls through the snapshot flow in the renderer. */
 export async function applyCrashFix(modpackId: string, fix: CrashFix): Promise<{ success: boolean; done?: number }> {
-  if (!isElectron) throw new Error("Solo disponible en la app de escritorio.");
+  if (!isElectron) throw new Error(t("Solo disponible en la app de escritorio."));
   return eAPI.applyCrashFix({ modpackId, fix });
 }
 
@@ -754,7 +775,7 @@ export async function chooseCurseForgeFolder(): Promise<{ canceled: boolean; ins
 }
 
 export async function importCurseForgeInstance(folder: string): Promise<{ id: string; name: string }> {
-  if (!isElectron) throw new Error("Solo disponible en la app de escritorio.");
+  if (!isElectron) throw new Error(t("Solo disponible en la app de escritorio."));
   const meta = await eAPI.importCurseForgeInstance({ folder });
   prepareInstanceInBackground(meta);
   return meta;
@@ -786,7 +807,7 @@ export async function installModrinthModpack(args: {
   versionId: string;
   versionNumber: string;
 }): Promise<{ id: string; name: string }> {
-  if (!isElectron) throw new Error("Solo disponible en la app de escritorio.");
+  if (!isElectron) throw new Error(t("Solo disponible en la app de escritorio."));
   const meta = await eAPI.installModrinthModpack(args);
   prepareInstanceInBackground(meta);
   return meta;
@@ -803,7 +824,7 @@ export async function changeModrinthModpackVersion(args: {
   versionId: string;
   versionNumber: string;
 }): Promise<Record<string, any>> {
-  if (!isElectron) throw new Error("Solo disponible en la app de escritorio.");
+  if (!isElectron) throw new Error(t("Solo disponible en la app de escritorio."));
   return eAPI.changeModrinthModpackVersion(args);
 }
 
@@ -823,6 +844,6 @@ export async function updateInstanceSettings(args: {
   maxMemoryMb?: number | null;
   resetOverrides?: boolean;
 }): Promise<Record<string, any>> {
-  if (!isElectron) throw new Error("Solo disponible en la app de escritorio.");
+  if (!isElectron) throw new Error(t("Solo disponible en la app de escritorio."));
   return eAPI.updateInstanceSettings(args);
 }

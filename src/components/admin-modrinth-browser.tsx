@@ -20,6 +20,7 @@ import {
   versionLabel,
 } from "@/lib/admin-modrinth";
 
+import { t, tn } from "@/i18n";
 /** What's already in the update for a Modrinth project (to show "ya incluido"
  *  and turn "Añadir" into "Cambiar a esta versión"). */
 export interface PresentProject {
@@ -29,9 +30,9 @@ export interface PresentProject {
 }
 
 const CATEGORIES: { id: AdminContentCategory; label: string; icon: typeof Package }[] = [
-  { id: "mods", label: "Mods", icon: Package },
-  { id: "shaderpacks", label: "Shaders", icon: Sparkles },
-  { id: "resourcepacks", label: "Texturas", icon: ImageIcon },
+  { id: "mods", label: t("Mods"), icon: Package },
+  { id: "shaderpacks", label: t("Shaders"), icon: Sparkles },
+  { id: "resourcepacks", label: t("Texturas"), icon: ImageIcon },
 ];
 
 const VERSION_TYPE_LABEL: Record<ModrinthUpdate["versionType"], string> = {
@@ -111,11 +112,11 @@ export function AdminModrinthBrowser({
         <DialogHeader className="px-5 pt-4 pb-3 border-b border-white/5 shrink-0">
           <DialogTitle className="text-white flex items-center gap-2">
             <ModrinthGlyph className="h-5 w-5 text-[#1bd96a]" />
-            Añadir desde Modrinth
+            {t("Añadir desde Modrinth")}
           </DialogTitle>
           <DialogDescription className="text-xs">
-            Solo se muestra contenido compatible con Minecraft {target.minecraftVersion}
-            {isVanilla ? "" : ` y ${target.loader}`}. Lo que añadas se sube con la próxima actualización.
+            {t("Solo se muestra contenido compatible con Minecraft {minecraftVersion}", { minecraftVersion: target.minecraftVersion })}
+            {t("{value}. Lo que añadas se sube con la próxima actualización.", { value: isVanilla ? "" : ` y ${target.loader}` })}
           </DialogDescription>
         </DialogHeader>
 
@@ -132,7 +133,7 @@ export function AdminModrinthBrowser({
                       type="button"
                       disabled={disabled}
                       onClick={() => setCategory(c.id)}
-                      title={disabled ? "Un modpack vanilla no lleva mods" : undefined}
+                      title={disabled ? t("Un modpack vanilla no lleva mods") : undefined}
                       className={cn(
                         "flex-1 flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-semibold transition-colors disabled:opacity-40",
                         category === c.id ? "bg-accent text-accent-foreground" : "text-gray-300 hover:bg-white/5"
@@ -150,7 +151,7 @@ export function AdminModrinthBrowser({
                   autoFocus
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder={`Buscar ${CATEGORIES.find((c) => c.id === category)!.label.toLowerCase()}...`}
+                  placeholder={t("Buscar {toLowerCase}...", { toLowerCase: CATEGORIES.find((c) => c.id === category)!.label.toLowerCase() })}
                   className="h-8 pl-8 text-sm bg-background/50 border-white/10"
                 />
               </div>
@@ -163,12 +164,12 @@ export function AdminModrinthBrowser({
                 </div>
               ) : hits.length === 0 ? (
                 <p className="text-xs text-muted-foreground text-center py-10 px-4">
-                  No hay resultados compatibles{debouncedQuery ? ` para "${debouncedQuery}"` : ""}.
+                  {(debouncedQuery ? t("No hay resultados compatibles para «{debouncedQuery}».", { debouncedQuery }) : t("No hay resultados compatibles."))}
                 </p>
               ) : (
                 <>
                   {!debouncedQuery && (
-                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground px-1.5 pt-1">Más descargados</p>
+                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground px-1.5 pt-1">{t("Más descargados")}</p>
                   )}
                   {hits.map((hit) => {
                     const inPack = present.get(hit.projectId);
@@ -190,7 +191,7 @@ export function AdminModrinthBrowser({
                             <p className="text-sm font-semibold text-gray-100 truncate">{hit.title}</p>
                             {inPack && (
                               <span className="shrink-0 text-[9px] font-bold uppercase text-accent" title={versionLabel(inPack.versionNumber)}>
-                                Incluido
+                                {t("Incluido")}
                               </span>
                             )}
                           </div>
@@ -211,7 +212,7 @@ export function AdminModrinthBrowser({
                       disabled={searching}
                       onClick={() => runSearch(hits.length)}
                     >
-                      {searching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Cargar más"}
+                      {searching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : t("Cargar más")}
                     </Button>
                   )}
                 </>
@@ -249,7 +250,7 @@ export function AdminModrinthBrowser({
                   className="h-full flex flex-col items-center justify-center gap-2 text-muted-foreground px-8 text-center"
                 >
                   <ModrinthGlyph className="h-10 w-10 opacity-30" />
-                  <p className="text-sm">Elige algo de la lista para ver sus versiones y dependencias.</p>
+                  <p className="text-sm">{t("Elige algo de la lista para ver sus versiones y dependencias.")}</p>
                 </motion.div>
               )}
             </AnimatePresence>
@@ -325,19 +326,19 @@ function ProjectDetail({
       const main = await downloadVersion(version, category, { projectId: hit.projectId, title: hit.title, iconUrl: hit.iconUrl });
       let extra: ModrinthDownload[] = [];
       if (withDeps && addableDeps.length > 0) {
-        setBusy(`Descargando dependencias (${addableDeps.length})...`);
+        setBusy(t("Descargando dependencias ({addableDepsCount})...", { addableDepsCount: addableDeps.length }));
         extra = await downloadDependencies(addableDeps);
       }
       onAdd([main, ...extra]);
       toast.success(
         extra.length > 0
-          ? `${hit.title} y ${extra.length} dependencia${extra.length !== 1 ? "s" : ""} añadidos a la actualización.`
+          ? tn(extra.length, "{title} y {n} dependencia añadidos a la actualización.", "{title} y {n} dependencias añadidos a la actualización.", { title: hit.title })
           : inPack
-            ? `${hit.title} cambiado a ${version.versionNumber}.`
-            : `${hit.title} añadido a la actualización.`
+            ? t("{title} cambiado a {versionNumber}.", { title: hit.title, versionNumber: version.versionNumber })
+            : t("{title} añadido a la actualización.", { title: hit.title })
       );
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo descargar.");
+      toast.error(e?.message || t("No se pudo descargar."));
     } finally {
       setBusy(null);
     }
@@ -354,7 +355,7 @@ function ProjectDetail({
             <p className="text-xs text-muted-foreground mt-1 line-clamp-3 select-text">{hit.description}</p>
             <p className="text-[11px] text-muted-foreground/70 mt-1.5">
               <Download className="inline h-3 w-3 -mt-px mr-1" />
-              {formatCount(hit.downloads)} descargas
+              {t("{downloads} descargas", { downloads: formatCount(hit.downloads) })}
             </p>
           </div>
         </div>
@@ -362,16 +363,16 @@ function ProjectDetail({
 
       <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-5">
         <section className="space-y-1.5">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Versión</p>
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{t("Versión")}</p>
           {versions === null ? (
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Buscando versiones compatibles...
+              <Loader2 className="h-3.5 w-3.5 animate-spin" /> {t("Buscando versiones compatibles...")}
             </div>
           ) : versions.length === 0 ? (
             <p className="flex items-center gap-1.5 text-xs text-amber-400">
               <AlertTriangle className="h-3.5 w-3.5" />
-              No tiene ninguna versión para Minecraft {target.minecraftVersion}
-              {category === "mods" ? ` con ${target.loader}` : ""}.
+              {t("No tiene ninguna versión para Minecraft {minecraftVersion}", { minecraftVersion: target.minecraftVersion })}
+              {category === "mods" ? t(" con {loader}", { loader: target.loader }) : ""}.
             </p>
           ) : (
             <select
@@ -382,7 +383,7 @@ function ProjectDetail({
               {versions.map((v) => (
                 <option key={v.versionId} value={v.versionId}>
                   {v.versionNumber} · {VERSION_TYPE_LABEL[v.versionType]} · {new Date(v.datePublished).toLocaleDateString()}
-                  {inPack?.versionId === v.versionId ? " (la que tienes)" : ""}
+                  {inPack?.versionId === v.versionId ? t(" (la que tienes)") : ""}
                 </option>
               ))}
             </select>
@@ -394,8 +395,7 @@ function ProjectDetail({
           )}
           {inPack && (
             <p className="text-[11px] text-accent">
-              Ya está en la actualización ({versionLabel(inPack.versionNumber)}).
-              {!sameVersion && version ? " Al añadir esta versión se reemplaza la anterior." : ""}
+              {t("Ya está en la actualización ({versionNumber}).", { versionNumber: versionLabel(inPack.versionNumber) }) + (!sameVersion && version ? " " + t("Al añadir esta versión se reemplaza la anterior.") : "")}
             </p>
           )}
         </section>
@@ -403,18 +403,18 @@ function ProjectDetail({
         {category === "mods" && version && (
           <section className="space-y-2">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1.5">
-              <Link2 className="h-3 w-3" /> Dependencias necesarias
+              <Link2 className="h-3 w-3" /> {t("Dependencias necesarias")}
             </p>
             {deps === null ? (
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Comprobando dependencias...
+                <Loader2 className="h-3.5 w-3.5 animate-spin" /> {t("Comprobando dependencias...")}
               </div>
             ) : deps.length === 0 ? (
               <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <Check className="h-3.5 w-3.5 text-accent" />
                 {version.dependencies.some((d) => d.dependencyType === "required")
-                  ? "Todas sus dependencias ya están en la actualización."
-                  : "No necesita ninguna dependencia."}
+                  ? t("Todas sus dependencias ya están en la actualización.")
+                  : t("No necesita ninguna dependencia.")}
               </p>
             ) : (
               <>
@@ -428,8 +428,8 @@ function ProjectDetail({
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-medium text-gray-100 truncate">{d.title}</p>
                         <p className="text-[10px] text-muted-foreground truncate">
-                          {d.version ? versionLabel(d.version.versionNumber) : "Sin versión compatible"}
-                          {d.requiredBy.some((t) => t !== hit.title) ? ` · la necesita ${d.requiredBy.join(", ")}` : ""}
+                          {d.version ? versionLabel(d.version.versionNumber) : t("Sin versión compatible")}
+                          {d.requiredBy.some((t) => t !== hit.title) ? t(" · la necesita {join}", { join: d.requiredBy.join(", ") }) : ""}
                         </p>
                       </div>
                       {!d.version && <AlertTriangle className="h-3.5 w-3.5 text-amber-400 shrink-0" />}
@@ -439,13 +439,12 @@ function ProjectDetail({
                 {addableDeps.length > 0 && (
                   <label className="flex items-center gap-2 text-xs text-gray-200 cursor-pointer select-none">
                     <Checkbox checked={withDeps} onCheckedChange={(v) => setWithDeps(v === true)} />
-                    Añadir también {addableDeps.length === 1 ? "esta dependencia" : `estas ${addableDeps.length} dependencias`}
+                    {tn(addableDeps.length, "Añadir también esta dependencia", "Añadir también estas {n} dependencias")}
                   </label>
                 )}
                 {unavailableDeps.length > 0 && (
                   <p className="text-[11px] text-amber-400 leading-snug">
-                    {unavailableDeps.map((d) => d.title).join(", ")} no tiene{unavailableDeps.length > 1 ? "n" : ""} versión para
-                    esta versión de Minecraft/loader: el mod podría no arrancar.
+                    {tn(unavailableDeps.length, "{join} no tiene versión para esta versión de Minecraft/loader: el mod podría no arrancar.", "{join} no tienen versión para esta versión de Minecraft/loader: el mod podría no arrancar.", { join: unavailableDeps.map((d) => d.title).join(", ") })}
                   </p>
                 )}
               </>
@@ -466,12 +465,12 @@ function ProjectDetail({
             </>
           ) : sameVersion ? (
             <>
-              <Check className="mr-2 h-4 w-4" /> Ya incluida
+              <Check className="mr-2 h-4 w-4" /> {t("Ya incluida")}
             </>
           ) : inPack ? (
-            "Cambiar a esta versión"
+            t("Cambiar a esta versión")
           ) : (
-            "Añadir a la actualización"
+            t("Añadir a la actualización")
           )}
         </Button>
       </div>

@@ -14,6 +14,7 @@ import {
 import { onInstanceCrashed, type InstanceCrashEvent } from "@/services/electron";
 import { CRASHES_BEFORE_ASKING, openCrashDiagnosis, useCrashDiagnosis } from "@/lib/crash-diagnosis";
 
+import { t } from "@/i18n";
 // Only loaded once someone actually opens a diagnosis.
 const CrashDiagnosisDialog = lazy(() => import("@/components/crash-diagnosis-dialog"));
 
@@ -54,9 +55,9 @@ export function CrashWatcher() {
           setAsk(e);
           return;
         }
-        toast.error(`${e.name} se ha cerrado por un error`, {
+        toast.error(t("{name} se ha cerrado por un error", { name: e.name }), {
           description: e.lastDescription || e.lastReason,
-          action: { label: "Diagnosticar", onClick: diagnose },
+          action: { label: t("Diagnosticar"), onClick: diagnose },
           duration: 10000,
         });
       }),
@@ -70,11 +71,10 @@ export function CrashWatcher() {
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2">
               <Stethoscope className="h-5 w-5 text-accent" />
-              {ask?.name} ha crasheado {ask?.consecutive} veces seguidas
+              {t("{name} ha crasheado {consecutive} veces seguidas", { name: ask?.name, consecutive: ask?.consecutive })}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {ask?.lastDescription || ask?.lastReason}. ¿Quieres que ALaunchi revise los informes de error, los mods y los
-              archivos de la instancia para buscar la causa? No se cambia nada sin que lo confirmes.
+              {t("{value}. ¿Quieres que ALaunchi revise los informes de error, los mods y los archivos de la instancia para buscar la causa? No se cambia nada sin que lo confirmes.", { value: ask?.lastDescription || ask?.lastReason })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -83,7 +83,7 @@ export function CrashWatcher() {
                 if (ask) dismissStreak(`${ask.modpackId}:${ask.streakStartedAt}`);
               }}
             >
-              Ahora no
+              {t("Ahora no")}
             </AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
@@ -93,7 +93,7 @@ export function CrashWatcher() {
                 }
               }}
             >
-              Hacer diagnóstico
+              {t("Hacer diagnóstico")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

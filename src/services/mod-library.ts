@@ -4,6 +4,7 @@ import { rtdb } from "@/lib/firebase";
 import { uploadSharedContent } from "@/services/content-share";
 import type { ModrinthMatch, ModrinthProjectDetail, ModrinthUpdate } from "@/services/modrinth";
 
+import { t } from "@/i18n";
 // Our own mod library ("Biblioteca de mods"): mods made by the group, published
 // by one person and installable by every ALaunchi user from the instance manager.
 //
@@ -142,7 +143,7 @@ export async function uploadLibraryBuild(
   loader: LibraryLoader,
   modVersion: string
 ): Promise<LibraryBuild> {
-  if (!file.name.toLowerCase().endsWith(".jar")) throw new Error("El archivo tiene que ser un .jar.");
+  if (!file.name.toLowerCase().endsWith(".jar")) throw new Error(t("El archivo tiene que ser un .jar."));
   const bytes = new Uint8Array(await file.arrayBuffer());
   const sha1 = await sha1Hex(bytes);
   const downloadUrl = await uploadSharedContent(bytesToBase64(bytes), sha1);
@@ -185,7 +186,7 @@ export function imageFileToIconDataUrl(file: File): Promise<string> {
     const img = new Image();
     img.onerror = () => {
       URL.revokeObjectURL(url);
-      reject(new Error("Imagen no válida."));
+      reject(new Error(t("Imagen no válida.")));
     };
     img.onload = () => {
       URL.revokeObjectURL(url);
@@ -193,7 +194,7 @@ export function imageFileToIconDataUrl(file: File): Promise<string> {
       canvas.width = ICON_SIZE;
       canvas.height = ICON_SIZE;
       const ctx = canvas.getContext("2d");
-      if (!ctx) return reject(new Error("No se pudo procesar la imagen."));
+      if (!ctx) return reject(new Error(t("No se pudo procesar la imagen.")));
       const side = Math.min(img.width, img.height);
       ctx.imageSmoothingQuality = "high";
       ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, ICON_SIZE, ICON_SIZE);

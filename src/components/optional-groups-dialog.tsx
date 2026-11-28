@@ -7,6 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import type { OptionalGroup, OptionalGroupOption, SnapshotManifest } from "@/services/github";
 import type { OptionalGroupChoice } from "@/services/electron";
 
+import { t, tn } from "@/i18n";
 // First-install picker for an online instance's optional groups (admin →
 // Contenido adicional). Mounted once in App.tsx; any install path awaits
 // askOptionalGroups() before calling installSnapshot.
@@ -98,7 +99,7 @@ function ModCount({ paths }: { paths: string[] }) {
   return (
     <span className="text-[11px] text-muted-foreground flex items-center gap-1">
       <Package className="h-3 w-3" />
-      {paths.length} mod{paths.length === 1 ? "" : "s"}
+      {tn(paths.length, "{n} mod", "{n} mods")}
     </span>
   );
 }
@@ -148,7 +149,7 @@ function ModChips({ paths }: { paths: string[] }) {
           }}
           className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-accent hover:bg-accent/10 transition-colors"
         >
-          {all ? "Ver menos" : `+${names.length - MODS_SHOWN} más`}
+          {all ? t("Ver menos") : t("+{value} más", { value: names.length - MODS_SHOWN })}
         </button>
       )}
     </div>
@@ -197,15 +198,14 @@ export function OptionalGroupsDialog() {
             <span className="h-8 w-8 shrink-0 rounded-md bg-accent/15 text-accent flex items-center justify-center shadow-[0_0_14px_hsl(var(--accent)/0.25)]">
               <Layers className="h-4 w-4" />
             </span>
-            <DialogTitle className="text-white truncate">Contenido opcional de {request.packName}</DialogTitle>
+            <DialogTitle className="text-white truncate">{t("Contenido opcional de {packName}", { packName: request.packName })}</DialogTitle>
           </div>
           <DialogDescription className="text-left">
-            {request.selectable.length > 0 && request.groups.length > 0
-              ? "Elige una opción en cada apartado y marca los extras que quieras, o instálalo todo."
+            {t("{value} El resto del modpack se instala igual.", { value: request.selectable.length > 0 && request.groups.length > 0
+              ? t("Elige una opción en cada apartado y marca los extras que quieras, o instálalo todo.")
               : request.selectable.length > 0
-                ? "Elige una opción en cada apartado."
-                : "Este modpack trae grupos de mods opcionales. Elige los que quieras, o instálalo todo."}{" "}
-            El resto del modpack se instala igual.
+                ? t("Elige una opción en cada apartado.")
+                : t("Este modpack trae grupos de mods opcionales. Elige los que quieras, o instálalo todo.") })}
           </DialogDescription>
         </DialogHeader>
 
@@ -221,7 +221,7 @@ export function OptionalGroupsDialog() {
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-accent">{g.name}</p>
                 {!picks[g.id] && (
                   <span className="ml-auto rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
-                    Elige una
+                    {t("Elige una")}
                   </span>
                 )}
               </div>
@@ -260,7 +260,7 @@ export function OptionalGroupsDialog() {
           ))}
 
           {request.groups.length > 0 && request.selectable.length > 0 && (
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground pt-1">Extras</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground pt-1">{t("Extras")}</p>
           )}
           {request.groups.map((g) => {
             const checked = selected.has(g.id);
@@ -296,7 +296,7 @@ export function OptionalGroupsDialog() {
                 disabled={missingPick}
                 onClick={() => finish({ all: true, selected: request.groups.map((g) => g.id), options })}
               >
-                Instalar todo
+                {t("Instalar todo")}
               </Button>
             )}
             <Button
@@ -308,7 +308,7 @@ export function OptionalGroupsDialog() {
                   : finish({ all: true, selected: [], options })
               }
             >
-              Instalar lo elegido
+              {t("Instalar lo elegido")}
             </Button>
           </div>
         </DialogFooter>

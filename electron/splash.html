@@ -338,6 +338,14 @@
 
   <script src="splash-effects.js"></script>
   <script>
+    // Language: main passes ?lang=es|en|ja (settings.json `language`, see i18n.js).
+    // L("texto", "text", "テキスト") picks the one for it.
+    const SPLASH_LANG = ["en", "ja"].includes(new URLSearchParams(location.search).get("lang"))
+      ? new URLSearchParams(location.search).get("lang")
+      : "es";
+    const L = (es, en, ja) => (SPLASH_LANG === "ja" ? ja : SPLASH_LANG === "en" ? en : es);
+    document.documentElement.lang = SPLASH_LANG;
+    document.getElementById("statusText").textContent = L("Cargando", "Loading", "読み込み中");
     // Background. If WebGL2 isn't there the splash keeps its plain background.
     try {
       window.mountGradientWaves?.(document.getElementById("waves"), {
@@ -477,7 +485,7 @@
       }
 
       // "Felices fiestas" under the wordmark.
-      const tagline = params.get("santa") === "1" ? "¡Feliz Navidad!" : "Felices fiestas";
+      const tagline = params.get("santa") === "1" ? L("¡Feliz Navidad!", "Merry Christmas!", "メリークリスマス！") : L("Felices fiestas", "Happy holidays", "ハッピーホリデー");
       document.querySelector(".brand").insertAdjacentHTML("beforeend", '<div class="tagline">' + tagline + "</div>");
 
 
@@ -539,7 +547,7 @@
     (function reyes() {
       if (new URLSearchParams(location.search).get("reyes") !== "1") return;
       document.body.classList.add("reyes");
-      document.querySelector(".brand").insertAdjacentHTML("beforeend", '<div class="tagline">¡Felices Reyes!</div>');
+      document.querySelector(".brand").insertAdjacentHTML("beforeend", '<div class="tagline">' + L("¡Felices Reyes!", "Happy Three Kings' Day!", "東方の三博士の日おめでとう！") + "</div>");
       const band = document.createElement("div");
       band.className = "reyes-band";
       band.innerHTML = `<svg viewBox="0 0 420 150" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
@@ -816,15 +824,15 @@
       ball?.setColor?.(updating ? BALL_ORANGE : BALL_BLUE, 1.4);
       document.body.classList.toggle("updating", updating);
       if (data.state === "updating") {
-        statusText.textContent = "Actualizando";
+        statusText.textContent = L("Actualizando", "Updating", "アップデート中");
         statusPercent.textContent = data.percent ? Math.round(data.percent) + "%" : "";
       } else if (data.state === "installing") {
         // The window closes right after this while the installer runs, and the
         // launcher reopens on its own — say so, so the gap isn't a surprise.
-        statusText.textContent = "Instalando actualización";
-        statusPercent.textContent = "ALaunchi se abrirá solo en unos segundos";
+        statusText.textContent = L("Instalando actualización", "Installing update", "アップデートをインストール中");
+        statusPercent.textContent = L("ALaunchi se abrirá solo en unos segundos", "ALaunchi will reopen by itself in a few seconds", "数秒後に ALaunchi が自動で再起動します");
       } else {
-        statusText.textContent = "Cargando";
+        statusText.textContent = L("Cargando", "Loading", "読み込み中");
         statusPercent.textContent = "";
       }
     };

@@ -4,6 +4,7 @@ import { EmoteViewer } from "@/components/emote-viewer";
 import type { ParsedEmote } from "@/lib/emotecraft";
 import type { EmoteFile } from "@/services/electron";
 
+import { t, localeTag } from "@/i18n";
 interface EmotePreviewDialogProps {
   /** The emote file picked in the list; null closes the dialog. */
   emote: EmoteFile | null;
@@ -17,7 +18,7 @@ const VIEWER_W = 512;
 const VIEWER_H = 400;
 
 function seconds(ticks: number): string {
-  return `${(ticks / 20).toLocaleString("es-ES", { maximumFractionDigits: 1 })} s`;
+  return `${(ticks / 20).toLocaleString(localeTag(), { maximumFractionDigits: 1 })} s`;
 }
 
 /** Emote packs often store translation keys ("translate:spemotes.…") that
@@ -33,7 +34,7 @@ export function EmotePreviewDialog({ emote, data, skinUrl, onClose }: EmotePrevi
   const icon = data?.iconDataUrl ?? (emote?.thumbnailBase64 ? `data:image/png;base64,${emote.thumbnailBase64}` : null);
   const title = emote?.displayName || readable(data?.name) || "Emote";
   const author = readable(data?.author);
-  const subtitle = [author && `por ${author}`, readable(data?.description)].filter(Boolean).join(" · ");
+  const subtitle = [author && t("por {author}", { author }), readable(data?.description)].filter(Boolean).join(" · ");
 
   return (
     <Dialog open={!!emote} onOpenChange={(open) => !open && onClose()}>
@@ -58,7 +59,7 @@ export function EmotePreviewDialog({ emote, data, skinUrl, onClose }: EmotePrevi
                   <>
                     <span className="inline-flex items-center gap-1 rounded-full bg-accent/15 px-2 py-0.5 text-[10px] font-semibold text-accent shrink-0">
                       {data.isLoop && <Repeat className="h-2.5 w-2.5" />}
-                      {data.isLoop ? "En bucle" : "Una vez"}
+                      {data.isLoop ? t("En bucle") : t("Una vez")}
                     </span>
                     <span className="text-[11px] text-muted-foreground shrink-0">
                       {seconds(data.isLoop ? data.endTick + 1 : data.stopTick)}
@@ -84,7 +85,7 @@ export function EmotePreviewDialog({ emote, data, skinUrl, onClose }: EmotePrevi
               style={{ width: VIEWER_W, height: VIEWER_H }}
             >
               <Loader2 className="h-7 w-7 animate-spin text-accent" />
-              <span className="text-xs">Cargando vista previa…</span>
+              <span className="text-xs">{t("Cargando vista previa…")}</span>
             </div>
           )}
 

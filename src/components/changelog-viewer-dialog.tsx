@@ -7,6 +7,7 @@ import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
 import { HTML_SANITIZE_SCHEMA } from "@/lib/markdown-schema";
 
+import { t } from "@/i18n";
 interface ChangelogViewerDialogProps {
   title: string;
   version: string;
@@ -24,7 +25,7 @@ export function ChangelogViewerDialog({ title, version, changelog, onClose }: Ch
         <DialogHeader>
           <div className="flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-accent shrink-0" />
-            <DialogTitle className="text-white">{title || `Versión ${version}`}</DialogTitle>
+            <DialogTitle className="text-white">{title || t("Versión {version}", { version })}</DialogTitle>
           </div>
           <Badge variant="secondary" className="w-fit mt-1">
             v{version}
@@ -37,7 +38,7 @@ export function ChangelogViewerDialog({ title, version, changelog, onClose }: Ch
 
         <DialogFooter>
           <Button onClick={onClose} className="bg-accent hover:bg-accent/90 text-accent-foreground font-bold">
-            Cerrar
+            {t("Cerrar")}
           </Button>
         </DialogFooter>
       </DialogContent>

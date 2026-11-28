@@ -1,5 +1,6 @@
 import { resolveModrinthFiles } from "./modrinth";
 
+import { t } from "@/i18n";
 export interface Modpack {
   id: string;
   name: string;
@@ -189,7 +190,7 @@ function uploadAssetXhr(url: string, token: string, body: ArrayBuffer, inactivit
     };
     xhr.onerror = () => {
       clearTimeout(timer);
-      reject(new Error("Error de red durante la subida."));
+      reject(new Error(t("Error de red durante la subida.")));
     };
     xhr.onabort = () => {
       clearTimeout(timer);
@@ -263,8 +264,8 @@ async function ghApiFetch(
       const resetEpoch = parseInt(res.headers.get("x-ratelimit-reset") || "", 10);
       const resetAt = Number.isFinite(resetEpoch) ? new Date(resetEpoch * 1000) : null;
       throw new Error(
-        `Límite de peticiones a GitHub agotado (compartido entre todos los que usan el token de este repositorio).` +
-          (resetAt ? ` Se restablece a las ${resetAt.toLocaleTimeString()}.` : "")
+        t("Límite de peticiones a GitHub agotado (compartido entre todos los que usan el token de este repositorio).") +
+          (resetAt ? t(" Se restablece a las {toLocaleTimeString}.", { toLocaleTimeString: resetAt.toLocaleTimeString() }) : "")
       );
     }
 
@@ -362,7 +363,7 @@ export async function fetchModpacks(repoUrl: string, token?: string): Promise<Mo
   } else {
     const res = await fetch(rawUrl(owner, repo, "modpacks.json"), { cache: "no-store" });
     if (res.status === 404) return [];
-    if (!res.ok) throw new Error(`GitHub ${res.status} obteniendo el catálogo de modpacks.`);
+    if (!res.ok) throw new Error(t("GitHub {status} obteniendo el catálogo de modpacks.", { status: res.status }));
     data = await res.json();
   }
 
@@ -420,14 +421,14 @@ export async function fetchSnapshot(
   } else {
     const res = await fetch(rawUrl(owner, repo, p), { cache: "no-store" });
     if (res.status === 404) return null;
-    if (!res.ok) throw new Error(`GitHub ${res.status} obteniendo el manifiesto de ${modpackId}.`);
+    if (!res.ok) throw new Error(t("GitHub {status} obteniendo el manifiesto de {modpackId}.", { status: res.status, modpackId }));
     raw = await res.text();
   }
   let data: any;
   try {
     data = JSON.parse(raw);
   } catch {
-    throw new Error(`El manifiesto de ${modpackId} no es JSON válido.`);
+    throw new Error(t("El manifiesto de {modpackId} no es JSON válido.", { modpackId }));
   }
   if (data.schemaVersion !== 2) return null;
   return data as SnapshotManifest;
@@ -435,7 +436,7 @@ export async function fetchSnapshot(
 
 export function snapshotBaseUrl(repoUrl: string, manifest: SnapshotManifest): string {
   const parsed = parseRepo(repoUrl);
-  if (!parsed) throw new Error("URL de repositorio no válida.");
+  if (!parsed) throw new Error(t("URL de repositorio no válida."));
   return `https://github.com/${parsed.owner}/${parsed.repo}/releases/download/${manifest.objectsTag}/`;
 }
 
@@ -506,9 +507,9 @@ export async function publishModpackUpdate(
   onProgress: (p: PublishProgress) => void
 ): Promise<{ uploaded: number; reused: number; totalFiles: number; totalBytes: number }> {
   const parsed = parseRepo(repoUrl);
-  if (!parsed) throw new Error("URL de repositorio no válida.");
-  if (!token) throw new Error("Necesitas un token de GitHub con permiso 'repo' en Ajustes.");
-  if (!newVersion) throw new Error("Indica el número de versión a publicar.");
+  if (!parsed) throw new Error(t("URL de repositorio no válida."));
+  if (!token) throw new Error(t("Necesitas un token de GitHub con permiso 'repo' en Ajustes."));
+  if (!newVersion) throw new Error(t("Indica el número de versión a publicar."));
   const { files } = plan;
   const { owner, repo } = parsed;
 
@@ -547,7 +548,7 @@ export async function publishModpackUpdate(
   const unchangedEntries = plan.unchanged.map((e) => ({ ...e }));
   const needsCheck = [...entries, ...unchangedEntries].filter((e) => !e.source && e.sha1 && e.size > 0);
   if (needsCheck.length > 0) {
-    onProgress({ stage: "hashing", done: files.length, total: files.length, currentFile: "Buscando en Modrinth…" });
+    onProgress({ stage: "hashing", done: files.length, total: files.length, currentFile: t("Buscando en Modrinth…") });
     const refs = await resolveModrinthFiles(needsCheck.map((e) => e.sha1!));
     for (const e of needsCheck) {
       const ref = refs.get(e.sha1!.toLowerCase());
@@ -600,7 +601,7 @@ export async function publishModpackUpdate(
         }
       )
     );
-    if (!res.ok) throw new Error(`Error listando assets del release (${res.status})`);
+    if (!res.ok) throw new Error(t("Error listando assets del release ({status})", { status: res.status }));
     return { items: await res.json(), linkHeader: res.headers.get("link") };
   }
 
@@ -641,11 +642,10 @@ export async function publishModpackUpdate(
   );
   if (missingUnchanged.length > 0) {
     throw new Error(
-      `${missingUnchanged.length} archivo(s) ya publicados no tienen su objeto en GitHub y no se pueden ` +
-        `reparar solos (este editor no tiene sus bytes, solo el hash antiguo). Vuelve a añadirlos arrastrando ` +
-        `el archivo de nuevo, o elimínalos, antes de publicar:\n` +
+      t("{count} archivo(s) ya publicados no tienen su objeto en GitHub y no se pueden reparar solos (este editor no tiene sus bytes, solo el hash antiguo). Vuelve a añadirlos arrastrando el archivo de nuevo, o elimínalos, antes de publicar:", { count: missingUnchanged.length }) +
+        "\n" +
         missingUnchanged.slice(0, 20).map((e) => `  ${e.path}`).join("\n") +
-        (missingUnchanged.length > 20 ? `\n  ...y ${missingUnchanged.length - 20} más` : "")
+        (missingUnchanged.length > 20 ? "\n  " + t("...y {count} más", { count: missingUnchanged.length - 20 }) : "")
     );
   }
 
@@ -692,7 +692,7 @@ export async function publishModpackUpdate(
               stage: "uploading",
               done: uploaded,
               total: toUpload.length,
-              currentFile: `Límite de GitHub alcanzado, esperando ${waitSeconds}s antes de reintentar (${tryNum})...`,
+              currentFile: t("Límite de GitHub alcanzado, esperando {waitSeconds}s antes de reintentar ({tryNum})...", { waitSeconds, tryNum }),
               reusedFromGitHub: reused,
             })
         );
@@ -704,7 +704,7 @@ export async function publishModpackUpdate(
             stage: "uploading",
             done: uploaded,
             total: toUpload.length,
-            currentFile: `${u.file.name}: sin respuesta, reconectando (intento ${attempt + 1}/${MAX_FILE_RETRIES})...`,
+            currentFile: t("{name}: sin respuesta, reconectando (intento {attempt}/{max})...", { name: u.file.name, attempt: attempt + 1, max: MAX_FILE_RETRIES }),
             reusedFromGitHub: reused,
           });
           await new Promise((r) => setTimeout(r, 1000 * attempt));
@@ -712,7 +712,7 @@ export async function publishModpackUpdate(
       }
     }
     if (!res) {
-      throw lastErr ?? new Error(`No se pudo subir ${u.file.name} tras ${MAX_FILE_RETRIES} intentos.`);
+      throw lastErr ?? new Error(t("No se pudo subir {name} tras {MAX_FILE_RETRIES} intentos.", { name: u.file.name, MAX_FILE_RETRIES }));
     }
     if (!res.ok) {
       const txt = await res.text().catch(() => "");
@@ -722,7 +722,7 @@ export async function publishModpackUpdate(
       // between our listing call and now (a concurrent publish, or an earlier retried attempt).
       // Matching GitHub's exact wording is brittle; any 422 here means "already there".
       if (res.status === 422) return "reused";
-      throw new Error(`Error subiendo objeto ${u.hash.slice(0, 8)} (${res.status}): ${txt.slice(0, 160)}`);
+      throw new Error(t("Error subiendo objeto {slice} ({status}): {slice2}", { slice: u.hash.slice(0, 8), status: res.status, slice2: txt.slice(0, 160) }));
     }
     return "uploaded";
   }
@@ -750,7 +750,7 @@ export async function publishModpackUpdate(
           stage: "uploading",
           done: uploaded,
           total: toUpload.length,
-          currentFile: `Varios archivos seguidos sin respuesta — parece que se cortó la conexión. Esperando ${cooldownSeconds}s antes de seguir...`,
+          currentFile: t("Varios archivos seguidos sin respuesta — parece que se cortó la conexión. Esperando {cooldownSeconds}s antes de seguir...", { cooldownSeconds }),
           reusedFromGitHub: reused,
         });
         await new Promise((r) => setTimeout(r, cooldownSeconds * 1000));
@@ -771,7 +771,7 @@ export async function publishModpackUpdate(
           stage: "uploading",
           done: uploaded,
           total: toUpload.length,
-          currentFile: `${u.file.name}: falló definitivamente (${e?.message ?? "error"})`,
+          currentFile: t("{name}: falló definitivamente ({value})", { name: u.file.name, value: e?.message ?? "error" }),
           reusedFromGitHub: reused,
         });
       }
@@ -781,9 +781,9 @@ export async function publishModpackUpdate(
 
   if (failedFiles.length > 0) {
     throw new Error(
-      `${failedFiles.length} archivo(s) no se pudieron subir tras varios intentos: ${failedFiles.slice(0, 5).join(", ")}` +
+      t("{count} archivo(s) no se pudieron subir tras varios intentos: {list}", { count: failedFiles.length, list: failedFiles.slice(0, 5).join(", ") }) +
         (failedFiles.length > 5 ? "..." : "") +
-        `. El resto sí se subió — vuelve a lanzar la actualización, se reintentará solo lo que falta.`
+        t(". El resto sí se subió — vuelve a lanzar la actualización, se reintentará solo lo que falta.")
     );
   }
 
@@ -832,7 +832,7 @@ export async function publishModpackUpdate(
   const modpacksFile = await getFileContents(owner, repo, "modpacks.json", token);
   if (!modpacksFile) {
     throw new Error(
-      "Archivos subidos y manifiesto escrito, pero modpacks.json no existe en el repo. Los clientes no detectarán la nueva versión hasta que lo crees."
+      t("Archivos subidos y manifiesto escrito, pero modpacks.json no existe en el repo. Los clientes no detectarán la nueva versión hasta que lo crees.")
     );
   }
   let allPacks: any[];
@@ -840,7 +840,7 @@ export async function publishModpackUpdate(
     allPacks = JSON.parse(modpacksFile.content);
   } catch (e: any) {
     throw new Error(
-      `Archivos subidos y manifiesto escrito, pero modpacks.json contiene JSON inválido: ${e?.message ?? e}. Arréglalo manualmente en el repo.`
+      t("Archivos subidos y manifiesto escrito, pero modpacks.json contiene JSON inválido: {value}. Arréglalo manualmente en el repo.", { value: e?.message ?? e })
     );
   }
   const updated = allPacks.map((p: any) =>
@@ -866,8 +866,8 @@ export async function createModpack(
   data: NewModpackData
 ): Promise<void> {
   const parsed = parseRepo(repoUrl);
-  if (!parsed) throw new Error("URL de repositorio no válida.");
-  if (!token) throw new Error("Necesitas un token de GitHub con permiso 'repo' en Ajustes.");
+  if (!parsed) throw new Error(t("URL de repositorio no válida."));
+  if (!token) throw new Error(t("Necesitas un token de GitHub con permiso 'repo' en Ajustes."));
 
   const { owner, repo } = parsed;
 
@@ -880,7 +880,7 @@ export async function createModpack(
   }
 
   if (allPacks.find((p: any) => p.id === data.id)) {
-    throw new Error(`Ya existe un modpack con el ID "${data.id}".`);
+    throw new Error(t("Ya existe un modpack con el ID \"{id}\".", { id: data.id }));
   }
 
   const newEntry = {
@@ -984,21 +984,21 @@ export async function updateModpackMetadata(
   updates: Partial<Pick<Modpack, "name" | "description" | "imageUrl" | "bannerUrl" | "antiXray" | "lockContent">>
 ): Promise<void> {
   const parsed = parseRepo(repoUrl);
-  if (!parsed) throw new Error("URL de repositorio no válida.");
-  if (!token) throw new Error("Necesitas un token de GitHub con permiso 'repo' en Ajustes.");
+  if (!parsed) throw new Error(t("URL de repositorio no válida."));
+  if (!token) throw new Error(t("Necesitas un token de GitHub con permiso 'repo' en Ajustes."));
 
   const { owner, repo } = parsed;
   const modpacksFile = await getFileContents(owner, repo, "modpacks.json", token);
-  if (!modpacksFile) throw new Error("No se encontró modpacks.json en el repositorio.");
+  if (!modpacksFile) throw new Error(t("No se encontró modpacks.json en el repositorio."));
 
   let allPacks: any[];
   try {
     allPacks = JSON.parse(modpacksFile.content);
   } catch (e: any) {
-    throw new Error(`modpacks.json contiene JSON inválido: ${e?.message ?? e}`);
+    throw new Error(t("modpacks.json contiene JSON inválido: {value}", { value: e?.message ?? e }));
   }
   if (!allPacks.find((p: any) => p.id === modpackId)) {
-    throw new Error(`No existe un modpack con el ID "${modpackId}".`);
+    throw new Error(t("No existe un modpack con el ID \"{modpackId}\".", { modpackId }));
   }
   const updated = allPacks.map((p: any) => (p.id === modpackId ? { ...p, ...updates } : p));
 
@@ -1019,8 +1019,8 @@ export async function deleteModpack(
   modpackId: string
 ): Promise<void> {
   const parsed = parseRepo(repoUrl);
-  if (!parsed) throw new Error("URL de repositorio no válida.");
-  if (!token) throw new Error("Necesitas un token de GitHub con permiso 'repo' en Ajustes.");
+  if (!parsed) throw new Error(t("URL de repositorio no válida."));
+  if (!token) throw new Error(t("Necesitas un token de GitHub con permiso 'repo' en Ajustes."));
 
   const { owner, repo } = parsed;
 
@@ -1081,10 +1081,10 @@ async function probeWrite(owner: string, repo: string, token: string): Promise<"
 }
 
 function friendlyTokenError(e: any, which: string): Error {
-  if (e?.status === 401) return new Error(`El token ${which} no es válido o ha caducado.`);
+  if (e?.status === 401) return new Error(t("El token {which} no es válido o ha caducado.", { which }));
   if (e?.status === 404)
-    return new Error(`Con el token ${which} no se ve el repositorio: comprueba la URL y que el token tenga acceso a ese repo.`);
-  return new Error(e?.message || `No se pudo comprobar el token ${which}.`);
+    return new Error(t("Con el token {which} no se ve el repositorio: comprueba la URL y que el token tenga acceso a ese repo.", { which }));
+  return new Error(e?.message || t("No se pudo comprobar el token {which}.", { which }));
 }
 
 /**
@@ -1101,8 +1101,8 @@ export async function verifyCreatorRepo(
   readToken?: string
 ): Promise<RepoVerification> {
   const parsed = parseRepo(repoUrl);
-  if (!parsed) throw new Error("URL de repositorio no válida. Usa https://github.com/usuario/repo o usuario/repo.");
-  if (!adminToken) throw new Error("Falta el token de administrador.");
+  if (!parsed) throw new Error(t("URL de repositorio no válida. Usa https://github.com/usuario/repo o usuario/repo."));
+  if (!adminToken) throw new Error(t("Falta el token de administrador."));
   const { owner, repo } = parsed;
   const warnings: string[] = [];
 
@@ -1110,7 +1110,7 @@ export async function verifyCreatorRepo(
   try {
     info = await ghApiFetch(`/repos/${owner}/${repo}`, adminToken);
   } catch (e) {
-    throw friendlyTokenError(e, "de administrador");
+    throw friendlyTokenError(e, t("de administrador"));
   }
   // GitHub's canonical casing, so every client computes the same repo URL.
   const canonicalOwner: string = info.owner?.login ?? owner;
@@ -1118,14 +1118,14 @@ export async function verifyCreatorRepo(
   const isPrivate = !!info.private;
   if (info.default_branch && info.default_branch !== "main") {
     warnings.push(
-      `La rama principal del repo es "${info.default_branch}". ALaunchi lee los repos públicos desde "main": renómbrala a "main" en GitHub.`
+      t("La rama principal del repo es \"{default_branch}\". ALaunchi lee los repos públicos desde \"main\": renómbrala a \"main\" en GitHub.", { default_branch: info.default_branch })
     );
   }
 
   let initialized = false;
   const write = await probeWrite(canonicalOwner, canonicalRepo, adminToken);
   if (write === "no") {
-    throw new Error("El token de administrador no puede escribir en el repo. Dale el permiso Contents: Read and write.");
+    throw new Error(t("El token de administrador no puede escribir en el repo. Dale el permiso Contents: Read and write."));
   }
   const catalog = await getFileContents(canonicalOwner, canonicalRepo, "modpacks.json", adminToken);
   if (!catalog) {
@@ -1135,25 +1135,25 @@ export async function verifyCreatorRepo(
       initialized = true;
     } catch (e: any) {
       if (e?.status === 403 || e?.status === 404) {
-        throw new Error("El token de administrador no puede escribir en el repo. Dale el permiso Contents: Read and write.");
+        throw new Error(t("El token de administrador no puede escribir en el repo. Dale el permiso Contents: Read and write."));
       }
       throw e;
     }
   }
 
   if (isPrivate) {
-    if (!readToken) throw new Error("El repositorio es privado: falta el token de lectura para los jugadores.");
+    if (!readToken) throw new Error(t("El repositorio es privado: falta el token de lectura para los jugadores."));
     if (readToken === adminToken) {
-      throw new Error("El token de lectura no puede ser el mismo que el de administrador: se comparte con los jugadores.");
+      throw new Error(t("El token de lectura no puede ser el mismo que el de administrador: se comparte con los jugadores."));
     }
     try {
       await ghApiFetch(`/repos/${canonicalOwner}/${canonicalRepo}/contents/modpacks.json`, readToken);
     } catch (e) {
-      throw friendlyTokenError(e, "de lectura");
+      throw friendlyTokenError(e, t("de lectura"));
     }
     if ((await probeWrite(canonicalOwner, canonicalRepo, readToken)) === "yes") {
       throw new Error(
-        "El token de lectura también puede ESCRIBIR en el repo, y se compartirá con los jugadores. Crea uno con Contents: Read-only."
+        t("El token de lectura también puede ESCRIBIR en el repo, y se compartirá con los jugadores. Crea uno con Contents: Read-only.")
       );
     }
   }
@@ -1175,7 +1175,7 @@ export const REPO_OWNER_FILE = "alaunchi-owner.json";
 /** Adds `uuid` to the repo's owner file (creating it), unless it's already there. */
 export async function ensureRepoOwnerFile(repoUrl: string, adminToken: string, uuid: string): Promise<void> {
   const parsed = parseRepo(repoUrl);
-  if (!parsed) throw new Error("Repositorio no válido.");
+  if (!parsed) throw new Error(t("Repositorio no válido."));
   const { owner, repo } = parsed;
   const current = await getFileContents(owner, repo, REPO_OWNER_FILE, adminToken);
   let owners: string[] = [];

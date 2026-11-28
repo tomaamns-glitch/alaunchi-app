@@ -5,6 +5,7 @@ import { useBarInvites } from "@/hooks/use-invites";
 import { Hint } from "@/components/hint";
 import { InviteBubbles, InviteCard } from "@/components/invite-bubbles";
 
+import { t } from "@/i18n";
 const FRONT_BUBBLE =
   "M6 8h7a3.5 3.5 0 0 1 3.5 3.5v3A3.5 3.5 0 0 1 13 18H9.5L6 21v-3a3.5 3.5 0 0 1-3.5-3.5v-3A3.5 3.5 0 0 1 6 8z";
 const BACK_BUBBLE =
@@ -62,14 +63,14 @@ export function ChatButton() {
     <>
       {/* These toggle their popups themselves: not an "outside" click for them. */}
       <div data-keep-popups-open className="flex items-center gap-1.5">
-        <Hint label="Chat">
+        <Hint label={t("Chat")}>
           <motion.button
             whileHover={{ scale: 1.08 }}
             whileTap={{ scale: 0.92 }}
             transition={{ duration: 0.15 }}
             type="button"
             onClick={() => (panelOpen ? minimizeChat() : openPanel())}
-            aria-label="Chat"
+            aria-label={t("Chat")}
             className={`relative h-[38px] w-[38px] shrink-0 flex items-center justify-center rounded-md border transition-colors ${
               panelOpen ? "border-accent bg-accent/15 text-accent" : "border-transparent bg-white/[0.07] backdrop-blur-md text-gray-200 hover:bg-white/[0.14]"
             }`}

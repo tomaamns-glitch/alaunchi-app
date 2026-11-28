@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { buildPlayerClips } from "@/lib/player-animations";
 
+import { t } from "@/i18n";
 /**
  * Our own rigged player model, built in code (no glTF): the standard Minecraft
  * player shape — head, body, arms, legs, each with its outer layer, plus the

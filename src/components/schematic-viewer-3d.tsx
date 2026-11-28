@@ -3,6 +3,7 @@ import { AlertTriangle, Loader2 } from "lucide-react";
 import { mat4 } from "gl-matrix";
 import { Structure, StructureRenderer, type Mesh, type Resources } from "deepslate";
 
+import { t, localeTag } from "@/i18n";
 interface SchematicViewer3DProps {
   structure: Structure | null;
   resources: Resources | null;
@@ -220,13 +221,13 @@ export function SchematicViewer3D({ structure, resources, width = 400, height = 
     canvas.height = height;
     const gl = canvas.getContext("webgl");
     if (!gl) {
-      setFailure("Este equipo no puede mostrar vistas 3D (WebGL no disponible).");
+      setFailure(t("Este equipo no puede mostrar vistas 3D (WebGL no disponible)."));
       return;
     }
     // Out of GPU memory (or a driver reset): say so rather than leave a frozen picture.
     const onLost = (e: Event) => {
       e.preventDefault();
-      setFailure("La tarjeta gráfica no ha podido mostrar esta construcción.");
+      setFailure(t("La tarjeta gráfica no ha podido mostrar esta construcción."));
       setProgress(null);
     };
     canvas.addEventListener("webglcontextlost", onLost);
@@ -280,7 +281,7 @@ export function SchematicViewer3D({ structure, resources, width = 400, height = 
     if (blockCount > MAX_RENDER_BLOCKS) {
       setProgress(null);
       setFailure(
-        `Esta construcción es demasiado grande para la vista 3D (${blockCount.toLocaleString("es-ES")} bloques; máximo ${MAX_RENDER_BLOCKS.toLocaleString("es-ES")}).`
+        t("Esta construcción es demasiado grande para la vista 3D ({toLocaleString} bloques; máximo {toLocaleString2}).", { toLocaleString: blockCount.toLocaleString(localeTag()), toLocaleString2: MAX_RENDER_BLOCKS.toLocaleString(localeTag()) })
       );
       camera.redraw();
       return;
@@ -338,7 +339,7 @@ export function SchematicViewer3D({ structure, resources, width = 400, height = 
         <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 p-4">
           <div className="flex items-center gap-2 rounded-md bg-background/60 backdrop-blur-xl px-3 py-1.5 text-xs text-gray-200 shadow-[0_8px_24px_rgba(0,0,0,0.35)]">
             <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
-            Generando vista 3D… {Math.round(progress * 100)}%
+            {t("Generando vista 3D… {round}%", { round: Math.round(progress * 100) })}
           </div>
           <div className="h-1 w-48 overflow-hidden rounded-full bg-white/10">
             <div className="h-full rounded-full bg-accent transition-[width] duration-150" style={{ width: `${progress * 100}%` }} />

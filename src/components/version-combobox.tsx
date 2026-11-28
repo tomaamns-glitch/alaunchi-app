@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 
+import { t } from "@/i18n";
 export interface VersionOption {
   value: string;
   label: string;
@@ -31,8 +32,8 @@ export function VersionCombobox({
   options,
   loading,
   disabled,
-  placeholder = "Selecciona una versión",
-  emptyText = "Sin resultados.",
+  placeholder = t("Selecciona una versión"),
+  emptyText = t("Sin resultados."),
 }: VersionComboboxProps) {
   const [open, setOpen] = useState(false);
   const selected = options.find((o) => o.value === value);
@@ -51,7 +52,7 @@ export function VersionCombobox({
           className="w-full justify-between font-normal"
         >
           <span className="truncate">
-            {loading ? "Cargando…" : selected ? selected.label : placeholder}
+            {loading ? t("Cargando…") : selected ? selected.label : placeholder}
           </span>
           {loading ? (
             <Loader2 className="ml-2 h-4 w-4 shrink-0 animate-spin opacity-50" />
@@ -62,7 +63,7 @@ export function VersionCombobox({
       </PopoverTrigger>
       <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
         <Command>
-          <CommandInput placeholder="Buscar versión…" />
+          <CommandInput placeholder={t("Buscar versión…")} />
           <CommandList>
             <CommandEmpty>{emptyText}</CommandEmpty>
             <CommandGroup>

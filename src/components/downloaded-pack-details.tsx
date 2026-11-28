@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { getProjectAuthor, getProjectDetail, type ModrinthProjectDetail } from "@/services/modrinth";
 import type { Modpack } from "@/services/github";
 
-const formatDate = (value: string | number) => new Date(value).toLocaleDateString("es-ES", { dateStyle: "medium" });
+import { t, localeTag } from "@/i18n";
+const formatDate = (value: string | number) => new Date(value).toLocaleDateString(localeTag(), { dateStyle: "medium" });
 
 /** The column under a downloaded instance's logo: who made the pack, which version
  *  is installed, when, and its downloads. CurseForge imports only have what was
@@ -30,9 +31,9 @@ export function DownloadedPackDetails({ pack }: { pack: Modpack }) {
 
   const rows: Array<[string, string | undefined | null]> = [
     ["Autor", author],
-    ["Versión", pack.modrinthVersionNumber],
+    [t("Versión"), pack.modrinthVersionNumber],
     ["Instalada", pack.installedAt ? formatDate(pack.installedAt) : undefined],
-    ["Descargas", detail ? detail.downloads.toLocaleString("es-ES") : undefined],
+    ["Descargas", detail ? detail.downloads.toLocaleString(localeTag()) : undefined],
   ];
 
   return (

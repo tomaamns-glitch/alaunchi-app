@@ -9,6 +9,7 @@ import { getLastViewPath } from "@/lib/last-view";
 import { focusWindow } from "@/services/electron";
 import { markJustSignedIn, tourPending } from "@/components/onboarding-tour";
 
+import { t } from "@/i18n";
 function MicrosoftIcon({ className }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -127,7 +128,7 @@ export default function Login() {
       await setAuth(authData);
     } catch (e: any) {
       setStepState("error");
-      setErrorMsg(e.message ?? "Error desconocido. Inténtalo de nuevo.");
+      setErrorMsg(e.message ?? t("Error desconocido. Inténtalo de nuevo."));
     }
   };
 
@@ -156,7 +157,7 @@ export default function Login() {
       >
         <img
           src="./logo.png"
-          alt="ALaunchi"
+          alt={t("ALaunchi")}
           className="h-16 mb-6 object-contain"
           onError={(e) => {
             e.currentTarget.style.display = "none";
@@ -165,7 +166,7 @@ export default function Login() {
           }}
         />
         <div className="hidden mb-6 text-4xl font-bold tracking-tighter text-white">
-          <span className="bg-accent text-accent-foreground px-2 py-1 rounded">AL</span>aunchi
+          <span className="bg-accent text-accent-foreground px-2 py-1 rounded">{t("AL")}</span>{t("aunchi")}
         </div>
 
         <AnimatePresence mode="wait">
@@ -179,15 +180,15 @@ export default function Login() {
                 onClick={handleMicrosoftLogin}
               >
                 <MicrosoftIcon className="mr-2 h-5 w-5" />
-                Iniciar sesión con Microsoft
+                {t("Iniciar sesión con Microsoft")}
               </Button>
               {!isElectron && (
                 <p className="text-xs text-center text-amber-400/80 border border-amber-400/20 bg-amber-400/5 rounded-lg px-3 py-2">
-                  Vista previa: el login completo de Microsoft requiere la app de escritorio instalada.
+                  {t("Vista previa: el login completo de Microsoft requiere la app de escritorio instalada.")}
                 </p>
               )}
               <p className="text-xs text-muted-foreground text-center">
-                Necesitas una cuenta de Minecraft comprada para usar ALaunchi.
+                {t("Necesitas una cuenta de Minecraft comprada para usar ALaunchi.")}
               </p>
               {import.meta.env.DEV && isElectron && (
                 <Button
@@ -197,7 +198,7 @@ export default function Login() {
                   className="w-full text-xs text-muted-foreground hover:text-white border border-dashed border-white/10"
                   onClick={handleDevBypass}
                 >
-                  Saltar login (solo dev)
+                  {t("Saltar login (solo dev)")}
                 </Button>
               )}
             </motion.div>
@@ -206,18 +207,18 @@ export default function Login() {
           {stepState === "requesting_code" && (
             <motion.div key="requesting" className="w-full flex flex-col items-center gap-3 py-2" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
               <Loader2 className="h-8 w-8 animate-spin text-accent" />
-              <p className="text-sm text-muted-foreground">Conectando con Microsoft...</p>
+              <p className="text-sm text-muted-foreground">{t("Conectando con Microsoft...")}</p>
             </motion.div>
           )}
 
           {(stepState === "awaiting_user" || stepState === "polling") && (
             <motion.div key="awaiting" className="w-full space-y-5" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
               <div className="text-center space-y-1">
-                <p className="text-sm font-medium text-white">Este es tu código de inicio de sesión</p>
+                <p className="text-sm font-medium text-white">{t("Este es tu código de inicio de sesión")}</p>
                 <p className="text-xs text-muted-foreground">
                   {browserOpened
-                    ? "Pégalo con Ctrl+V en la página de Microsoft y acepta. ALaunchi volverá solo cuando termines."
-                    : "Pulsa el botón: se copia el código y se abre Microsoft. Allí solo tienes que pegarlo (Ctrl+V)."}
+                    ? t("Pégalo con Ctrl+V en la página de Microsoft y acepta. ALaunchi volverá solo cuando termines.")
+                    : t("Pulsa el botón: se copia el código y se abre Microsoft. Allí solo tienes que pegarlo (Ctrl+V).")}
                 </p>
               </div>
 
@@ -230,20 +231,20 @@ export default function Login() {
                 onClick={copyAndOpenBrowser}
               >
                 <ExternalLink className="mr-2 h-4 w-4" />
-                {browserOpened ? "Volver a abrir Microsoft" : "Copiar código y abrir Microsoft"}
+                {browserOpened ? t("Volver a abrir Microsoft") : t("Copiar código y abrir Microsoft")}
               </Button>
 
               {codeCopied && (
                 <p className="flex items-center justify-center gap-1.5 text-xs text-green-400">
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                  Código copiado
+                  {t("Código copiado")}
                 </p>
               )}
 
               <div className="flex items-center justify-between text-xs text-muted-foreground border border-white/5 rounded-lg px-4 py-2.5 bg-black/20">
                 <span className="flex items-center gap-1.5">
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
-                  Esperando autorización...
+                  {t("Esperando autorización...")}
                 </span>
                 {countdown > 0 && (
                   <span className={countdown < 60 ? "text-red-400" : "text-muted-foreground"}>
@@ -253,7 +254,7 @@ export default function Login() {
               </div>
 
               <Button variant="ghost" size="sm" className="w-full text-xs text-muted-foreground hover:text-white" onClick={reset}>
-                Cancelar
+                {t("Cancelar")}
               </Button>
             </motion.div>
           )}
@@ -262,8 +263,8 @@ export default function Login() {
             <motion.div key="authenticating" className="w-full flex flex-col items-center gap-3 py-2" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
               <Loader2 className="h-8 w-8 animate-spin text-accent" />
               <div className="text-center">
-                <p className="text-sm font-medium text-white">Iniciando sesión...</p>
-                <p className="text-xs text-muted-foreground mt-1">Verificando cuenta de Minecraft</p>
+                <p className="text-sm font-medium text-white">{t("Iniciando sesión...")}</p>
+                <p className="text-xs text-muted-foreground mt-1">{t("Verificando cuenta de Minecraft")}</p>
               </div>
             </motion.div>
           )}
@@ -271,8 +272,8 @@ export default function Login() {
           {stepState === "done" && (
             <motion.div key="done" className="w-full flex flex-col items-center gap-3 py-2" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
               <CheckCircle2 className="h-10 w-10 text-green-400" />
-              <p className="text-sm font-medium text-white">Sesión iniciada correctamente</p>
-              <p className="text-xs text-muted-foreground">Redirigiendo...</p>
+              <p className="text-sm font-medium text-white">{t("Sesión iniciada correctamente")}</p>
+              <p className="text-xs text-muted-foreground">{t("Redirigiendo...")}</p>
             </motion.div>
           )}
 
@@ -281,7 +282,7 @@ export default function Login() {
               <div className="flex items-start gap-3 border border-red-500/20 bg-red-500/5 rounded-lg px-4 py-3">
                 <AlertCircle className="h-5 w-5 text-red-400 shrink-0 mt-0.5" />
                 <div>
-                  <p className="text-sm font-medium text-red-400">Error de autenticación</p>
+                  <p className="text-sm font-medium text-red-400">{t("Error de autenticación")}</p>
                   <p className="text-xs text-muted-foreground mt-1">{errorMsg}</p>
                 </div>
               </div>
@@ -290,7 +291,7 @@ export default function Login() {
                 className="w-full bg-white text-black hover:bg-gray-100 h-12 font-semibold"
                 onClick={reset}
               >
-                Intentar de nuevo
+                {t("Intentar de nuevo")}
               </Button>
             </motion.div>
           )}

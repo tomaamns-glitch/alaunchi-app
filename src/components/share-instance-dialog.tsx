@@ -8,6 +8,7 @@ import { sendSharedInstance, type SharedInstance } from "@/services/chat";
 import { assertImageAllowed } from "@/services/image-moderation";
 import type { RecipeEntry } from "@/services/public-profile";
 
+import { t, tn } from "@/i18n";
 // A custom instance's picture is a data URL kept in its meta; past this size it
 // stays out of the chat message (the card falls back to the initial).
 const MAX_ICON_CHARS = 150_000;
@@ -41,7 +42,7 @@ export function ShareInstanceDialog({
       .then((r) => !cancelled && setRecipe(r))
       .catch(() => {
         if (cancelled) return;
-        toast.error("No se pudo leer el contenido de la instancia.");
+        toast.error(t("No se pudo leer el contenido de la instancia."));
         onOpenChange(false);
       });
     return () => {
@@ -72,14 +73,14 @@ export function ShareInstanceDialog({
       ...(icon ? { iconDataUrl: icon } : {}),
     };
     await sendSharedInstance(myUuid, myUsername, uuid, username, shared);
-    notify.success(`${instance.name} compartida con ${username}.`);
+    notify.success(t("{name} compartida con {username}.", { name: instance.name, username }));
   };
 
   return (
     <SendToFriendDialog
       open={!!instance}
       onOpenChange={onOpenChange}
-      title="Compartir instancia"
+      title={t("Compartir instancia")}
       disabled={!recipe}
       preview={
         instance && (
@@ -100,14 +101,14 @@ export function ShareInstanceDialog({
                 {recipe ? (
                   <>
                     <Package className="h-3 w-3" />
-                    {recipe.recipe.length} elemento{recipe.recipe.length === 1 ? "" : "s"}
+                    {tn(recipe.recipe.length, "{n} elemento", "{n} elementos")}
                     {recipe.unresolvedCount > 0 && (
-                      <span className="text-amber-300">· {recipe.unresolvedCount} no se compartirán</span>
+                      <span className="text-amber-300">{t("· {unresolvedCount} no se compartirán", { unresolvedCount: recipe.unresolvedCount })}</span>
                     )}
                   </>
                 ) : (
                   <>
-                    <Loader2 className="h-3 w-3 animate-spin" /> Preparando…
+                    <Loader2 className="h-3 w-3 animate-spin" /> {t("Preparando…")}
                   </>
                 )}
               </p>

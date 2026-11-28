@@ -2,6 +2,7 @@ import { ref, get, set, update, remove, serverTimestamp, onValue, type Unsubscri
 import { rtdb } from "@/lib/firebase";
 import { grantKey, isBannedFromInstance } from "@/services/access-codes";
 
+import { t } from "@/i18n";
 // Invitations to an online instance — the creator picks a player by name
 // instead of handing out the code. The invitation carries the instance's
 // current access code, so accepting one is exactly redeeming that code
@@ -47,7 +48,7 @@ export async function sendInvite(params: {
   toUsername: string;
 }): Promise<void> {
   if (await isBannedFromInstance(params.repoUrl, params.modpackId, params.toUuid)) {
-    throw new Error(`${params.toUsername} está bloqueado en esta instancia. Desbloquéalo antes de invitarle.`);
+    throw new Error(t("{toUsername} está bloqueado en esta instancia. Desbloquéalo antes de invitarle.", { toUsername: params.toUsername }));
   }
   const key = grantKey(params.repoUrl, params.modpackId);
   const invite: Omit<Invite, "sentAt"> & { sentAt: object } = {

@@ -2,13 +2,14 @@ import { FirebaseError } from "firebase/app";
 import { httpsCallable } from "firebase/functions";
 import { firebaseAuth, functions } from "@/lib/firebase";
 
+import { t } from "@/i18n";
 // Every image other players get to see goes through the Cloud Functions in
 // functions/ (Cloud Vision SafeSearch: nudity and graphic violence) instead
 // of being written to Storage directly — the storage rules no longer allow
 // that for images.
 
 const CATEGORY_LABELS: Record<string, string> = {
-  sexual: "contenido sexual",
+  sexual: t("contenido sexual"),
   violence: "violencia",
 };
 
@@ -21,13 +22,13 @@ function toUserError(e: unknown): Error {
         .filter(Boolean);
       return new Error(
         categories.length > 0
-          ? `Imagen rechazada: contiene ${categories.join(", ")}.`
-          : `Imagen rechazada: ${e.message}`
+          ? t("Imagen rechazada: contiene {join}.", { join: categories.join(", ") })
+          : t("Imagen rechazada: {message}", { message: e.message })
       );
     }
     return new Error(e.message);
   }
-  return e instanceof Error ? e : new Error("No se pudo subir la imagen.");
+  return e instanceof Error ? e : new Error(t("No se pudo subir la imagen."));
 }
 
 const uploadModeratedImageFn = httpsCallable<

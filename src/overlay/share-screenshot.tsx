@@ -11,6 +11,7 @@ import { useOverlayStore, type ShareableShot } from "./overlay-store";
 import { shotLabel } from "./screenshots-tab";
 import { ActionButton, EmptyState, Field, IconButton, PlayerHead } from "./ui";
 
+import { t } from "@/i18n";
 /** "Compartir captura": the screenshot goes to the friends you pick, as the
  *  same "Captura" chat card the launcher sends (share-image-dialog.tsx) —
  *  moderated upload included, done once however many people get it. */
@@ -45,7 +46,7 @@ export function ShareScreenshot({ shot }: { shot: ShareableShot }) {
       return s === "playing" || s === "online" ? 1 : 0;
     };
     return Object.entries(friends ?? {})
-      .map(([uuid, f]) => ({ uuid, username: f.username || "", name: nicknames[uuid] || f.username || "Jugador" }))
+      .map(([uuid, f]) => ({ uuid, username: f.username || "", name: nicknames[uuid] || f.username || t("Jugador") }))
       .filter((p) => !q || p.name.toLowerCase().includes(q) || p.username.toLowerCase().includes(q))
       .sort(
         (a, b) =>
@@ -75,9 +76,9 @@ export function ShareScreenshot({ shot }: { shot: ShareableShot }) {
       };
       await sendSharedContent(me.uuid, me.username, uuid, username, content);
       setSent((s) => new Set(s).add(uuid));
-      notify.success(`Captura enviada a ${name}`);
+      notify.success(t("Captura enviada a {name}", { name }));
     } catch (e: any) {
-      toast.error("No se pudo enviar la captura", { description: e?.message });
+      toast.error(t("No se pudo enviar la captura"), { description: e?.message });
     } finally {
       setSending(null);
     }
@@ -87,7 +88,7 @@ export function ShareScreenshot({ shot }: { shot: ShareableShot }) {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="space-y-3 px-4 pb-3">
         <div className="flex items-center gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.04] p-2 pr-3">
-          <IconButton icon={ArrowLeft} label="Volver a las capturas" onClick={() => openShare(null)} />
+          <IconButton icon={ArrowLeft} label={t("Volver a las capturas")} onClick={() => openShare(null)} />
           {shot.thumbnailDataUrl ? (
             <img
               src={shot.thumbnailDataUrl}
@@ -101,26 +102,26 @@ export function ShareScreenshot({ shot }: { shot: ShareableShot }) {
             </span>
           )}
           <div className="min-w-0 flex-1">
-            <p className="text-[13px] font-semibold text-white">Compartir captura</p>
+            <p className="text-[13px] font-semibold text-white">{t("Compartir captura")}</p>
             <p className="mt-0.5 text-[11px] text-gray-400">{shotLabel(shot.fileName)}</p>
-            <p className="mt-1 text-[10px] leading-snug text-gray-500">Llega por el chat y se guarda en su galería.</p>
+            <p className="mt-1 text-[10px] leading-snug text-gray-500">{t("Llega por el chat y se guarda en su galería.")}</p>
           </div>
         </div>
-        <Field icon={Search} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar amigo" autoFocus />
+        <Field icon={Search} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("Buscar amigo")} autoFocus />
       </div>
 
       <div className="flex items-center justify-between px-5 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
-        <span>Amigos</span>
-        {sent.size > 0 && <span className="normal-case tracking-normal text-emerald-400">Enviada a {sent.size}</span>}
+        <span>{t("Amigos")}</span>
+        {sent.size > 0 && <span className="normal-case tracking-normal text-emerald-400">{t("Enviada a {size}", { size: sent.size })}</span>}
       </div>
       <div className="overlay-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         {!me ? (
-          <EmptyState icon={Users} title="Inicia sesión en ALaunchi">
-            Para compartir hace falta tu cuenta del launcher.
+          <EmptyState icon={Users} title={t("Inicia sesión en ALaunchi")}>
+            {t("Para compartir hace falta tu cuenta del launcher.")}
           </EmptyState>
         ) : friends && people.length === 0 ? (
-          <EmptyState icon={Users} title={query ? "Nadie con ese nombre" : "Aún no tienes amigos"}>
-            {query ? undefined : "Añade amigos desde ALaunchi para compartir con ellos."}
+          <EmptyState icon={Users} title={query ? t("Nadie con ese nombre") : t("Aún no tienes amigos")}>
+            {query ? undefined : t("Añade amigos desde ALaunchi para compartir con ellos.")}
           </EmptyState>
         ) : (
           people.map((p) => {
@@ -137,18 +138,18 @@ export function ShareScreenshot({ shot }: { shot: ShareableShot }) {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[13px] font-medium text-gray-100">{p.name}</p>
                   {shownStatus(a) === "away" ? (
-                    <p className="truncate text-[10px] text-amber-300">Ausente</p>
+                    <p className="truncate text-[10px] text-amber-300">{t("Ausente")}</p>
                   ) : a?.status === "playing" ? (
-                    <p className="truncate text-[10px] text-accent">Jugando a {a.instanceName || "Minecraft"}</p>
+                    <p className="truncate text-[10px] text-accent">{t("Jugando a {value}", { value: a.instanceName || "Minecraft" })}</p>
                   ) : a?.status === "online" ? (
-                    <p className="text-[10px] text-emerald-400">En línea</p>
+                    <p className="text-[10px] text-emerald-400">{t("En línea")}</p>
                   ) : (
-                    <p className="text-[10px] text-gray-500">Desconectado</p>
+                    <p className="text-[10px] text-gray-500">{t("Desconectado")}</p>
                   )}
                 </div>
                 {isSent ? (
                   <ActionButton tone="success" icon={Check} disabled className="w-[84px] !opacity-100">
-                    Enviada
+                    {t("Enviada")}
                   </ActionButton>
                 ) : (
                   <ActionButton
@@ -158,7 +159,7 @@ export function ShareScreenshot({ shot }: { shot: ShareableShot }) {
                     onClick={() => send(p.uuid, p.username, p.name)}
                     className="w-[84px]"
                   >
-                    {sending === p.uuid ? "" : "Enviar"}
+                    {sending === p.uuid ? "" : t("Enviar")}
                   </ActionButton>
                 )}
               </div>

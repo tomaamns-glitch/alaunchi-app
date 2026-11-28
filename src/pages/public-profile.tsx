@@ -29,6 +29,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BannerMedia } from "@/components/banner-media";
 
+import { t, tn } from "@/i18n";
 function Stat({ icon, value, label }: { icon: React.ReactNode; value: string; label: string }) {
   return (
     <div className="flex items-center gap-2.5">
@@ -98,7 +99,7 @@ function OwnedOnlineCard({ pack, onOpen }: { pack: Modpack; onOpen: () => void }
           ) : (
             <Play className="mr-1.5 h-3.5 w-3.5 fill-current" />
           )}
-          {busy ? runStateBusyLabel(runState) : running ? "CERRAR" : "JUGAR"}
+          {busy ? runStateBusyLabel(runState) : running ? t("CERRAR") : t("JUGAR")}
         </Button>
         )}
       </div>
@@ -118,9 +119,9 @@ function UninstalledOnlineCard({ pack }: { pack: Modpack }) {
     try {
       if (!(await installOnlineInstance(pack))) return; // cancelled in the groups picker
       setDone(true);
-      notify.success(`${pack.name} instalado correctamente.`);
+      notify.success(t("{name} instalado correctamente.", { name: pack.name }));
     } catch (e: any) {
-      toast.error(e?.message || "Error al instalar.");
+      toast.error(e?.message || t("Error al instalar."));
     } finally {
       setInstalling(false);
     }
@@ -155,7 +156,7 @@ function UninstalledOnlineCard({ pack }: { pack: Modpack }) {
           ) : (
             <Download className="mr-1.5 h-3.5 w-3.5" />
           )}
-          {done ? "Instalado" : "Instalar"}
+          {done ? t("Instalado") : t("Instalar")}
         </Button>
       </div>
     </div>
@@ -173,10 +174,10 @@ function PrivateInstanceCard({ instance }: { instance: PublicInstanceSummary }) 
       const r = await installFromRecipe(instance.name, instance);
       setResult(r);
       setState("done");
-      notify.success(`${instance.name} creada — ${r.installedCount} de ${contentCount} elementos instalados.`);
+      notify.success(t("{name} creada — {installedCount} de {contentCount} elementos instalados.", { name: instance.name, installedCount: r.installedCount, contentCount }));
     } catch (e: any) {
       setState("error");
-      toast.error(e?.message || "No se pudo crear la instancia.");
+      toast.error(e?.message || t("No se pudo crear la instancia."));
     }
   };
 
@@ -196,8 +197,8 @@ function PrivateInstanceCard({ instance }: { instance: PublicInstanceSummary }) 
           <Badge variant="secondary" className="text-[10px] uppercase">{instance.loaderType}</Badge>
         </div>
         <p className="text-[10px] text-muted-foreground mt-2">
-          {contentCount} elemento{contentCount === 1 ? "" : "s"} para descargar
-          {!!instance.unresolvedCount && ` · ${instance.unresolvedCount} no incluible${instance.unresolvedCount === 1 ? "" : "s"}`}
+          {tn(contentCount, "{n} elemento para descargar", "{n} elementos para descargar")}
+          {!!instance.unresolvedCount && tn(instance.unresolvedCount, " · {n} no incluible", " · {n} no incluibles")}
         </p>
         <Button
           size="sm"
@@ -211,7 +212,7 @@ function PrivateInstanceCard({ instance }: { instance: PublicInstanceSummary }) 
           ) : (
             <Download className="mr-1.5 h-3.5 w-3.5" />
           )}
-          {state === "done" ? `Creada (${result?.installedCount}/${contentCount})` : "Descargar"}
+          {state === "done" ? t("Creada ({installedCount}/{contentCount})", { installedCount: result?.installedCount, contentCount }) : t("Descargar")}
         </Button>
       </div>
     </div>
@@ -265,7 +266,7 @@ export default function PublicProfile() {
   if (blockedMe) {
     return (
       <div className="min-h-full flex items-center justify-center">
-        <p className="text-sm text-muted-foreground">Este jugador no está disponible.</p>
+        <p className="text-sm text-muted-foreground">{t("Este jugador no está disponible.")}</p>
       </div>
     );
   }
@@ -281,7 +282,7 @@ export default function PublicProfile() {
   if (profile === null) {
     return (
       <div className="min-h-full flex items-center justify-center">
-        <p className="text-sm text-muted-foreground">Este jugador todavía no tiene un perfil que mostrar.</p>
+        <p className="text-sm text-muted-foreground">{t("Este jugador todavía no tiene un perfil que mostrar.")}</p>
       </div>
     );
   }
@@ -298,7 +299,7 @@ export default function PublicProfile() {
       await sendFriendRequest(myUuid, myUsername, targetUuid, profile.username);
       setSentRequest(true);
     } catch {
-      toast.error("No se pudo enviar la solicitud.");
+      toast.error(t("No se pudo enviar la solicitud."));
     } finally {
       setSending(false);
     }
@@ -308,7 +309,7 @@ export default function PublicProfile() {
     try {
       await removeFriend(myUuid, targetUuid);
     } catch {
-      toast.error("No se pudo eliminar el amigo.");
+      toast.error(t("No se pudo eliminar el amigo."));
     }
   };
 
@@ -380,7 +381,7 @@ function ProfileContent({
                     className="flex items-center gap-1.5 rounded-md bg-black/50 backdrop-blur-sm px-2.5 py-1.5 text-[11px] font-medium text-gray-200 hover:bg-black/70 hover:text-white transition-colors"
                   >
                     <MessageSquare className="h-3.5 w-3.5" />
-                    Abrir chat
+                    {t("Abrir chat")}
                   </button>
                   <button
                     type="button"
@@ -388,7 +389,7 @@ function ProfileContent({
                     className="flex items-center gap-1.5 rounded-md bg-black/50 backdrop-blur-sm px-2.5 py-1.5 text-[11px] font-medium text-gray-300 hover:bg-red-600/80 hover:text-white transition-colors"
                   >
                     <UserMinus className="h-3.5 w-3.5" />
-                    Eliminar
+                    {t("Eliminar")}
                   </button>
                 </>
               ) : (
@@ -399,7 +400,7 @@ function ProfileContent({
                   className="flex items-center gap-1.5 rounded-md bg-black/50 backdrop-blur-sm px-2.5 py-1.5 text-[11px] font-medium text-gray-200 hover:bg-black/70 hover:text-white transition-colors disabled:opacity-70 disabled:hover:bg-black/50"
                 >
                   {sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserPlus className="h-3.5 w-3.5" />}
-                  {friendState === "sent" ? "Solicitud enviada" : "Añadir amigo"}
+                  {friendState === "sent" ? t("Solicitud enviada") : t("Añadir amigo")}
                 </button>
               )}
             </div>
@@ -423,10 +424,10 @@ function ProfileContent({
                   {profile.bio && <p className="text-sm text-muted-foreground mt-1 line-clamp-2">{profile.bio}</p>}
                 </div>
                 <div className="mt-auto flex flex-wrap items-center gap-x-8 gap-y-3 pt-3 border-t border-white/5">
-                  <Stat icon={<Clock className="h-4 w-4" />} value={formatPlaytime(profile.totalPlaytimeMs)} label="Tiempo jugado" />
-                  {!profile.hideInstances && <Stat icon={<Gamepad2 className="h-4 w-4" />} value={String(totalInstances)} label="Instancias" />}
+                  <Stat icon={<Clock className="h-4 w-4" />} value={formatPlaytime(profile.totalPlaytimeMs)} label={t("Tiempo jugado")} />
+                  {!profile.hideInstances && <Stat icon={<Gamepad2 className="h-4 w-4" />} value={String(totalInstances)} label={t("Instancias")} />}
                   {!profile.hideFavorites && (
-                    <Stat icon={<Heart className="h-4 w-4" />} value={String(profile.favorites?.length ?? 0)} label="Favoritas" />
+                    <Stat icon={<Heart className="h-4 w-4" />} value={String(profile.favorites?.length ?? 0)} label={t("Favoritas")} />
                   )}
                 </div>
               </div>
@@ -438,7 +439,7 @@ function ProfileContent({
             <div className="flex flex-col items-center justify-center gap-2 rounded-md border border-transparent bg-gray-500/10 backdrop-blur-md py-14 text-center">
               <Lock className="h-6 w-6 text-muted-foreground" />
               <p className="text-sm text-muted-foreground max-w-xs">
-                {profile.username} solo comparte sus instancias y favoritos con sus amigos.
+                {t("{username} solo comparte sus instancias y favoritos con sus amigos.", { username: profile.username })}
               </p>
             </div>
           ) : (
@@ -446,23 +447,23 @@ function ProfileContent({
             <TabsList className="h-auto w-full justify-start gap-6 rounded-none border-b border-white/10 bg-transparent p-0">
               <TabsTrigger value="online" className={tabTrigger}>
                 <HomeIcon className="mr-1.5 h-3.5 w-3.5 inline" />
-                Instancias online
+                {t("Instancias online")}
               </TabsTrigger>
               <TabsTrigger value="private" className={tabTrigger}>
                 <Boxes className="mr-1.5 h-3.5 w-3.5 inline" />
-                Instancias privadas
+                {t("Instancias privadas")}
               </TabsTrigger>
               <TabsTrigger value="favorites" className={tabTrigger}>
                 <Heart className="mr-1.5 h-3.5 w-3.5 inline" />
-                Favoritas
+                {t("Favoritas")}
               </TabsTrigger>
             </TabsList>
 
             <TabsContent value="online">
               {profile.hideInstances ? (
-                <p className="text-sm text-muted-foreground py-14 text-center">{profile.username} ha ocultado sus instancias.</p>
+                <p className="text-sm text-muted-foreground py-14 text-center">{t("{username} ha ocultado sus instancias.", { username: profile.username })}</p>
               ) : onlinePacks.length === 0 ? (
-                <p className="text-sm text-muted-foreground py-14 text-center">No tiene ninguna instancia online que puedas ver.</p>
+                <p className="text-sm text-muted-foreground py-14 text-center">{t("No tiene ninguna instancia online que puedas ver.")}</p>
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 pt-5">
                   {onlinePacks.map((pack) =>
@@ -478,9 +479,9 @@ function ProfileContent({
 
             <TabsContent value="private">
               {profile.hideInstances ? (
-                <p className="text-sm text-muted-foreground py-14 text-center">{profile.username} ha ocultado sus instancias.</p>
+                <p className="text-sm text-muted-foreground py-14 text-center">{t("{username} ha ocultado sus instancias.", { username: profile.username })}</p>
               ) : profile.privateInstances.length === 0 ? (
-                <p className="text-sm text-muted-foreground py-14 text-center">No tiene ninguna instancia privada destacada.</p>
+                <p className="text-sm text-muted-foreground py-14 text-center">{t("No tiene ninguna instancia privada destacada.")}</p>
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 pt-5">
                   {profile.privateInstances.map((i) => (
@@ -492,9 +493,9 @@ function ProfileContent({
 
             <TabsContent value="favorites">
               {profile.hideFavorites ? (
-                <p className="text-sm text-muted-foreground py-14 text-center">{profile.username} ha ocultado sus favoritos.</p>
+                <p className="text-sm text-muted-foreground py-14 text-center">{t("{username} ha ocultado sus favoritos.", { username: profile.username })}</p>
               ) : !profile.favorites || profile.favorites.length === 0 ? (
-                <p className="text-sm text-muted-foreground py-14 text-center">Aún no ha marcado ningún favorito.</p>
+                <p className="text-sm text-muted-foreground py-14 text-center">{t("Aún no ha marcado ningún favorito.")}</p>
               ) : (
                 <div className="flex flex-wrap gap-2.5 pt-4">
                   {profile.favorites.map((f) => (
@@ -513,12 +514,12 @@ function ProfileContent({
                         </div>
                         <span className="text-xs font-semibold text-gray-100 truncate max-w-[140px]">{f.title}</span>
                       </a>
-                      <Hint label={`Instalar ${f.title}`}>
+                      <Hint label={t("Instalar {title}", { title: f.title })}>
                         <Button
                           size="icon"
                           variant="ghost"
                           className="h-7 w-7 shrink-0 text-gray-400 hover:text-accent"
-                          aria-label={`Instalar ${f.title}`}
+                          aria-label={t("Instalar {title}", { title: f.title })}
                           onClick={() => setInstallFavorite(f)}
                         >
                           <Download className="h-3.5 w-3.5" />

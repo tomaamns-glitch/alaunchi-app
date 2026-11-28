@@ -7,6 +7,7 @@ import type { SnapshotManifest } from "@/services/github";
 import { Hint } from "@/components/hint";
 import type { OptionalGroupChoice } from "@/services/electron";
 
+import { t, tn } from "@/i18n";
 // "Contenido adicional" screen of an online instance's content manager: every
 // optional group of the pack (admin → Contenido adicional), what's installed,
 // and the player's choice — changeable here after the first install.
@@ -25,7 +26,7 @@ interface OptionalContentViewProps {
 }
 
 function StatusBadge({ installed, total }: { installed: number; total: number }) {
-  const label = installed === 0 ? "No instalado" : installed === total ? "Instalado" : "Instalado en parte";
+  const label = installed === 0 ? t("No instalado") : installed === total ? "Instalado" : t("Instalado en parte");
   const tone =
     installed === total
       ? "bg-accent/15 text-accent"
@@ -53,7 +54,7 @@ function ModCount({ paths, size }: { paths: string[]; size: number }) {
   return (
     <span className="text-[11px] text-muted-foreground flex items-center gap-1">
       <Package className="h-3 w-3" />
-      {paths.length} mod{paths.length === 1 ? "" : "s"}
+      {tn(paths.length, "{n} mod", "{n} mods")}
       {sizeSuffix(size)}
     </span>
   );
@@ -128,23 +129,22 @@ export function OptionalContentView({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-3">
-        <Hint label="Volver al contenido">
+        <Hint label={t("Volver al contenido")}>
           <button
             type="button"
             onClick={onBack}
             className="h-8 w-8 flex items-center justify-center rounded-md bg-white/[0.07] text-gray-300 hover:bg-white/[0.14] hover:text-white transition-colors shrink-0"
-            aria-label="Volver al contenido"
+            aria-label={t("Volver al contenido")}
           >
             <ArrowLeft className="h-4 w-4" />
           </button>
         </Hint>
         <div className="min-w-0">
           <h3 className="text-lg font-bold text-white flex items-center gap-2">
-            <Layers className="h-5 w-5 text-accent" /> Contenido adicional
+            <Layers className="h-5 w-5 text-accent" /> {t("Contenido adicional")}
           </h3>
           <p className="text-xs text-muted-foreground">
-            Mods opcionales de este modpack, por grupos. Cambia lo que quieras y aplica: se descarga lo nuevo y se quita
-            lo que desmarques.
+            {t("Mods opcionales de este modpack, por grupos. Cambia lo que quieras y aplica: se descarga lo nuevo y se quita lo que desmarques.")}
           </p>
         </div>
       </div>
@@ -196,7 +196,7 @@ export function OptionalContentView({
         <section className="relative overflow-hidden rounded-md border border-transparent bg-gray-500/10 backdrop-blur-md p-4">
           <SectionLine />
           {selectable.length > 0 && (
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground mb-3">Extras</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground mb-3">{t("Extras")}</p>
           )}
           <div className="flex flex-col gap-2">
             {groups.map((g) => {
@@ -227,11 +227,11 @@ export function OptionalContentView({
       <div className="sticky bottom-3 z-10 flex items-center gap-3 rounded-md border border-transparent bg-background/60 backdrop-blur-xl px-4 py-3 shadow-[0_8px_24px_rgba(0,0,0,0.35)]">
         <p className="text-xs text-muted-foreground min-w-0 flex-1">
           {!dirty
-            ? "Sin cambios."
+            ? t("Sin cambios.")
             : toDownload.length > 0
-              ? `Se descargarán ${toDownload.length} mod${toDownload.length === 1 ? "" : "s"} (${formatSize(sizeOf(toDownload))}).`
-              : "Solo se quitarán mods."}
-          {dirty && pendingUpdateVersion && ` También se actualizará el modpack a v${pendingUpdateVersion}.`}
+              ? tn(toDownload.length, "Se descargará {n} mod ({size}).", "Se descargarán {n} mods ({size}).", { size: formatSize(sizeOf(toDownload)) })
+              : t("Solo se quitarán mods.")}
+          {dirty && pendingUpdateVersion && t(" También se actualizará el modpack a v{pendingUpdateVersion}.", { pendingUpdateVersion })}
         </p>
         {dirty && (
           <Button
@@ -244,7 +244,7 @@ export function OptionalContentView({
               setPicks(initial.picks);
             }}
           >
-            Descartar
+            {t("Descartar")}
           </Button>
         )}
         <Button
@@ -254,7 +254,7 @@ export function OptionalContentView({
           onClick={apply}
         >
           {applying && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
-          {applying ? "Aplicando…" : "Aplicar cambios"}
+          {applying ? t("Aplicando…") : t("Aplicar cambios")}
         </Button>
       </div>
     </div>

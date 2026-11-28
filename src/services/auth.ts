@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 export interface AuthData {
   mcToken: string;
   username: string;
@@ -102,7 +103,7 @@ export async function loginWithMicrosoft(onProgress: ProgressCallback): Promise<
     deviceCodeRes = await eAPI.startDeviceCodeAuth({ clientId });
   } catch (e: any) {
     const msg = e?.message || "";
-    throw new Error(msg || "No se pudo conectar con Microsoft. Comprueba tu conexión a internet.");
+    throw new Error(msg || t("No se pudo conectar con Microsoft. Comprueba tu conexión a internet."));
   }
 
   onProgress({
@@ -200,12 +201,12 @@ async function pollForToken(
     }
 
     if (res.access_token) return res;
-    if (res.error === "authorization_declined") throw new Error("El inicio de sesión fue rechazado.");
-    if (res.error === "expired_token") throw new Error("El código de verificación ha expirado. Inténtalo de nuevo.");
+    if (res.error === "authorization_declined") throw new Error(t("El inicio de sesión fue rechazado."));
+    if (res.error === "expired_token") throw new Error(t("El código de verificación ha expirado. Inténtalo de nuevo."));
     if (res.error === "slow_down") await delay(intervalMs);
   }
 
-  throw new Error("Tiempo de espera agotado. Inténtalo de nuevo.");
+  throw new Error(t("Tiempo de espera agotado. Inténtalo de nuevo."));
 }
 
 function delay(ms: number) {

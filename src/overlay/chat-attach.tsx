@@ -15,6 +15,7 @@ import { categoryOf, fileName, guessTitle, identifyModrinthFiles } from "@/servi
 import { uploadSharedContent, type ContentCategory, type SharedContent } from "@/services/content-share";
 import type { RunningTarget } from "./chat-cards";
 
+import { t } from "@/i18n";
 // "Adjuntar" in the overlay's chat: share something from the instance being
 // played (the launcher's ChatContentPicker, scoped to that one instance — it
 // can't be reused as is, it loads the whole catalog and every instance).
@@ -22,12 +23,12 @@ import type { RunningTarget } from "./chat-cards";
 type AttachCategory = Exclude<ContentCategory, "skins">;
 
 const CATEGORIES: { id: AttachCategory; label: string; icon: typeof Package }[] = [
-  { id: "mods", label: "Mods", icon: Package },
-  { id: "shaderpacks", label: "Shaders", icon: Sparkles },
-  { id: "resourcepacks", label: "Texturas", icon: ImageIcon },
-  { id: "emotes", label: "Emotes", icon: Smile },
-  { id: "schematics", label: "Esquemas", icon: Box },
-  { id: "screenshots", label: "Capturas", icon: Camera },
+  { id: "mods", label: t("Mods"), icon: Package },
+  { id: "shaderpacks", label: t("Shaders"), icon: Sparkles },
+  { id: "resourcepacks", label: t("Texturas"), icon: ImageIcon },
+  { id: "emotes", label: t("Emotes"), icon: Smile },
+  { id: "schematics", label: t("Esquemas"), icon: Box },
+  { id: "screenshots", label: t("Capturas"), icon: Camera },
 ];
 
 interface Item {
@@ -117,7 +118,7 @@ export function AttachPicker({
     setItems([]);
     loadItems(target.modpackId, category)
       .then((list) => !cancelled && setItems(list))
-      .catch(() => !cancelled && toast.error("No se pudo leer el contenido de la instancia"))
+      .catch(() => !cancelled && toast.error(t("No se pudo leer el contenido de la instancia")))
       .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
@@ -142,10 +143,10 @@ export function AttachPicker({
         ...(item.schematicSource ? { schematicSource: item.schematicSource } : {}),
         ...(item.modrinthProjectId ? { modrinthProjectId: item.modrinthProjectId } : {}),
       });
-      notify.success(`${item.displayName} compartido`);
+      notify.success(t("{displayName} compartido", { displayName: item.displayName }));
       onClose();
     } catch (e: any) {
-      toast.error("No se pudo compartir", { description: e?.message });
+      toast.error(t("No se pudo compartir"), { description: e?.message });
     } finally {
       setSendingPath(null);
     }
@@ -161,7 +162,7 @@ export function AttachPicker({
     >
       {!category ? (
         <div className="p-2.5">
-          <p className="mb-2 px-0.5 text-[10px] font-semibold uppercase tracking-wide text-gray-500">De {target.name}</p>
+          <p className="mb-2 px-0.5 text-[10px] font-semibold uppercase tracking-wide text-gray-500">{t("De {name}", { name: target.name })}</p>
           <div className="grid grid-cols-3 gap-1.5">
             {CATEGORIES.map(({ id, label, icon: Icon }) => (
               <button
@@ -179,11 +180,11 @@ export function AttachPicker({
       ) : (
         <div className="flex max-h-[300px] flex-col">
           <div className="flex shrink-0 items-center gap-2 border-b border-white/[0.06] p-2">
-            <Hint label="Volver">
+            <Hint label={t("Volver")}>
               <button
                 type="button"
                 onClick={() => setCategory(null)}
-                aria-label="Volver"
+                aria-label={t("Volver")}
                 className="flex h-6 w-6 items-center justify-center rounded text-gray-300 hover:bg-white/10"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
@@ -197,7 +198,7 @@ export function AttachPicker({
                 <Loader2 className="h-4 w-4 animate-spin text-gray-500" />
               </div>
             ) : items.length === 0 ? (
-              <p className="px-4 py-8 text-center text-xs text-gray-500">No hay nada de esto en la instancia.</p>
+              <p className="px-4 py-8 text-center text-xs text-gray-500">{t("No hay nada de esto en la instancia.")}</p>
             ) : (
               items.map((item) => (
                 <button

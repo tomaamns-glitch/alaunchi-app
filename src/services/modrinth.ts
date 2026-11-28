@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 export interface ModrinthMatch {
   title: string;
   iconUrl: string | null;
@@ -112,7 +113,7 @@ export interface ModrinthFileRef {
 
 export class ModrinthLookupError extends Error {
   constructor() {
-    super("No se pudo consultar Modrinth para saber si el archivo es suyo. Revisa la conexión e inténtalo de nuevo.");
+    super(t("No se pudo consultar Modrinth para saber si el archivo es suyo. Revisa la conexión e inténtalo de nuevo."));
     this.name = "ModrinthLookupError";
   }
 }
@@ -234,6 +235,9 @@ export interface ModrinthUpdate {
   datePublished: string;
   downloads: number;
   dependencies: ModrinthVersionDependency[];
+  /** CurseForge versions only (services/curseforge.ts): modIds of the file's
+   *  required dependencies — `dependencies` stays empty for them. */
+  curseforgeRequiredModIds?: number[];
 }
 
 /**

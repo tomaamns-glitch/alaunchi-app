@@ -18,6 +18,7 @@ const SftpClient = require("ssh2-sftp-client");
 const { readNbt, writeNbt, NBT } = require("./nbt");
 const { createDiscordPresence } = require("./discord-rpc");
 const { detectCrash, diagnoseInstance, disableShaders, jarProvides } = require("./crash-diagnosis");
+const { tm, setMainLanguage, getMainLanguage, systemLanguage, LANGUAGES } = require("./i18n");
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(require("child_process").execFile);
@@ -243,7 +244,7 @@ async function ensureDirs() {
 const HASH_RE = /^[a-f0-9]{64}$/;
 function assertValidHash(hash) {
   if (typeof hash !== "string" || !HASH_RE.test(hash)) {
-    throw new Error(`Hash inválido (se esperaba 64 hex en minúsculas): ${String(hash).slice(0, 80)}`);
+    throw new Error(tm("Hash inválido (se esperaba 64 hex en minúsculas): {slice}", { slice: String(hash).slice(0, 80) }));
   }
 }
 
@@ -350,12 +351,12 @@ function acquireModpackOp(modpackId, kind) {
   // Never install/update or relaunch on top of a running game: the files are in use
   // and it would be a second JVM against the same world.
   if (runningInstances.has(modpackId)) {
-    throw new Error("Esta instancia ya está abierta. Ciérrala antes de volver a iniciarla o actualizarla.");
+    throw new Error(tm("Esta instancia ya está abierta. Ciérrala antes de volver a iniciarla o actualizarla."));
   }
   const existing = activeModpackOps.get(modpackId);
   if (existing) {
-    const verb = existing === "installing" ? "instalando o actualizando" : "iniciando";
-    throw new Error(`Este modpack ya se está ${verb}. Espera a que termine antes de intentarlo de nuevo.`);
+    const verb = existing === "installing" ? tm("instalando o actualizando") : tm("iniciando");
+    throw new Error(tm("Este modpack ya se está {verb}. Espera a que termine antes de intentarlo de nuevo.", { verb }));
   }
   activeModpackOps.set(modpackId, kind);
   broadcastRunState();
@@ -425,7 +426,7 @@ function updateDiscordPresence() {
         // One app only (named "ALaunchi"): status_display_type 2 makes the member
         // list show the details line ("Jugando a Minecraft") instead of the app name.
         ...(sameApp
-          ? { details: "Jugando a Minecraft", state: name, status_display_type: 2 }
+          ? { details: tm("Jugando a Minecraft"), state: name, status_display_type: 2 }
           : { details: name, state: version }),
         timestamps: { start: playing.startedAt || Date.now() },
         assets: {
@@ -444,7 +445,7 @@ function updateDiscordPresence() {
       clientId: LAUNCHER_CONFIG.discordClientId,
       activity: {
         type: 0,
-        details: "En el launcher",
+        details: tm("En el launcher"),
         timestamps: { start: launcherStartedAt },
         assets: { large_image: "logo", large_text: "ALaunchi" },
         instance: false,
@@ -996,13 +997,13 @@ ipcMain.handle("instances:add-server", async (_event, { modpackId, name, ip }) =
   assertSafeInstanceId(modpackId);
   const cleanName = String(name || "").trim().slice(0, 64);
   const cleanIp = String(ip || "").trim().slice(0, 255);
-  if (!cleanName || !cleanIp) throw new Error("Falta el nombre o la dirección del servidor.");
+  if (!cleanName || !cleanIp) throw new Error(tm("Falta el nombre o la dirección del servidor."));
   if (runningInstances.has(modpackId) || activeModpackOps.has(modpackId)) {
-    throw new Error("Cierra Minecraft (y espera a que termine de actualizar) antes de añadir el servidor.");
+    throw new Error(tm("Cierra Minecraft (y espera a que termine de actualizar) antes de añadir el servidor."));
   }
 
   const instanceDir = instanceDirFor(modpackId);
-  if (!fsSync.existsSync(instanceDir)) throw new Error("Esa instancia no está instalada.");
+  if (!fsSync.existsSync(instanceDir)) throw new Error(tm("Esa instancia no está instalada."));
   const file = path.join(instanceDir, "servers.dat");
 
   let doc = { name: "", tag: { type: NBT.COMPOUND, value: [] } };
@@ -1010,7 +1011,7 @@ ipcMain.handle("instances:add-server", async (_event, { modpackId, name, ip }) =
     try {
       doc = readNbt(await fs.readFile(file));
     } catch (e) {
-      throw new Error(`No se pudo leer servers.dat de esa instancia (${e.message}).`);
+      throw new Error(tm("No se pudo leer servers.dat de esa instancia ({message}).", { message: e.message }));
     }
   }
 
@@ -1068,13 +1069,13 @@ function readVarInt(buf, offset) {
     value |= (b & 0x7f) << (7 * size);
     size++;
     if ((b & 0x80) === 0) return { value, size };
-    if (size > 5) throw new Error("VarInt demasiado largo");
+    if (size > 5) throw new Error(tm("VarInt demasiado largo"));
   }
 }
 
 async function resolveServerAddress(address) {
   const m = String(address).trim().match(/^(\[[^\]]+\]|[^:]+)(?::(\d+))?$/);
-  if (!m) throw new Error("Dirección no válida");
+  if (!m) throw new Error(tm("Dirección no válida"));
   const host = m[1].replace(/^\[|\]$/g, "");
   if (m[2]) return { host, port: Number(m[2]) };
   // No explicit port: servers often publish a _minecraft._tcp SRV record
@@ -1100,7 +1101,7 @@ function pingMinecraftServer(address, timeoutMs = 6000) {
           if (err) reject(err);
           else resolve(result);
         };
-        socket.setTimeout(timeoutMs, () => finish(new Error("Sin respuesta del servidor")));
+        socket.setTimeout(timeoutMs, () => finish(new Error(tm("Sin respuesta del servidor"))));
         socket.on("error", (e) => finish(e));
         socket.on("connect", () => {
           const hostBytes = Buffer.from(host, "utf8");
@@ -1119,7 +1120,7 @@ function pingMinecraftServer(address, timeoutMs = 6000) {
         });
         socket.on("data", (chunk) => {
           buffer = Buffer.concat([buffer, chunk]);
-          if (buffer.length > 4 * 1024 * 1024) return finish(new Error("Respuesta demasiado grande"));
+          if (buffer.length > 4 * 1024 * 1024) return finish(new Error(tm("Respuesta demasiado grande")));
           try {
             const len = readVarInt(buffer, 0);
             if (!len || buffer.length < len.size + len.value) return;
@@ -1173,7 +1174,7 @@ async function ensureObject(hash, downloadUrl, headers) {
       await downloadFile(downloadUrl, tmpPath, null, headers);
       const actual = await hashFile(tmpPath);
       if (actual !== hash) {
-        throw new Error(`Hash mismatch para ${hash.slice(0, 12)} (got ${actual.slice(0, 12)})`);
+        throw new Error(tm("Hash mismatch para {slice} (got {slice2})", { slice: hash.slice(0, 12), slice2: actual.slice(0, 12) }));
       }
       // Windows may hold the file briefly after close; retry rename with a short delay.
       for (let attempt = 0; attempt < 3; attempt++) {
@@ -1247,7 +1248,7 @@ function safeJoin(base, rel) {
   const target = path.resolve(base, rel);
   const baseRes = path.resolve(base);
   if (target !== baseRes && !target.startsWith(baseRes + path.sep)) {
-    throw new Error(`Ruta insegura: ${rel}`);
+    throw new Error(tm("Ruta insegura: {rel}", { rel }));
   }
   return target;
 }
@@ -1264,7 +1265,7 @@ function assertSafeInstanceId(id) {
     /[<>:"/\\|?*\x00-\x1f]/.test(id) ||
     /[. ]$/.test(id)
   ) {
-    throw new Error(`Id de instancia no válido: ${id}`);
+    throw new Error(tm("Id de instancia no válido: {id}", { id }));
   }
   return id;
 }
@@ -1330,6 +1331,10 @@ let mainWindow = null;
 // while it's the season — the renderer mirrors it into settings.json
 // (christmasSnow), since the splash can't read the launcher's localStorage.
 function splashSeasonQuery() {
+  return { lang: getMainLanguage(), ...splashSeason() };
+}
+
+function splashSeason() {
   let snow = true;
   try {
     const settings = JSON.parse(fsSync.readFileSync(path.join(APP_DATA_DIR, "settings.json"), "utf8"));
@@ -1577,17 +1582,19 @@ app.on("before-quit", () => {
   isQuitting = true;
 });
 
+function buildTrayMenu(win) {
+  return Menu.buildFromTemplate([
+    { label: tm("Abrir ALaunchi"), click: () => bringToFront(win) },
+    { type: "separator" },
+    { label: tm("Cerrar"), click: () => app.quit() },
+  ]);
+}
+
 function createTray(win) {
   const icon = nativeImage.createFromPath(appIcoPath());
   tray = new Tray(icon);
   tray.setToolTip("ALaunchi");
-  tray.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: "Abrir ALaunchi", click: () => bringToFront(win) },
-      { type: "separator" },
-      { label: "Cerrar", click: () => app.quit() },
-    ])
-  );
+  tray.setContextMenu(buildTrayMenu(win));
   // Only hide when the window is really in front — a window that's "visible"
   // but behind other apps used to be hidden by this click, which is the
   // opposite of what anyone clicking the tray icon wants.
@@ -1612,6 +1619,12 @@ app.whenReady().then(async () => {
     applyDiscordSetting(settings);
     applyOverlaySetting(settings);
   } catch {}
+  // Before any window: the splash, the tray and the renderer's preload all need it.
+  try {
+    await initAppLanguage();
+  } catch (e) {
+    console.error("[startup] No se pudo elegir el idioma:", e);
+  }
   try {
     reconcileDanglingPlaytimeSessions();
   } catch (e) {
@@ -1793,10 +1806,10 @@ app.whenReady().then(async () => {
     version: downloadedVersion,
   }));
   ipcMain.handle("app:install-update", () => {
-    if (!updateDownloaded) return { ok: false, reason: "No hay ninguna actualización descargada." };
-    if (runningInstances.size > 0) return { ok: false, reason: "Cierra Minecraft antes de actualizar ALaunchi." };
+    if (!updateDownloaded) return { ok: false, reason: tm("No hay ninguna actualización descargada.") };
+    if (runningInstances.size > 0) return { ok: false, reason: tm("Cierra Minecraft antes de actualizar ALaunchi.") };
     if (activeModpackOps.size > 0) {
-      return { ok: false, reason: "Espera a que termine la instalación o actualización en curso." };
+      return { ok: false, reason: tm("Espera a que termine la instalación o actualización en curso.") };
     }
     // A beat so the renderer's response arrives before the windows go away.
     setTimeout(installNow, 150);
@@ -1851,7 +1864,7 @@ function downloadFile(url, destPath, onProgress, headers, inactivityMs = DOWNLOA
     const resetTimer = () => {
       clearTimer();
       timer = setTimeout(() => {
-        request.destroy(new Error(`Descarga sin actividad durante ${Math.round(inactivityMs / 1000)}s: ${url.split("?")[0]}`));
+        request.destroy(new Error(tm("Descarga sin actividad durante {round}s: {value}", { round: Math.round(inactivityMs / 1000), value: url.split("?")[0] })));
       }, inactivityMs);
     };
 
@@ -1893,7 +1906,7 @@ function downloadFile(url, destPath, onProgress, headers, inactivityMs = DOWNLOA
           if (errBody.length < 4000) errBody += chunk;
         });
         res.on("end", () => {
-          const err = new Error(`HTTP ${res.statusCode} descargando ${url.split("?")[0]}`);
+          const err = new Error(tm("HTTP {statusCode} descargando {value}", { statusCode: res.statusCode, value: url.split("?")[0] }));
           err.statusCode = res.statusCode;
           err.body = errBody;
           err.headers = res.headers;
@@ -1933,10 +1946,10 @@ function fetchJson(url, headers) {
       res.on("data", (chunk) => (data += chunk));
       res.on("end", () => {
         if (res.statusCode && (res.statusCode < 200 || res.statusCode >= 300)) {
-          return reject(new Error(`HTTP ${res.statusCode} en ${url}: ${data.slice(0, 300)}`));
+          return reject(new Error(tm("HTTP {statusCode} en {url}: {slice}", { statusCode: res.statusCode, url, slice: data.slice(0, 300) })));
         }
         try { resolve(JSON.parse(data)); }
-        catch (e) { reject(new Error("Invalid JSON from " + url)); }
+        catch (e) { reject(new Error(tm("Invalid JSON from ") + url)); }
       });
     }).on("error", reject);
   });
@@ -1952,7 +1965,7 @@ function fetchText(url, headers) {
       res.on("data", (chunk) => (data += chunk));
       res.on("end", () => {
         if (res.statusCode && (res.statusCode < 200 || res.statusCode >= 300)) {
-          return reject(new Error(`HTTP ${res.statusCode} en ${url}: ${data.slice(0, 300)}`));
+          return reject(new Error(tm("HTTP {statusCode} en {url}: {slice}", { statusCode: res.statusCode, url, slice: data.slice(0, 300) })));
         }
         resolve(data);
       });
@@ -2050,10 +2063,10 @@ const refreshedVersionJsons = new Set();
 async function fetchVersionJson(mcVersion, versionJsonPath) {
   const versionManifest = await fetchJson("https://launchermeta.mojang.com/mc/game/version_manifest_v2.json");
   const versionEntry = versionManifest.versions.find((v) => v.id === mcVersion);
-  if (!versionEntry) throw new Error(`Minecraft version ${mcVersion} not found`);
+  if (!versionEntry) throw new Error(tm("Minecraft version {mcVersion} not found", { mcVersion }));
   const versionJson = await fetchJson(versionEntry.url);
   if (!versionJson?.downloads?.client?.url || !versionJson.assetIndex) {
-    throw new Error(`JSON de versión incompleto para Minecraft ${mcVersion}`);
+    throw new Error(tm("JSON de versión incompleto para Minecraft {mcVersion}", { mcVersion }));
   }
   // Temp + rename: a half-written file must never be read as the cache.
   const tmpPath = `${versionJsonPath}.${Date.now()}.tmp`;
@@ -2400,13 +2413,13 @@ ipcMain.handle("crash:diagnose", async (event, { modpackId, canRepairFromSource,
 /** An absolute path the renderer sent back: only ever inside `base`. */
 function assertInside(base, p) {
   const rel = path.relative(base, path.resolve(String(p || "")));
-  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) throw new Error("Ruta fuera de la carpeta permitida.");
+  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) throw new Error(tm("Ruta fuera de la carpeta permitida."));
   return path.resolve(String(p));
 }
 
 ipcMain.handle("crash:apply-fix", async (_event, { modpackId, fix }) => {
-  if (runningInstances.has(modpackId)) throw new Error("Cierra Minecraft antes de aplicar el arreglo.");
-  if (activeModpackOps.has(modpackId)) throw new Error("Espera a que termine la instalación o el lanzamiento.");
+  if (runningInstances.has(modpackId)) throw new Error(tm("Cierra Minecraft antes de aplicar el arreglo."));
+  if (activeModpackOps.has(modpackId)) throw new Error(tm("Espera a que termine la instalación o el lanzamiento."));
   const instanceDir = instanceDirFor(modpackId);
   switch (fix?.kind) {
     case "disable-mods": {
@@ -2440,7 +2453,7 @@ ipcMain.handle("crash:apply-fix", async (_event, { modpackId, fix }) => {
       return { success: true };
     case "reset-config": {
       const rel = String(fix.path || "");
-      if (!/^(config|defaultconfigs)\//.test(rel) && !/^(options|optionsof|optionsshaders)\.txt$/.test(rel)) throw new Error("Solo archivos de configuración.");
+      if (!/^(config|defaultconfigs)\//.test(rel) && !/^(options|optionsof|optionsshaders)\.txt$/.test(rel)) throw new Error(tm("Solo archivos de configuración."));
       const p = safeJoin(instanceDir, rel);
       const bak = `${p}.alaunchi-bak`;
       await fs.rm(bak, { force: true }).catch(() => {});
@@ -2449,7 +2462,7 @@ ipcMain.handle("crash:apply-fix", async (_event, { modpackId, fix }) => {
     }
     case "set-ram": {
       const mb = Math.round(Number(fix.mb));
-      if (!(mb >= 512 && mb <= 65536)) throw new Error("Cantidad de memoria no válida.");
+      if (!(mb >= 512 && mb <= 65536)) throw new Error(tm("Cantidad de memoria no válida."));
       const metaPath = path.join(instanceDir, "alaunchi-meta.json");
       const meta = JSON.parse(await fs.readFile(metaPath, "utf8"));
       meta.maxMemoryMb = mb;
@@ -2462,8 +2475,8 @@ ipcMain.handle("crash:apply-fix", async (_event, { modpackId, fix }) => {
       // Only Forge/NeoForge's "delete the erroring entity instead of crashing" switches, per world.
       const rel = String(fix.path || "");
       const key = String(fix.key || "");
-      if (!/^saves\/[^/\\]+\/serverconfig\/(forge|neoforge)-server\.toml$/.test(rel)) throw new Error("Archivo no permitido.");
-      if (!["removeErroringEntities", "removeErroringBlockEntities", "removeErroringTileEntities"].includes(key)) throw new Error("Opción no permitida.");
+      if (!/^saves\/[^/\\]+\/serverconfig\/(forge|neoforge)-server\.toml$/.test(rel)) throw new Error(tm("Archivo no permitido."));
+      if (!["removeErroringEntities", "removeErroringBlockEntities", "removeErroringTileEntities"].includes(key)) throw new Error(tm("Opción no permitida."));
       const p = safeJoin(instanceDir, rel);
       const text = await fs.readFile(p, "utf8");
       const next = text.replace(new RegExp(`^(\\s*${key}\\s*=\\s*)false`, "m"), "$1true");
@@ -2474,11 +2487,11 @@ ipcMain.handle("crash:apply-fix", async (_event, { modpackId, fix }) => {
     }
     case "restore-level-dat": {
       const world = String(fix.world || "");
-      if (!world || /[\\/]|^\.\.?$/.test(world)) throw new Error("Mundo no válido.");
+      if (!world || /[\\/]|^\.\.?$/.test(world)) throw new Error(tm("Mundo no válido."));
       const worldDir = safeJoin(instanceDir, `saves/${world}`);
       const cur = path.join(worldDir, "level.dat");
       const old = path.join(worldDir, "level.dat_old");
-      if (!fsSync.existsSync(old)) throw new Error("No hay copia anterior de ese mundo.");
+      if (!fsSync.existsSync(old)) throw new Error(tm("No hay copia anterior de ese mundo."));
       if (fsSync.existsSync(cur)) {
         await fs.rm(`${cur}.alaunchi-bak`, { force: true });
         await fs.rename(cur, `${cur}.alaunchi-bak`);
@@ -2488,26 +2501,26 @@ ipcMain.handle("crash:apply-fix", async (_event, { modpackId, fix }) => {
     }
     case "install-mod": {
       // The renderer resolved the version on Modrinth; only its CDN, and only a jar that really is `modId`.
-      if (contentLocks.has(modpackId)) throw new Error("El creador ha bloqueado el contenido de esta instancia.");
+      if (contentLocks.has(modpackId)) throw new Error(tm("El creador ha bloqueado el contenido de esta instancia."));
       const modId = String(fix.modId || "");
       const filename = path.basename(String(fix.filename || ""));
       let url;
       try {
         url = new URL(String(fix.url || ""));
       } catch {
-        throw new Error("Descarga no válida.");
+        throw new Error(tm("Descarga no válida."));
       }
-      if (url.protocol !== "https:" || url.hostname !== "cdn.modrinth.com") throw new Error("Solo se instalan mods de Modrinth.");
-      if (!/^[\w.+-]+\.jar$/i.test(filename) || !/^[a-z0-9_.-]{1,64}$/i.test(modId)) throw new Error("Mod no válido.");
+      if (url.protocol !== "https:" || url.hostname !== "cdn.modrinth.com") throw new Error(tm("Solo se instalan mods de Modrinth."));
+      if (!/^[\w.+-]+\.jar$/i.test(filename) || !/^[a-z0-9_.-]{1,64}$/i.test(modId)) throw new Error(tm("Mod no válido."));
       const modsDir = path.join(instanceDir, "mods");
       await fs.mkdir(modsDir, { recursive: true });
       const target = safeJoin(instanceDir, `mods/${filename}`);
       const tmp = path.join(modsDir, `.alaunchi-${Date.now().toString(36)}.part`);
       try {
         await downloadFile(url.toString(), tmp, null);
-        if (fix.sha1 && (await hashFileSha1(tmp)) !== fix.sha1) throw new Error("El archivo descargado no coincide con el de Modrinth.");
+        if (fix.sha1 && (await hashFileSha1(tmp)) !== fix.sha1) throw new Error(tm("El archivo descargado no coincide con el de Modrinth."));
         const check = await jarProvides(tmp, modId);
-        if (!check.ok) throw new Error(`Lo que hay en Modrinth con ese nombre no es el mod "${modId}" que falta. Búscalo a mano en la pestaña Mods.`);
+        if (!check.ok) throw new Error(tm("Lo que hay en Modrinth con ese nombre no es el mod \"{modId}\" que falta. Búscalo a mano en la pestaña Mods.", { modId }));
         await fs.rename(tmp, target);
       } catch (e) {
         await fs.unlink(tmp).catch(() => {});
@@ -2517,12 +2530,12 @@ ipcMain.handle("crash:apply-fix", async (_event, { modpackId, fix }) => {
     }
     case "reinstall-java": {
       const major = Number(fix.major);
-      if (!Number.isInteger(major) || major < 8 || major > 99) throw new Error("Versión de Java no válida.");
+      if (!Number.isInteger(major) || major < 8 || major > 99) throw new Error(tm("Versión de Java no válida."));
       await fs.rm(path.join(JAVA_DIR, String(major)), { recursive: true, force: true });
       return { success: true };
     }
     default:
-      throw new Error("Arreglo desconocido.");
+      throw new Error(tm("Arreglo desconocido."));
   }
 });
 
@@ -2601,10 +2614,10 @@ ipcMain.handle("instances:create", async (_, { name, loaderType, minecraftVersio
 ipcMain.handle("instances:duplicate", async (_, { id, name, markAsCopy }) => {
   assertSafeInstanceId(id);
   const cleanName = String(name || "").trim().slice(0, 64);
-  if (!cleanName) throw new Error("El nombre no puede estar vacío.");
+  if (!cleanName) throw new Error(tm("El nombre no puede estar vacío."));
   const srcDir = path.join(CUSTOM_INSTANCES_DIR, id);
-  if (!fsSync.existsSync(path.join(srcDir, "alaunchi-meta.json"))) throw new Error("Solo se pueden duplicar instancias privadas.");
-  if (runningInstances.has(id)) throw new Error("Cierra el juego antes de duplicar esta instancia.");
+  if (!fsSync.existsSync(path.join(srcDir, "alaunchi-meta.json"))) throw new Error(tm("Solo se pueden duplicar instancias privadas."));
+  if (runningInstances.has(id)) throw new Error(tm("Cierra el juego antes de duplicar esta instancia."));
 
   const newId = await generateInstanceId(cleanName);
   const destDir = path.join(CUSTOM_INSTANCES_DIR, newId);
@@ -2700,9 +2713,9 @@ async function readCurseForgeInstance(instancesDir, folder, iconSize = 96) {
   const base = info.baseModLoader || null;
   const loaderType = base ? CURSEFORGE_LOADERS[base.type] || "unknown" : "vanilla";
   let unsupported = null;
-  if (loaderType === "quilt") unsupported = "ALaunchi no es compatible con Quilt";
-  else if (loaderType === "unknown") unsupported = "Modloader desconocido";
-  else if (!info.gameVersion) unsupported = "No indica la versión de Minecraft";
+  if (loaderType === "quilt") unsupported = tm("ALaunchi no es compatible con Quilt");
+  else if (loaderType === "unknown") unsupported = tm("Modloader desconocido");
+  else if (!info.gameVersion) unsupported = tm("No indica la versión de Minecraft");
 
   // Instance picture: a custom one if set, else the pack's icon.png.
   let iconDataUrl = null;
@@ -2764,13 +2777,13 @@ ipcMain.handle("curseforge:scan", async () => {
 
 ipcMain.handle("curseforge:choose-folder", async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
-    title: "Carpeta de CurseForge",
-    message: "Elige la carpeta de CurseForge (o su carpeta Instances)",
+    title: tm("Carpeta de CurseForge"),
+    message: tm("Elige la carpeta de CurseForge (o su carpeta Instances)"),
     properties: ["openDirectory"],
   });
   if (result.canceled || !result.filePaths[0]) return { canceled: true };
   const instancesDir = normalizeCurseForgeDir(result.filePaths[0]);
-  if (!instancesDir) throw new Error("En esa carpeta no hay ninguna carpeta Instances de CurseForge.");
+  if (!instancesDir) throw new Error(tm("En esa carpeta no hay ninguna carpeta Instances de CurseForge."));
   await fs.writeFile(CURSEFORGE_DIR_FILE, JSON.stringify({ dir: instancesDir }));
   return { canceled: false, instancesDir };
 });
@@ -2790,10 +2803,10 @@ async function listFilesToCopy(dir, rel = "") {
 ipcMain.handle("curseforge:import", async (event, { folder }) => {
   const instancesDir = await curseForgeInstancesDir();
   const sourceDir = safeJoin(instancesDir, String(folder || ""));
-  if (path.dirname(sourceDir) !== path.resolve(instancesDir)) throw new Error("Carpeta de instancia no válida.");
+  if (path.dirname(sourceDir) !== path.resolve(instancesDir)) throw new Error(tm("Carpeta de instancia no válida."));
   // Bigger than the list's icon: without a banner this is also the Hub card's cover.
   const info = await readCurseForgeInstance(instancesDir, folder, 256);
-  if (!info) throw new Error("No es una instancia de CurseForge (falta minecraftinstance.json).");
+  if (!info) throw new Error(tm("No es una instancia de CurseForge (falta minecraftinstance.json)."));
   if (info.unsupported) throw new Error(info.unsupported);
 
   const id = await generateInstanceId(info.name);
@@ -2865,7 +2878,7 @@ function isAllowedMrpackUrl(url) {
 async function downloadMrpack(url, sha1, packPath, onProgress) {
   await downloadFile(url, packPath, onProgress);
   if (sha1 && (await hashFileSha1(packPath)) !== String(sha1).toLowerCase()) {
-    throw new Error("El modpack llegó dañado (el hash no coincide). Vuelve a intentarlo.");
+    throw new Error(tm("El modpack llegó dañado (el hash no coincide). Vuelve a intentarlo."));
   }
 }
 
@@ -2874,13 +2887,13 @@ async function downloadMrpack(url, sha1, packPath, onProgress) {
 function readMrpack(packPath) {
   const zip = new AdmZip(packPath);
   const indexEntry = zip.getEntry("modrinth.index.json");
-  if (!indexEntry) throw new Error("El archivo no es un modpack de Modrinth (falta modrinth.index.json).");
+  if (!indexEntry) throw new Error(tm("El archivo no es un modpack de Modrinth (falta modrinth.index.json)."));
   const index = JSON.parse(indexEntry.getData().toString("utf8"));
-  if (index.game !== "minecraft") throw new Error("Este modpack no es de Minecraft.");
+  if (index.game !== "minecraft") throw new Error(tm("Este modpack no es de Minecraft."));
   const deps = index.dependencies || {};
   const minecraftVersion = deps.minecraft;
-  if (!minecraftVersion) throw new Error("El modpack no indica la versión de Minecraft.");
-  if (deps["quilt-loader"]) throw new Error("Este modpack usa Quilt, que ALaunchi no admite.");
+  if (!minecraftVersion) throw new Error(tm("El modpack no indica la versión de Minecraft."));
+  if (deps["quilt-loader"]) throw new Error(tm("Este modpack usa Quilt, que ALaunchi no admite."));
   const loaderKey = Object.keys(MRPACK_LOADERS).find((k) => deps[k]);
   const overrides = new Map();
   for (const prefix of ["overrides/", "client-overrides/"]) {
@@ -2915,7 +2928,7 @@ async function downloadMrpackFiles(files, root, send) {
       try {
         dest = safeJoin(root, f.path);
       } catch {
-        failures.push(`${f.path} (ruta no válida)`);
+        failures.push(tm("{path} (ruta no válida)", { path: f.path }));
         continue;
       }
       await fs.mkdir(path.dirname(dest), { recursive: true });
@@ -2947,7 +2960,7 @@ async function downloadMrpackFiles(files, root, send) {
 }
 
 ipcMain.handle("modrinth:install-modpack", async (event, { url, sha1, name, iconDataUrl, bannerDataUrl, projectId, versionId, versionNumber }) => {
-  if (!isAllowedMrpackUrl(url) || !url.endsWith(".mrpack")) throw new Error("Enlace de modpack no válido.");
+  if (!isAllowedMrpackUrl(url) || !url.endsWith(".mrpack")) throw new Error(tm("Enlace de modpack no válido."));
   const send = (data) => {
     if (!event.sender.isDestroyed()) event.sender.send("modrinth:install-progress", { versionId, ...data });
   };
@@ -3014,7 +3027,7 @@ const MRPACK_CONTENT_RE = /^(mods|resourcepacks|shaderpacks)\//i;
 
 ipcMain.handle("modrinth:change-modpack-version", async (event, { id, url, sha1, oldUrl, oldSha1, versionId, versionNumber }) => {
   for (const u of [url, oldUrl]) {
-    if (!isAllowedMrpackUrl(u) || !u.endsWith(".mrpack")) throw new Error("Enlace de modpack no válido.");
+    if (!isAllowedMrpackUrl(u) || !u.endsWith(".mrpack")) throw new Error(tm("Enlace de modpack no válido."));
   }
   const send = (data) => {
     if (!event.sender.isDestroyed()) event.sender.send("modrinth:install-progress", { versionId, ...data });
@@ -3023,7 +3036,7 @@ ipcMain.handle("modrinth:change-modpack-version", async (event, { id, url, sha1,
   const metaPath = path.join(instanceDir, "alaunchi-meta.json");
   const meta = JSON.parse(await fs.readFile(metaPath, "utf8"));
   if (meta.source !== "custom" || meta.importedFrom?.type !== "modrinth") {
-    throw new Error("Esta instancia no se instaló desde Modrinth.");
+    throw new Error(tm("Esta instancia no se instaló desde Modrinth."));
   }
 
   acquireModpackOp(id, "installing");
@@ -3121,12 +3134,12 @@ ipcMain.handle("instances:update-settings", async (_, { id, name, iconDataUrl, b
   try {
     meta = JSON.parse(await fs.readFile(metaPath, "utf8"));
   } catch {
-    throw new Error("La instancia no está instalada.");
+    throw new Error(tm("La instancia no está instalada."));
   }
   const image = (v) => {
     if (v === undefined) return undefined;
     if (v === null || v === "") return null;
-    if (typeof v !== "string" || !v.startsWith("data:image/") || v.length > MAX_INSTANCE_IMAGE) throw new Error("Imagen no válida o demasiado grande.");
+    if (typeof v !== "string" || !v.startsWith("data:image/") || v.length > MAX_INSTANCE_IMAGE) throw new Error(tm("Imagen no válida o demasiado grande."));
     return v;
   };
   const icon = image(iconDataUrl);
@@ -3165,7 +3178,7 @@ ipcMain.handle("instances:update-settings", async (_, { id, name, iconDataUrl, b
   if (maxMemoryMb !== undefined) {
     if (maxMemoryMb === null) delete meta.maxMemoryMb;
     else if (Number(maxMemoryMb) >= 512 && Number(maxMemoryMb) <= 65536) meta.maxMemoryMb = Math.round(Number(maxMemoryMb));
-    else throw new Error("Memoria no válida.");
+    else throw new Error(tm("Memoria no válida."));
   }
   await fs.writeFile(metaPath, JSON.stringify(meta, null, 2));
   return meta;
@@ -3177,7 +3190,7 @@ ipcMain.handle("instances:update-settings", async (_, { id, name, iconDataUrl, b
 ipcMain.handle("instances:delete-online", async (_, { id }) => {
   const instanceDir = path.join(INSTANCES_DIR, assertSafeInstanceId(id));
   if (activeModpackOps.has(id) || activePlaytimeWatchers.has(id)) {
-    throw new Error("Cierra el juego (o espera a que termine la descarga) antes de borrar los archivos.");
+    throw new Error(tm("Cierra el juego (o espera a que termine la descarga) antes de borrar los archivos."));
   }
   await fs.rm(instanceDir, { recursive: true, force: true });
   return { success: true };
@@ -3192,10 +3205,10 @@ ipcMain.handle("instances:delete", async (_, { id, keepFiles }) => {
   try {
     meta = JSON.parse(await fs.readFile(metaPath, "utf8"));
   } catch {
-    throw new Error("Instancia no encontrada.");
+    throw new Error(tm("Instancia no encontrada."));
   }
   if (meta.source !== "custom") {
-    throw new Error("Solo se pueden eliminar instancias creadas localmente.");
+    throw new Error(tm("Solo se pueden eliminar instancias creadas localmente."));
   }
   if (keepFiles) {
     // "Forget" the instance without touching mods/saves/config: every scan
@@ -3462,27 +3475,27 @@ function isModrinthCdnUrl(url) {
 }
 
 function validateManifest(manifest) {
-  if (!manifest || typeof manifest !== "object") throw new Error("Manifiesto inválido");
-  if (manifest.schemaVersion !== 2) throw new Error("Versión de manifiesto no soportada");
-  if (typeof manifest.objectsTag !== "string" || !manifest.objectsTag) throw new Error("Manifiesto sin objectsTag");
-  if (!Array.isArray(manifest.files)) throw new Error("Manifiesto sin files[]");
+  if (!manifest || typeof manifest !== "object") throw new Error(tm("Manifiesto inválido"));
+  if (manifest.schemaVersion !== 2) throw new Error(tm("Versión de manifiesto no soportada"));
+  if (typeof manifest.objectsTag !== "string" || !manifest.objectsTag) throw new Error(tm("Manifiesto sin objectsTag"));
+  if (!Array.isArray(manifest.files)) throw new Error(tm("Manifiesto sin files[]"));
   const seen = new Set();
   for (const f of manifest.files) {
-    if (!f || typeof f !== "object") throw new Error("Entrada de manifiesto inválida");
-    if (typeof f.path !== "string" || !f.path) throw new Error("Entrada sin path");
+    if (!f || typeof f !== "object") throw new Error(tm("Entrada de manifiesto inválida"));
+    if (typeof f.path !== "string" || !f.path) throw new Error(tm("Entrada sin path"));
     if (f.path.includes("\\")) throw new Error(`path con backslash no permitido: ${f.path}`);
     if (f.path.startsWith("/")) throw new Error(`path absoluto no permitido: ${f.path}`);
     if (f.path.split("/").some((seg) => seg === "" || seg === "." || seg === "..")) {
       throw new Error(`path inseguro: ${f.path}`);
     }
     if (f.path.includes("\0")) throw new Error(`path con null byte: ${f.path}`);
-    if (typeof f.hash !== "string" || !HASH_RE.test(f.hash)) throw new Error(`hash inválido en ${f.path}`);
-    if (typeof f.size !== "number" || !Number.isFinite(f.size) || f.size < 0) throw new Error(`size inválido en ${f.path}`);
+    if (typeof f.hash !== "string" || !HASH_RE.test(f.hash)) throw new Error(tm("hash inválido en {path}", { path: f.path }));
+    if (typeof f.size !== "number" || !Number.isFinite(f.size) || f.size < 0) throw new Error(tm("size inválido en {path}", { path: f.path }));
     // Third-party files go by reference (never re-hosted in the release): only
     // Modrinth's CDN, and the sha256 in `hash` is still verified on download.
     if (f.source !== undefined && f.source !== null) {
       if (typeof f.source !== "object" || f.source.type !== "modrinth" || !isModrinthCdnUrl(f.source.url)) {
-        throw new Error(`origen externo no válido en ${f.path}`);
+        throw new Error(tm("origen externo no válido en {path}", { path: f.path }));
       }
     }
     if (seen.has(f.path)) throw new Error(`path duplicado: ${f.path}`);
@@ -3526,7 +3539,7 @@ ipcMain.handle("mc:install-snapshot", async (event, { modpackId, modpack, manife
   validateManifest(manifest);
   progress.set("checking", "Verificando archivos", 0);
   if (typeof baseUrl !== "string" || !baseUrl.startsWith("https://")) {
-    throw new Error("Falta URL base de objetos (https)");
+    throw new Error(tm("Falta URL base de objetos (https)"));
   }
 
   // For private repos, the plain releases/download URL (baseUrl + hash) 404s without an
@@ -3755,15 +3768,15 @@ ipcMain.handle("mc:install-snapshot", async (event, { modpackId, modpack, manife
   if (failedHashes.length > 0) {
     const lines = failedHashes.slice(0, 15).map(({ hash, error }) => {
       const paths = pathsByHash.get(hash) || [];
-      const pathList = paths.slice(0, 3).join(", ") + (paths.length > 3 ? ` (+${paths.length - 3} más)` : "");
+      const pathList = paths.slice(0, 3).join(", ") + (paths.length > 3 ? tm(" (+{value} más)", { value: paths.length - 3 }) : "");
       return `  ${hash.slice(0, 12)}… → ${pathList}: ${error}`;
     });
     const allExternal = failedHashes.every(({ hash }) => externalUrlByHash.has(hash));
     throw new Error(
       (allExternal
-        ? `${failedHashes.length} archivo(s) de Modrinth no se pudieron descargar. Revisa la conexión y vuelve a intentarlo.`
+        ? tm("{failedHashesCount} archivo(s) de Modrinth no se pudieron descargar. Revisa la conexión y vuelve a intentarlo.", { failedHashesCount: failedHashes.length })
         : `${failedHashes.length} objeto(s) del manifiesto no se pudieron descargar — probablemente nunca se subieron al publicar. ` +
-          `Vuelve a lanzar la publicación de este modpack para rellenar los que faltan.`) +
+          tm("Vuelve a lanzar la publicación de este modpack para rellenar los que faltan.")) +
         `\n${lines.join("\n")}` +
         (failedHashes.length > 15 ? `\n  ...y ${failedHashes.length - 15} más` : "")
     );
@@ -3823,7 +3836,7 @@ ipcMain.handle("mc:install-snapshot", async (event, { modpackId, modpack, manife
   await fs.writeFile(metaPath, JSON.stringify(meta, null, 2));
 
   progress.stop();
-  win?.webContents.send("install-progress", { modpackId, stage: "done", label: "Listo", phaseProgress: 1, overallProgress: 1, progress: 100 });
+  win?.webContents.send("install-progress", { modpackId, stage: "done", label: tm("Listo"), phaseProgress: 1, overallProgress: 1, progress: 100 });
   return { success: true, totalFiles: total };
   } finally {
     progress.stop();
@@ -3861,6 +3874,90 @@ ipcMain.handle("mc:list-instance-files", async (_, { modpackId }) => {
     }
   });
   return listed.filter(Boolean);
+});
+
+// ── CurseForge fingerprints ─────────────────────────────────────────────────
+// CurseForge identifies files by MurmurHash2 (32-bit, seed 1) of the file with
+// every whitespace byte (tab, LF, CR, space) removed — not by sha1. Only asked
+// for the files Modrinth couldn't identify, so the whole-file read happens for
+// a handful of jars; cached by path+size+mtime like cachedSha1.
+const CF_FINGERPRINT_MAX_BYTES = 512 * 1024 * 1024;
+const cfFingerprintCache = new Map(); // absPath -> { size, mtimeMs, fp }
+
+function curseForgeFingerprint(buf) {
+  const norm = Buffer.allocUnsafe(buf.length);
+  let len = 0;
+  for (let i = 0; i < buf.length; i++) {
+    const b = buf[i];
+    if (b !== 9 && b !== 10 && b !== 13 && b !== 32) norm[len++] = b;
+  }
+  const m = 0x5bd1e995;
+  let h = (1 ^ len) >>> 0;
+  let i = 0;
+  let rest = len;
+  while (rest >= 4) {
+    let k = norm[i] | (norm[i + 1] << 8) | (norm[i + 2] << 16) | (norm[i + 3] << 24);
+    k = Math.imul(k, m);
+    k ^= k >>> 24;
+    k = Math.imul(k, m);
+    h = Math.imul(h, m) ^ k;
+    i += 4;
+    rest -= 4;
+  }
+  switch (rest) {
+    case 3:
+      h ^= norm[i + 2] << 16;
+    // falls through
+    case 2:
+      h ^= norm[i + 1] << 8;
+    // falls through
+    case 1:
+      h ^= norm[i];
+      h = Math.imul(h, m);
+  }
+  h ^= h >>> 13;
+  h = Math.imul(h, m);
+  h ^= h >>> 15;
+  return h >>> 0;
+}
+
+/** { [relPath]: fingerprint } for content files of an instance. A disabled mod
+ *  is asked for by its enabled name ("mods/x.jar") and read from x.jar.disabled. */
+ipcMain.handle("curseforge:fingerprints", async (_, { modpackId, paths }) => {
+  const instanceDir = instanceDirFor(modpackId);
+  if (!Array.isArray(paths)) return {};
+  const wanted = paths.filter(
+    (p) => typeof p === "string" && /^(mods|shaderpacks|resourcepacks)\/[^/\\]+$/.test(p) && !p.includes("..")
+  ).slice(0, 1000);
+  const out = {};
+  await mapLimit(wanted, 2, async (rel) => {
+    for (const candidate of [rel, rel + DISABLED_SUFFIX]) {
+      const abs = path.join(instanceDir, candidate);
+      let st;
+      try {
+        st = await fs.stat(abs);
+      } catch {
+        continue;
+      }
+      if (!st.isFile() || st.size > CF_FINGERPRINT_MAX_BYTES) return;
+      const hit = cfFingerprintCache.get(abs);
+      if (hit && hit.size === st.size && hit.mtimeMs === st.mtimeMs) {
+        out[rel] = hit.fp;
+        return;
+      }
+      try {
+        const fp = curseForgeFingerprint(await fs.readFile(abs));
+        cfFingerprintCache.delete(abs);
+        cfFingerprintCache.set(abs, { size: st.size, mtimeMs: st.mtimeMs, fp });
+        if (cfFingerprintCache.size > SHA1_CACHE_MAX) cfFingerprintCache.delete(cfFingerprintCache.keys().next().value);
+        out[rel] = fp;
+      } catch {
+        /* unreadable: just not identified */
+      }
+      return;
+    }
+  });
+  return out;
 });
 
 // Structure files (Litematica exports to schematics/, WorldEdit/FAWE to
@@ -3976,16 +4073,16 @@ ipcMain.handle("mc:rename-instance-file", async (_, { modpackId, path: relPath, 
   const allowedDirs = ["emotes", ...SCHEMATIC_ROOTS.map((r) => r.rel)];
   const normalized = String(relPath || "").replace(/\\/g, "/");
   if (!allowedDirs.some((d) => normalized.startsWith(`${d}/`))) {
-    throw new Error("Solo se pueden renombrar emotes y estructuras.");
+    throw new Error(tm("Solo se pueden renombrar emotes y estructuras."));
   }
   const instanceDir = instanceDirFor(modpackId);
   const from = safeJoin(instanceDir, normalized);
   const ext = path.extname(from);
   const base = safeFileName(String(newName || "").trim().replace(new RegExp(`${ext.replace(".", "\\.")}$`, "i"), ""), "");
-  if (!base) throw new Error("El nombre no es válido.");
+  if (!base) throw new Error(tm("El nombre no es válido."));
   const to = path.join(path.dirname(from), base + ext);
   if (to === from) return { path: normalized };
-  if (await fs.stat(to).then(() => true, () => false)) throw new Error("Ya hay un archivo con ese nombre.");
+  if (await fs.stat(to).then(() => true, () => false)) throw new Error(tm("Ya hay un archivo con ese nombre."));
   await fs.rename(from, to);
   return { path: path.posix.join(path.posix.dirname(normalized), base + ext) };
 });
@@ -3996,13 +4093,13 @@ ipcMain.handle("mc:rename-instance-file", async (_, { modpackId, path: relPath, 
 const DISABLED_SUFFIX = ".disabled";
 
 ipcMain.handle("mc:set-mod-enabled", async (_, { modpackId, path: relPath, enabled }) => {
-  if (!/^mods\/[^/]+\.jar$/i.test(relPath)) throw new Error("Solo se pueden desactivar mods (.jar).");
+  if (!/^mods\/[^/]+\.jar$/i.test(relPath)) throw new Error(tm("Solo se pueden desactivar mods (.jar)."));
   const instanceDir = instanceDirFor(modpackId);
   const enabledPath = safeJoin(instanceDir, relPath);
   const disabledPath = `${enabledPath}${DISABLED_SUFFIX}`;
   const [from, to] = enabled ? [disabledPath, enabledPath] : [enabledPath, disabledPath];
   if (await fs.stat(to).then(() => true, () => false)) {
-    throw new Error(enabled ? "Ya hay un mod activo con ese nombre." : "Ya hay una copia desactivada de ese mod.");
+    throw new Error(enabled ? tm("Ya hay un mod activo con ese nombre.") : tm("Ya hay una copia desactivada de ese mod."));
   }
   await fs.rename(from, to);
   return { success: true };
@@ -4018,7 +4115,7 @@ ipcMain.handle("mc:update-instance-file", async (_, { modpackId, oldPath, newPat
     await downloadFile(url, tmpPath, null);
     if (sha1) {
       const actual = await hashFileSha1(tmpPath);
-      if (actual !== sha1) throw new Error("Hash mismatch al descargar la actualización.");
+      if (actual !== sha1) throw new Error(tm("Hash mismatch al descargar la actualización."));
     }
     await fs.rename(tmpPath, target);
   } catch (e) {
@@ -4049,7 +4146,7 @@ ipcMain.handle("mc:download-instance-file", async (_, { modpackId, path: relPath
     await downloadFile(url, tmpPath, null);
     if (sha1) {
       const actual = await hashFileSha1(tmpPath);
-      if (actual !== sha1) throw new Error("Hash mismatch al descargar el archivo.");
+      if (actual !== sha1) throw new Error(tm("Hash mismatch al descargar el archivo."));
     }
     await fs.rename(tmpPath, target);
   } catch (e) {
@@ -4428,7 +4525,7 @@ ipcMain.handle("mc:launch", async (event, { modpackId, mcVersion, loaderType, au
     }
   } catch {}
   if (existingSession && isPidAlive(existingSession.pid)) {
-    throw new Error("Minecraft ya está en marcha para este modpack.");
+    throw new Error(tm("Minecraft ya está en marcha para este modpack."));
   }
 
   const win = BrowserWindow.fromWebContents(event.sender);
@@ -4500,7 +4597,7 @@ ipcMain.handle("mc:launch", async (event, { modpackId, mcVersion, loaderType, au
     progress.set("downloading_assets", "Descargando recursos de Minecraft", downloadedAssets / missingAssets.length);
   }
 
-  let libsLabel = "Verificando librerías";
+  let libsLabel = tm("Verificando librerías");
   progress.set("downloading_libraries", libsLabel, 0);
   const classpath = [clientJarPath];
   const currentPlatform = process.platform.replace("win32", "windows").replace("darwin", "osx");
@@ -4540,7 +4637,7 @@ ipcMain.handle("mc:launch", async (event, { modpackId, mcVersion, loaderType, au
       const libPath = path.join(librariesDir, artifact.path);
       await fs.mkdir(path.dirname(libPath), { recursive: true });
       if (!fsSync.existsSync(libPath)) {
-        libsLabel = "Descargando librerías";
+        libsLabel = tm("Descargando librerías");
         progress.set("downloading_libraries", libsLabel, (libsChecked - 1) / vanillaLibs.length);
         await downloadFile(artifact.url, libPath, () => {});
       }
@@ -4562,7 +4659,7 @@ ipcMain.handle("mc:launch", async (event, { modpackId, mcVersion, loaderType, au
     try {
       const loaderName = loaderType === "quilt" ? "Quilt" : "Fabric";
       // "Instalando" once one of its libraries actually has to be downloaded.
-      let fabricLabel = `Preparando ${loaderName}`;
+      let fabricLabel = tm("Preparando {loaderName}", { loaderName });
       progress.set("installing_loader", fabricLabel, null, { span: [0, 0.1] });
       const fabricProfile = await resolveFabricProfile(mcVersion, pinnedLoaderVersion);
       loaderProfile = fabricProfile;
@@ -4579,7 +4676,7 @@ ipcMain.handle("mc:launch", async (event, { modpackId, mcVersion, loaderType, au
         const libPath = path.join(librariesDir, relPath);
         await fs.mkdir(path.dirname(libPath), { recursive: true });
         if (!fsSync.existsSync(libPath)) {
-          fabricLabel = `Instalando ${loaderName}`;
+          fabricLabel = tm("Instalando {loaderName}", { loaderName });
           progress.set("installing_loader", fabricLabel, (fabricDone - 1) / fabricLibs.length, { span: [0.1, 1] });
           const baseUrl = lib.url || "https://repo1.maven.org/maven2/";
           await downloadFile(baseUrl + relPath, libPath, () => {});
@@ -4593,7 +4690,7 @@ ipcMain.handle("mc:launch", async (event, { modpackId, mcVersion, loaderType, au
       // Fabric Loader and no mods at all, silently, reporting "launched" as if nothing
       // was wrong.
       console.error("[Fabric] Error:", e.message);
-      throw new Error(`No se pudo instalar Fabric para MC ${mcVersion}: ${e.message}`);
+      throw new Error(tm("No se pudo instalar Fabric para MC {mcVersion}: {message}", { mcVersion, message: e.message }));
     }
   }
 
@@ -4601,7 +4698,7 @@ ipcMain.handle("mc:launch", async (event, { modpackId, mcVersion, loaderType, au
     try {
       progress.set("installing_loader", "Preparando NeoForge", null, { span: [0, 0.03] });
       const neoforgeVersion = pinnedLoaderVersion || await resolveNeoforgeVersion(mcVersion);
-      if (!neoforgeVersion) throw new Error(`No se encontró NeoForge para MC ${mcVersion}`);
+      if (!neoforgeVersion) throw new Error(tm("No se encontró NeoForge para MC {mcVersion}", { mcVersion }));
       console.log(`[NeoForge] Usando versión ${neoforgeVersion}`);
       const { profile, installLibsDir } = await runForgeInstallerDirect(
         "neoforge", neoforgeVersion, mcVersion, clientJarPath, librariesDir,
@@ -4631,7 +4728,7 @@ ipcMain.handle("mc:launch", async (event, { modpackId, mcVersion, loaderType, au
     try {
       progress.set("installing_loader", "Preparando Forge", null, { span: [0, 0.03] });
       const forgeVersion = pinnedLoaderVersion || await resolveForgeVersion(mcVersion);
-      if (!forgeVersion) throw new Error(`No se encontró Forge para MC ${mcVersion}`);
+      if (!forgeVersion) throw new Error(tm("No se encontró Forge para MC {mcVersion}", { mcVersion }));
       console.log(`[Forge] Usando versión ${forgeVersion}`);
       const { profile, installLibsDir } = await runForgeInstallerDirect(
         "forge", forgeVersion, mcVersion, clientJarPath, librariesDir,
@@ -4653,7 +4750,7 @@ ipcMain.handle("mc:launch", async (event, { modpackId, mcVersion, loaderType, au
       }
     } catch (e) {
       console.error("[Forge] Error:", e.message);
-      throw new Error(`No se pudo instalar Forge para MC ${mcVersion}: ${e.message}`);
+      throw new Error(tm("No se pudo instalar Forge para MC {mcVersion}: {message}", { mcVersion, message: e.message }));
     }
   }
 
@@ -4681,14 +4778,14 @@ ipcMain.handle("mc:launch", async (event, { modpackId, mcVersion, loaderType, au
         if (step) progress.set("installing_java", step.label, step.phaseProgress, { span: step.span, extra: { javaMajor: requiredJavaMajor } });
       });
     } catch (e) {
-      throw new Error(`Java ${requiredJavaMajor} requerido y no se pudo instalar automáticamente: ${e.message}`);
+      throw new Error(tm("Java {requiredJavaMajor} requerido y no se pudo instalar automáticamente: {message}", { requiredJavaMajor, message: e.message }));
     }
   }
 
   if (prepareOnly) {
     // Everything is on disk: tell the renderer (the instance's chip turns into a
     // "ready" check) and leave without spawning anything.
-    win?.webContents.send("launch-status", { modpackId, stage: "prepared", label: "Instancia lista", phaseProgress: 1, overallProgress: 1 });
+    win?.webContents.send("launch-status", { modpackId, stage: "prepared", label: tm("Instancia lista"), phaseProgress: 1, overallProgress: 1 });
     return { success: true, prepared: true };
   }
 
@@ -4812,7 +4909,7 @@ ipcMain.handle("mc:launch", async (event, { modpackId, mcVersion, loaderType, au
   await new Promise((resolve) => setTimeout(resolve, 5000));
 
   if (spawnError) {
-    throw new Error(`No se pudo iniciar Java: ${spawnError.message}`);
+    throw new Error(tm("No se pudo iniciar Java: {message}", { message: spawnError.message }));
   }
 
   const exitCode = child.exitCode;
@@ -4822,8 +4919,8 @@ ipcMain.handle("mc:launch", async (event, { modpackId, mcVersion, loaderType, au
     console.error("[Launch] Java crashed (code", exitCode, "):\n", logContent);
     // Never got to the playtime watcher: count this crash here.
     await recordSessionOutcome(modpackId, spawnedAt, { name: displayName || modpackId }).catch(() => {});
-    win?.webContents.send("launch-status", { modpackId, stage: "error", message: `Java salió con código ${exitCode}` });
-    throw new Error(`Java salió con código ${exitCode}. Log guardado en: ${logFile}`);
+    win?.webContents.send("launch-status", { modpackId, stage: "error", message: tm("Java salió con código {exitCode}", { exitCode }) });
+    throw new Error(tm("Java salió con código {exitCode}. Log guardado en: {logFile}", { exitCode, logFile }));
   }
 
   if (child.exitCode === 0) {
@@ -4864,7 +4961,7 @@ ipcMain.handle("mc:launch", async (event, { modpackId, mcVersion, loaderType, au
   win?.webContents.send("launch-status", {
     modpackId,
     stage: "launched",
-    label: "Abriendo Minecraft",
+    label: tm("Abriendo Minecraft"),
     phaseProgress: null,
     overallProgress: Math.max(progress.overall(), 0.97),
   });
@@ -4979,7 +5076,7 @@ async function resolveFabricProfile(mcVersion, pinnedLoaderVersion = null) {
   const cachePath = path.join(CACHE_DIR, "fabric-profiles", `${cacheName.replace(/[^\w.+-]/g, "_")}.json`);
   const withTimeout = (p) => Promise.race([
     p,
-    new Promise((_, reject) => setTimeout(() => reject(new Error("tiempo de espera agotado")), 10000)),
+    new Promise((_, reject) => setTimeout(() => reject(new Error(tm("tiempo de espera agotado"))), 10000)),
   ]);
   try {
     let latestLoader = pinnedLoaderVersion;
@@ -4996,7 +5093,7 @@ async function resolveFabricProfile(mcVersion, pinnedLoaderVersion = null) {
     return profile;
   } catch (e) {
     const cached = await fs.readFile(cachePath, "utf8").then(JSON.parse, () => null);
-    if (!cached) throw new Error(`no se pudo contactar con meta.fabricmc.net (${e.message})`);
+    if (!cached) throw new Error(tm("no se pudo contactar con meta.fabricmc.net ({message})", { message: e.message }));
     console.warn(`[Fabric] meta.fabricmc.net no responde (${e.message}) — usando el perfil cacheado de ${mcVersion}`);
     return cached;
   }
@@ -5034,7 +5131,7 @@ ipcMain.handle("versions:list-fabric", async (_, { minecraftVersion }) => fabric
 function readZipEntry(zipPath, entryName) {
   const zip = new AdmZip(zipPath);
   const entry = zip.getEntry(entryName);
-  if (!entry) throw new Error(`Entrada no encontrada en JAR: ${entryName}`);
+  if (!entry) throw new Error(tm("Entrada no encontrada en JAR: {entryName}", { entryName }));
   return entry.getData();
 }
 
@@ -5114,12 +5211,12 @@ async function runForgeInstallerDirect(loaderType, loaderVersion, mcVersion, cli
   }
 
   const installerPath = path.join(CACHE_DIR, installerFilename);
-  sendStatus?.(`Descargando instalador de ${loaderName}`, 0, [0.03, 0.15]);
+  sendStatus?.(tm("Descargando instalador de {loaderName}", { loaderName }), 0, [0.03, 0.15]);
   await downloadFile(installerUrl, installerPath, (pct) =>
-    sendStatus?.(`Descargando instalador de ${loaderName}`, pct / 100, [0.03, 0.15])
+    sendStatus?.(tm("Descargando instalador de {loaderName}", { loaderName }), pct / 100, [0.03, 0.15])
   );
 
-  sendStatus?.(`Instalando ${loaderName}`, null, [0.15, 0.2]);
+  sendStatus?.(tm("Instalando {loaderName}", { loaderName }), null, [0.15, 0.2]);
   let installProfile, versionJson;
   try {
     installProfile = JSON.parse(readZipEntry(installerPath, "install_profile.json").toString("utf8"));
@@ -5139,7 +5236,7 @@ async function runForgeInstallerDirect(loaderType, loaderVersion, mcVersion, cli
     }
   } catch (e) {
     await fs.unlink(installerPath).catch(() => {});
-    throw new Error(`No se pudo leer el instalador de ${loaderType}: ${e.message}`);
+    throw new Error(tm("No se pudo leer el instalador de {loaderType}: {message}", { loaderType, message: e.message }));
   }
 
   try {
@@ -5156,7 +5253,7 @@ async function runForgeInstallerDirect(loaderType, loaderVersion, mcVersion, cli
     console.warn(`[${loaderType}] No se pudo extraer maven/ interno:`, e.message);
   }
 
-  sendStatus?.(`Descargando librerías de ${loaderName}`, 0, [0.2, 0.45]);
+  sendStatus?.(tm("Descargando librerías de {loaderName}", { loaderName }), 0, [0.2, 0.45]);
   const mavenBases = loaderType === "neoforge"
     ? ["https://maven.neoforged.net/releases/", "https://libraries.minecraft.net/", "https://repo1.maven.org/maven2/"]
     : ["https://maven.minecraftforge.net/", "https://libraries.minecraft.net/", "https://repo1.maven.org/maven2/"];
@@ -5170,7 +5267,7 @@ async function runForgeInstallerDirect(loaderType, loaderVersion, mcVersion, cli
   const seenLibKeys = new Set();
   let libsChecked = 0;
   for (const lib of libsToFetch) {
-    sendStatus?.(`Descargando librerías de ${loaderName}`, libsChecked++ / libsToFetch.length, [0.2, 0.45]);
+    sendStatus?.(tm("Descargando librerías de {loaderName}", { loaderName }), libsChecked++ / libsToFetch.length, [0.2, 0.45]);
     const key = lib.name || lib.downloads?.artifact?.path;
     if (!key || seenLibKeys.has(key)) continue;
     seenLibKeys.add(key);
@@ -5184,7 +5281,7 @@ async function runForgeInstallerDirect(loaderType, loaderVersion, mcVersion, cli
   // missing, processors fail silently and the patched minecraft jar is never generated, which
   // makes the game crash at launch with "Mod ID 'minecraft' [MISSING]" / NoClassDefFoundError on
   // net.minecraft.* classes.
-  sendStatus?.(`Preparando Minecraft para ${loaderName}`, null, [0.45, 0.5]);
+  sendStatus?.(tm("Preparando Minecraft para {loaderName}", { loaderName }), null, [0.45, 0.5]);
   try {
     const mcLibDir = path.join(libsDir, "net", "minecraft", "client", mcVersion);
     await fs.mkdir(mcLibDir, { recursive: true });
@@ -5230,7 +5327,7 @@ async function runForgeInstallerDirect(loaderType, loaderVersion, mcVersion, cli
     } catch {}
   }
   if (!javaExe) {
-    sendStatus?.(`Buscando Java ${loaderJavaMajor}`, null, [0.5, 0.52]);
+    sendStatus?.(tm("Buscando Java {loaderJavaMajor}", { loaderJavaMajor }), null, [0.5, 0.52]);
     javaExe = await installJavaMajor(loaderJavaMajor, (p) => {
       const step = javaInstallStep(loaderJavaMajor, p, [0.5, 0.7]);
       if (step) sendStatus?.(step.label, step.phaseProgress, step.span);
@@ -5277,7 +5374,7 @@ async function runForgeInstallerDirect(loaderType, loaderVersion, mcVersion, cli
 
   for (let i = 0; i < processors.length; i++) {
     const proc = processors[i];
-    sendStatus?.(`Instalando ${loaderName}`, i / processors.length, [0.7, 1]);
+    sendStatus?.(tm("Instalando {loaderName}", { loaderName }), i / processors.length, [0.7, 1]);
 
     const jarPath = path.join(libsDir, mavenCoordToPath(proc.jar));
     if (!fsSync.existsSync(jarPath)) { console.warn(`[Processor] JAR no encontrado: ${jarPath}`); continue; }
@@ -5338,7 +5435,7 @@ async function runForgeInstallerDirect(loaderType, loaderVersion, mcVersion, cli
     throw new Error(
       `La instalación de ${loaderType} no completó: faltan ${missingLaunchFiles.length} archivo(s) del classpath.\n` +
       `Primer archivo faltante: ${missingLaunchFiles[0]}\n` +
-      `Inténtalo de nuevo o reduce la RAM asignada en Ajustes si Java se queda sin memoria.`
+      tm("Inténtalo de nuevo o reduce la RAM asignada en Ajustes si Java se queda sin memoria.")
     );
   }
 
@@ -5616,9 +5713,9 @@ const inFlightJavaInstalls = new Map(); // major -> Promise<binPath>
 // `outer` when Java is only part of a bigger phase); null for "done".
 function javaInstallStep(major, p, outer = [0, 1]) {
   const within = (a, b) => [outer[0] + (outer[1] - outer[0]) * a, outer[0] + (outer[1] - outer[0]) * b];
-  if (p?.stage === "fetching") return { label: `Buscando Java ${major}`, phaseProgress: null, span: within(0, 0.05) };
-  if (p?.stage === "downloading") return { label: `Descargando Java ${major}`, phaseProgress: (p.progress ?? 0) / 100, span: within(0.05, 0.8) };
-  if (p?.stage === "extracting") return { label: `Descomprimiendo Java ${major}`, phaseProgress: null, span: within(0.8, 1) };
+  if (p?.stage === "fetching") return { label: tm("Buscando Java {major}", { major }), phaseProgress: null, span: within(0, 0.05) };
+  if (p?.stage === "downloading") return { label: tm("Descargando Java {major}", { major }), phaseProgress: (p.progress ?? 0) / 100, span: within(0.05, 0.8) };
+  if (p?.stage === "extracting") return { label: tm("Descomprimiendo Java {major}", { major }), phaseProgress: null, span: within(0.8, 1) };
   return null;
 }
 
@@ -5637,7 +5734,7 @@ function installJavaMajor(major, onProgress) {
     const releases = await fetchJson(
       `https://api.adoptium.net/v3/assets/latest/${major}/hotspot?architecture=${adoptiumArch}&image_type=jre&os=${adoptiumOS}&vendor=eclipse`
     );
-    if (!releases || releases.length === 0) throw new Error(`No se encontró JRE ${major} en Adoptium`);
+    if (!releases || releases.length === 0) throw new Error(tm("No se encontró JRE {major} en Adoptium", { major }));
 
     const pkg = releases[0].binary.package;
     const downloadUrl = pkg.link;
@@ -5667,7 +5764,7 @@ function installJavaMajor(major, onProgress) {
       const jreFolder = entries.find(
         (e) => e.isDirectory() && (e.name.startsWith("jdk") || e.name.startsWith("jre"))
       );
-      if (!jreFolder) throw new Error("No se encontró la carpeta del JRE extraído");
+      if (!jreFolder) throw new Error(tm("No se encontró la carpeta del JRE extraído"));
 
       const finalDir = path.join(JAVA_DIR, String(major));
       await fs.rm(finalDir, { recursive: true, force: true }).catch(() => {});
@@ -5711,7 +5808,7 @@ ipcMain.handle("mc:install-java", async (event, args) => {
 
 ipcMain.handle("ms:device-code-auth", async (_, args) => {
   const clientId = args?.clientId || LAUNCHER_CONFIG.azureClientId;
-  if (!clientId) return Promise.reject(new Error("Azure Client ID no configurado. Ve a Ajustes e introduce tu Client ID de Azure."));
+  if (!clientId) return Promise.reject(new Error(tm("Azure Client ID no configurado. Ve a Ajustes e introduce tu Client ID de Azure.")));
   return new Promise((resolve, reject) => {
     const postData = `client_id=${clientId}&scope=XboxLive.signin%20offline_access%20openid%20email`;
     const req = https.request({
@@ -5789,7 +5886,7 @@ ipcMain.handle("ms:refresh-token", async (_, { refreshToken, clientId }) => {
 
 ipcMain.handle("ms:xbox-auth", async (_, { msToken }) => {
   return new Promise((resolve, reject) => {
-    if (!msToken) return reject(new Error("Falta el token de Microsoft (msToken). Vuelve a iniciar sesión."));
+    if (!msToken) return reject(new Error(tm("Falta el token de Microsoft (msToken). Vuelve a iniciar sesión.")));
     const body = JSON.stringify({
       Properties: { AuthMethod: "RPS", SiteName: "user.auth.xboxlive.com", RpsTicket: `d=${msToken}` },
       RelyingParty: "http://auth.xboxlive.com",
@@ -5812,7 +5909,7 @@ ipcMain.handle("ms:xbox-auth", async (_, { msToken }) => {
           }
           if (!p?.Token || !p?.DisplayClaims?.xui?.[0]?.uhs) {
             console.error(`[ms:xbox-auth] Respuesta inválida:`, p);
-            return reject(new Error("Xbox Live devolvió una respuesta sin Token o userHash."));
+            return reject(new Error(tm("Xbox Live devolvió una respuesta sin Token o userHash.")));
           }
           resolve({ xblToken: p.Token, userHash: p.DisplayClaims.xui[0].uhs });
         }
@@ -5827,7 +5924,7 @@ ipcMain.handle("ms:xbox-auth", async (_, { msToken }) => {
 
 ipcMain.handle("ms:xsts-auth", async (_, { xblToken, relyingParty }) => {
   return new Promise((resolve, reject) => {
-    if (!xblToken) return reject(new Error("Falta el token de Xbox Live (xblToken)."));
+    if (!xblToken) return reject(new Error(tm("Falta el token de Xbox Live (xblToken).")));
     const body = JSON.stringify({
       Properties: { SandboxId: "RETAIL", UserTokens: [xblToken] },
       RelyingParty: relyingParty || "rp://api.minecraftservices.com/",
@@ -5848,19 +5945,19 @@ ipcMain.handle("ms:xsts-auth", async (_, { xblToken, relyingParty }) => {
             // XSTS uses specific XErr codes for common account issues.
             const xerr = p?.XErr;
             const xerrMessages = {
-              2148916233: "Esta cuenta de Microsoft no tiene un perfil de Xbox. Inicia sesión en https://www.xbox.com primero.",
-              2148916235: "Xbox Live no está disponible en tu país/región.",
-              2148916236: "Esta cuenta requiere verificación de adulto (Corea del Sur).",
-              2148916237: "Esta cuenta requiere verificación de adulto (Corea del Sur).",
-              2148916238: "Esta cuenta es de un menor y debe añadirse a un grupo familiar.",
+              2148916233: tm("Esta cuenta de Microsoft no tiene un perfil de Xbox. Inicia sesión en https://www.xbox.com primero."),
+              2148916235: tm("Xbox Live no está disponible en tu país/región."),
+              2148916236: tm("Esta cuenta requiere verificación de adulto (Corea del Sur)."),
+              2148916237: tm("Esta cuenta requiere verificación de adulto (Corea del Sur)."),
+              2148916238: tm("Esta cuenta es de un menor y debe añadirse a un grupo familiar."),
             };
-            const msg = xerrMessages[xerr] || p?.Message || `HTTP ${res.statusCode}`;
+            const msg = xerrMessages[xerr] || p?.Message || tm("HTTP {statusCode}", { statusCode: res.statusCode });
             console.error(`[ms:xsts-auth] XSTS rechazó (XErr=${xerr}):`, p);
-            return reject(new Error(`XSTS rechazó la autenticación: ${msg}`));
+            return reject(new Error(tm("XSTS rechazó la autenticación: {msg}", { msg })));
           }
           if (!p?.Token || !p?.DisplayClaims?.xui?.[0]?.uhs) {
             console.error(`[ms:xsts-auth] Respuesta inválida:`, p);
-            return reject(new Error("XSTS devolvió una respuesta sin Token o userHash."));
+            return reject(new Error(tm("XSTS devolvió una respuesta sin Token o userHash.")));
           }
           resolve({
             xstsToken: p.Token,
@@ -5881,7 +5978,7 @@ ipcMain.handle("ms:xsts-auth", async (_, { xblToken, relyingParty }) => {
 
 ipcMain.handle("ms:mc-auth", async (_, { xstsToken, userHash }) => {
   return new Promise((resolve, reject) => {
-    if (!xstsToken || !userHash) return reject(new Error("Falta xstsToken o userHash para login con Minecraft."));
+    if (!xstsToken || !userHash) return reject(new Error(tm("Falta xstsToken o userHash para login con Minecraft.")));
     const body = JSON.stringify({ identityToken: `XBL3.0 x=${userHash};${xstsToken}` });
     const req = https.request({
       hostname: "api.minecraftservices.com",
@@ -5900,7 +5997,7 @@ ipcMain.handle("ms:mc-auth", async (_, { xstsToken, userHash }) => {
           }
           if (!p?.access_token) {
             console.error(`[ms:mc-auth] Respuesta sin access_token:`, p);
-            return reject(new Error("Mojang devolvió una respuesta sin access_token."));
+            return reject(new Error(tm("Mojang devolvió una respuesta sin access_token.")));
           }
           resolve({ mcToken: p.access_token });
         }
@@ -5931,20 +6028,20 @@ ipcMain.handle("ms:mc-profile", async (_, { mcToken }) => {
           // no válida" on online servers). It's far better to fail loudly so
           // the user sees a real error and re-logs in.
           if (res.statusCode && (res.statusCode < 200 || res.statusCode >= 300)) {
-            const errMsg = p?.errorMessage || p?.error || `HTTP ${res.statusCode}`;
+            const errMsg = p?.errorMessage || p?.error || tm("HTTP {statusCode}", { statusCode: res.statusCode });
             console.error(`[ms:mc-profile] Mojang rechazó el perfil: ${errMsg}`, p);
-            return reject(new Error(`Mojang rechazó el perfil de Minecraft: ${errMsg}. ¿Tienes Minecraft Java Edition en esta cuenta de Microsoft?`));
+            return reject(new Error(tm("Mojang rechazó el perfil de Minecraft: {errMsg}. ¿Tienes Minecraft Java Edition en esta cuenta de Microsoft?", { errMsg })));
           }
           if (!p?.name || !p?.id) {
             console.error(`[ms:mc-profile] Respuesta inválida de Mojang (falta name o id):`, p);
-            return reject(new Error("Mojang devolvió un perfil incompleto. Verifica que tu cuenta de Microsoft tiene Minecraft Java Edition."));
+            return reject(new Error(tm("Mojang devolvió un perfil incompleto. Verifica que tu cuenta de Microsoft tiene Minecraft Java Edition.")));
           }
           // Mojang profile endpoint returns UUID without dashes (32 hex chars).
           // Minecraft requires UUID with dashes for session join to work on online servers.
           const cleanId = String(p.id).replace(/-/g, "");
           if (cleanId.length !== 32 || !/^[0-9a-fA-F]+$/.test(cleanId)) {
             console.error(`[ms:mc-profile] UUID inválido de Mojang: "${p.id}"`);
-            return reject(new Error(`Mojang devolvió un UUID inválido: "${p.id}".`));
+            return reject(new Error(tm("Mojang devolvió un UUID inválido: \"{id}\".", { id: p.id })));
           }
           const uuid = `${cleanId.slice(0,8)}-${cleanId.slice(8,12)}-${cleanId.slice(12,16)}-${cleanId.slice(16,20)}-${cleanId.slice(20)}`;
           resolve({ username: p.name, uuid });
@@ -5961,9 +6058,9 @@ ipcMain.handle("ms:mc-profile", async (_, { mcToken }) => {
 // checks out, hands back a Firebase token for this uuid. The Minecraft token
 // only ever goes to Mojang, never to our backend. ---
 ipcMain.handle("mc:session-join", async (_, { mcToken, uuid }) => {
-  if (typeof mcToken !== "string" || !mcToken || typeof uuid !== "string") throw new Error("Falta la sesión de Minecraft.");
+  if (typeof mcToken !== "string" || !mcToken || typeof uuid !== "string") throw new Error(tm("Falta la sesión de Minecraft."));
   const selectedProfile = uuid.replace(/-/g, "").toLowerCase();
-  if (!/^[0-9a-f]{32}$/.test(selectedProfile)) throw new Error("UUID no válido.");
+  if (!/^[0-9a-f]{32}$/.test(selectedProfile)) throw new Error(tm("UUID no válido."));
   const serverId = crypto.randomBytes(20).toString("hex");
   const res = await httpRequestJson("https://sessionserver.mojang.com/session/minecraft/join", {
     method: "POST",
@@ -5971,7 +6068,7 @@ ipcMain.handle("mc:session-join", async (_, { mcToken, uuid }) => {
   });
   // 204 No Content = joined.
   if (res.statusCode < 200 || res.statusCode >= 300) {
-    throw new Error(res.body?.errorMessage || res.body?.error || `Mojang devolvió HTTP ${res.statusCode}`);
+    throw new Error(res.body?.errorMessage || res.body?.error || tm("Mojang devolvió HTTP {statusCode}", { statusCode: res.statusCode }));
   }
   return { serverId };
 });
@@ -5984,7 +6081,7 @@ ipcMain.handle("mc:get-skin-profile", async (_, { mcToken }) => {
     headers: { Authorization: `Bearer ${mcToken}` },
   });
   if (res.statusCode < 200 || res.statusCode >= 300) {
-    throw new Error(res.body?.errorMessage || res.body?.error || `Mojang devolvió HTTP ${res.statusCode}`);
+    throw new Error(res.body?.errorMessage || res.body?.error || tm("Mojang devolvió HTTP {statusCode}", { statusCode: res.statusCode }));
   }
   return { skins: res.body?.skins ?? [], capes: res.body?.capes ?? [] };
 });
@@ -6000,7 +6097,7 @@ ipcMain.handle("mc:change-skin", async (_, { mcToken, variant, fileBase64 }) => 
   });
   if (res.statusCode < 200 || res.statusCode >= 300) {
     console.error("[mc:change-skin] Mojang rechazó la skin:", res.statusCode, res.raw?.slice(0, 300));
-    throw new Error(res.body?.errorMessage || res.body?.error || `Mojang rechazó la skin (HTTP ${res.statusCode}). ¿Es un PNG de 64x64?`);
+    throw new Error(res.body?.errorMessage || res.body?.error || tm("Mojang rechazó la skin (HTTP {statusCode}). ¿Es un PNG de 64x64?", { statusCode: res.statusCode }));
   }
   return { skins: res.body?.skins ?? [], capes: res.body?.capes ?? [] };
 });
@@ -6011,7 +6108,7 @@ ipcMain.handle("mc:set-cape", async (_, { mcToken, capeId }) => {
     ? await httpRequestJson(url, { method: "PUT", headers: { Authorization: `Bearer ${mcToken}` }, body: { capeId } })
     : await httpRequestJson(url, { method: "DELETE", headers: { Authorization: `Bearer ${mcToken}` } });
   if (res.statusCode < 200 || res.statusCode >= 300) {
-    throw new Error(res.body?.errorMessage || res.body?.error || `Mojang rechazó el cambio de capa (HTTP ${res.statusCode}).`);
+    throw new Error(res.body?.errorMessage || res.body?.error || tm("Mojang rechazó el cambio de capa (HTTP {statusCode}).", { statusCode: res.statusCode }));
   }
   return { skins: res.body?.skins ?? [], capes: res.body?.capes ?? [] };
 });
@@ -6041,7 +6138,7 @@ ipcMain.handle("mc:skin-library-save", async (_, { name, variant, fileBase64 }) 
   await fs.writeFile(path.join(SKIN_LIBRARY_DIR, `${id}.png`), fileBuffer);
   const sha1 = crypto.createHash("sha1").update(fileBuffer).digest("hex");
   const index = await readSkinLibraryIndex();
-  const entry = { id, name: name || "Skin sin nombre", variant: variant === "slim" ? "slim" : "classic", addedAt: new Date().toISOString(), sha1 };
+  const entry = { id, name: name || tm("Skin sin nombre"), variant: variant === "slim" ? "slim" : "classic", addedAt: new Date().toISOString(), sha1 };
   index.push(entry);
   await fs.writeFile(SKIN_LIBRARY_INDEX, JSON.stringify(index, null, 2));
   return { ...entry, fileBase64 };
@@ -6070,7 +6167,7 @@ const SKIN_CACHE_DIR = path.join(APP_DATA_DIR, "cache", "skins");
 
 class HttpStatusError extends Error {
   constructor(status, url) {
-    super(`HTTP ${status} en ${url}`);
+    super(tm("HTTP {status} en {url}", { status, url }));
     this.status = status;
   }
 }
@@ -6132,7 +6229,7 @@ const ALLOWED_TEXTURE_HOSTS = new Set(["textures.minecraft.net"]);
 /** Downloads a skin/cape texture (Mojang's host only) as base64. */
 async function fetchTextureBase64(url) {
   const parsed = new URL(url);
-  if (!ALLOWED_TEXTURE_HOSTS.has(parsed.hostname)) throw new Error(`Host de textura no permitido: ${parsed.hostname}`);
+  if (!ALLOWED_TEXTURE_HOSTS.has(parsed.hostname)) throw new Error(tm("Host de textura no permitido: {hostname}", { hostname: parsed.hostname }));
   // Mojang hands back http: texture URLs; the host only serves https.
   parsed.protocol = "https:";
   const buf = await httpGetWithRetry(parsed.toString(), { timeoutMs: 10000 });
@@ -6200,12 +6297,69 @@ ipcMain.handle("mc:get-uuid-for-username", async (_, { username }) => {
 // request here sidesteps it entirely. Restricted to Mojang's own texture host.
 ipcMain.handle("mc:fetch-texture-b64", async (_, { url }) => ({ base64: await fetchTextureBase64(url) }));
 
+// ── IDIOMA ──────────────────────────────────────────────────────────────────
+// settings.json `language` ("es" | "en" | "ja"). Without one (first start) it
+// follows the system: Spanish if the preferred language is es*, Japanese if
+// ja*, English otherwise — and
+// is saved right away so it doesn't change if the system's does. The renderer
+// asks for it synchronously from the preload (no flash of the wrong language)
+// and changes it with i18n:set-language, which reloads its own window.
+let appLanguage = "es";
+
+async function initAppLanguage() {
+  const file = path.join(APP_DATA_DIR, "settings.json");
+  let settings = {};
+  let readable = true;
+  try {
+    settings = JSON.parse(await fs.readFile(file, "utf8"));
+  } catch (e) {
+    // Only a missing file is "no settings yet": never overwrite one we couldn't parse.
+    readable = e?.code === "ENOENT";
+    settings = {};
+  }
+  if (LANGUAGES.includes(settings.language)) {
+    appLanguage = settings.language;
+  } else {
+    appLanguage = systemLanguage(app);
+    if (readable) {
+      try {
+        await fs.writeFile(file, JSON.stringify({ ...settings, language: appLanguage }, null, 2));
+      } catch {}
+    }
+  }
+  setMainLanguage(appLanguage);
+}
+
+ipcMain.on("i18n:get-language-sync", (event) => {
+  event.returnValue = appLanguage;
+});
+
+ipcMain.handle("i18n:set-language", async (_, lang) => {
+  if (!LANGUAGES.includes(lang)) throw new Error(tm("Idioma no válido."));
+  const file = path.join(APP_DATA_DIR, "settings.json");
+  let settings = {};
+  try { settings = JSON.parse(await fs.readFile(file, "utf8")); } catch {}
+  await fs.writeFile(file, JSON.stringify({ ...settings, language: lang }, null, 2));
+  appLanguage = lang;
+  setMainLanguage(lang);
+  if (tray && mainWindow && !mainWindow.isDestroyed()) tray.setContextMenu(buildTrayMenu(mainWindow));
+  // The overlay page reads the language once, like the launcher: reload it.
+  if (overlayWindow && !overlayWindow.isDestroyed()) {
+    overlayReady = false;
+    overlayWindow.webContents.reload();
+  }
+  return { success: true };
+});
+
 ipcMain.handle("fs:read-settings", async () => {
   try { return JSON.parse(await fs.readFile(path.join(APP_DATA_DIR, "settings.json"), "utf8")); }
   catch { return {}; }
 });
 
 ipcMain.handle("fs:write-settings", async (_, settings) => {
+  // The language is changed only through i18n:set-language; a renderer writing
+  // an older copy of the settings must not drop it.
+  settings = { ...settings, language: appLanguage };
   await fs.writeFile(path.join(APP_DATA_DIR, "settings.json"), JSON.stringify(settings, null, 2));
   applyCloseToTraySetting(settings);
   applyDiscordSetting(settings);
@@ -6249,7 +6403,7 @@ ipcMain.handle("fs:get-data-dir", async () => {
 ipcMain.handle("fs:choose-data-dir", async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
     properties: ["openDirectory", "createDirectory"],
-    title: "Elige la carpeta donde ALaunchi guardará sus datos",
+    title: tm("Elige la carpeta donde ALaunchi guardará sus datos"),
   });
   if (result.canceled || result.filePaths.length === 0) return { canceled: true };
   const chosen = result.filePaths[0];
@@ -6540,7 +6694,7 @@ function safeFileName(name, fallback) {
   return base || fallback;
 }
 function assertLibraryId(id) {
-  if (typeof id !== "string" || !LIBRARY_ID_RE.test(id)) throw new Error("Id de biblioteca no válido.");
+  if (typeof id !== "string" || !LIBRARY_ID_RE.test(id)) throw new Error(tm("Id de biblioteca no válido."));
 }
 
 /** Copies a file out of an instance, or downloads it (https only, sha1-checked when
@@ -6550,7 +6704,7 @@ async function fetchLibrarySource(source, dest) {
   if (source?.kind === "instance") {
     await fs.copyFile(safeJoin(instanceDirFor(source.modpackId), source.path), dest);
   } else if (source?.kind === "url") {
-    if (typeof source.url !== "string" || !source.url.startsWith("https://")) throw new Error("URL no válida.");
+    if (typeof source.url !== "string" || !source.url.startsWith("https://")) throw new Error(tm("URL no válida."));
     const tmp = `${dest}.tmp.${process.pid}`;
     try {
       await downloadFile(source.url, tmp, null);
@@ -6560,12 +6714,12 @@ async function fetchLibrarySource(source, dest) {
       throw e;
     }
   } else {
-    throw new Error("Origen no válido.");
+    throw new Error(tm("Origen no válido."));
   }
   const sha1 = await hashFileSha1(dest);
   if (source.kind === "url" && source.sha1 && source.sha1 !== sha1) {
     await fs.unlink(dest).catch(() => {});
-    throw new Error("El archivo descargado no coincide (hash distinto).");
+    throw new Error(tm("El archivo descargado no coincide (hash distinto)."));
   }
   return sha1;
 }
@@ -6574,7 +6728,7 @@ ipcMain.handle("library:list-content", async () => readJsonArray(LIBRARY_CONTENT
 
 // meta: { category, displayName, iconUrl?, modrinthProjectId?, schematicSource?, sourceName?, reference? }
 ipcMain.handle("library:add-content", async (_, { meta, fileName, source }) => {
-  if (!LIBRARY_CATEGORIES.includes(meta?.category)) throw new Error("Tipo de contenido no válido.");
+  if (!LIBRARY_CATEGORIES.includes(meta?.category)) throw new Error(tm("Tipo de contenido no válido."));
   const list = await readJsonArray(LIBRARY_CONTENT_INDEX);
   const id = crypto.randomUUID();
   const name = safeFileName(fileName, "archivo");
@@ -6583,7 +6737,7 @@ ipcMain.handle("library:add-content", async (_, { meta, fileName, source }) => {
   // renderer resolves the right version for the target instance when installing.
   if (meta.reference === true) {
     if (!["mods", "shaderpacks", "resourcepacks"].includes(meta.category) || !meta.modrinthProjectId) {
-      throw new Error("Solo se puede guardar como referencia contenido de Modrinth o de la biblioteca del grupo.");
+      throw new Error(tm("Solo se puede guardar como referencia contenido de Modrinth o de la biblioteca del grupo."));
     }
     const projectId = String(meta.modrinthProjectId).slice(0, 100);
     const dup = list.find((e) => e.reference && e.modrinthProjectId === projectId && e.category === meta.category);
@@ -6649,8 +6803,8 @@ ipcMain.handle("library:remove-content", async (_, { id }) => {
 ipcMain.handle("library:install-content", async (_, { id, modpackId }) => {
   assertLibraryId(id);
   const entry = (await readJsonArray(LIBRARY_CONTENT_INDEX)).find((e) => e.id === id);
-  if (!entry) throw new Error("Ese contenido ya no está en tu biblioteca.");
-  if (entry.reference) throw new Error("Este contenido se instala desde Modrinth, no tiene archivo guardado.");
+  if (!entry) throw new Error(tm("Ese contenido ya no está en tu biblioteca."));
+  if (entry.reference) throw new Error(tm("Este contenido se instala desde Modrinth, no tiene archivo guardado."));
   const folder =
     entry.category === "schematics"
       ? entry.schematicSource === "worldedit"
@@ -6736,11 +6890,11 @@ ipcMain.handle("mc:show-instance-file", async (_, { modpackId, path: relPath }) 
 ipcMain.handle("github:fetch-modpacks", async (_, { repoUrl }) => {
   try {
     const match = repoUrl.match(/github\.com\/([^/]+)\/([^/]+)/);
-    if (!match) throw new Error("Invalid GitHub URL");
+    if (!match) throw new Error(tm("Invalid GitHub URL"));
     const [, owner, repo] = match;
     return await fetchJson(`https://raw.githubusercontent.com/${owner}/${repo}/main/modpacks.json`);
   } catch (e) {
-    throw new Error("Could not load modpacks from GitHub: " + e.message);
+    throw new Error(tm("Could not load modpacks from GitHub: ") + e.message);
   }
 });
 
@@ -6783,7 +6937,7 @@ function redactServer(s) {
 
 function encryptPassword(password) {
   if (!safeStorage.isEncryptionAvailable()) {
-    throw new Error("El cifrado de Windows no está disponible en este equipo — no se puede guardar la contraseña de forma segura.");
+    throw new Error(tm("El cifrado de Windows no está disponible en este equipo — no se puede guardar la contraseña de forma segura."));
   }
   return safeStorage.encryptString(password).toString("base64");
 }
@@ -6794,7 +6948,7 @@ function decryptPassword(encryptedBase64) {
 
 async function findServerOrThrow(id) {
   const server = (await readServers()).find((s) => s.id === id);
-  if (!server) throw new Error("Servidor no encontrado.");
+  if (!server) throw new Error(tm("Servidor no encontrado."));
   return server;
 }
 
@@ -6812,7 +6966,7 @@ async function disconnectServerConnection(id) {
 
 function getLiveConnection(id) {
   const conn = liveServerConnections.get(id);
-  if (!conn) throw new Error("No hay conexión activa con este servidor. Conéctate primero.");
+  if (!conn) throw new Error(tm("No hay conexión activa con este servidor. Conéctate primero."));
   return conn;
 }
 
@@ -6848,7 +7002,7 @@ ipcMain.handle("servers:add", async (_, { name, protocol, host, port, username, 
 ipcMain.handle("servers:update", async (_, { id, name, protocol, host, port, username, password, rootPath }) => {
   const servers = await readServers();
   const idx = servers.findIndex((s) => s.id === id);
-  if (idx === -1) throw new Error("Servidor no encontrado.");
+  if (idx === -1) throw new Error(tm("Servidor no encontrado."));
   const existing = servers[idx];
   servers[idx] = {
     ...existing,
@@ -6877,7 +7031,7 @@ ipcMain.handle("servers:delete", async (_, { id }) => {
 
 ipcMain.handle("servers:connect", async (_, { id }) => {
   const server = await findServerOrThrow(id);
-  if (!server.encryptedPassword) throw new Error("Este servidor no tiene contraseña guardada.");
+  if (!server.encryptedPassword) throw new Error(tm("Este servidor no tiene contraseña guardada."));
   const password = decryptPassword(server.encryptedPassword);
   await disconnectServerConnection(id); // clean reconnect, never two live sockets for one id
 
@@ -6893,7 +7047,7 @@ ipcMain.handle("servers:connect", async (_, { id }) => {
     }
     return { success: true };
   } catch (e) {
-    throw new Error(`No se pudo conectar: ${e.message}`);
+    throw new Error(tm("No se pudo conectar: {message}", { message: e.message }));
   }
 });
 
@@ -6991,9 +7145,9 @@ ipcMain.handle("servers:create-directory", async (_, { id, remotePath }) => {
 // `replacePath` (the older build of the same mod, in the same folder) is removed after.
 ipcMain.handle("servers:install-from-url", async (_, { id, remoteDir, fileName, url, sha1, replacePath }) => {
   const conn = getLiveConnection(id);
-  if (typeof url !== "string" || !/^https:\/\//i.test(url)) throw new Error("Dirección de descarga no válida.");
+  if (typeof url !== "string" || !/^https:\/\//i.test(url)) throw new Error(tm("Dirección de descarga no válida."));
   const name = String(fileName || "");
-  if (!/^[^/\\:*?"<>|]{1,200}\.jar$/i.test(name) || name.includes("..")) throw new Error("Nombre de archivo no válido.");
+  if (!/^[^/\\:*?"<>|]{1,200}\.jar$/i.test(name) || name.includes("..")) throw new Error(tm("Nombre de archivo no válido."));
   const dir = String(remoteDir || "").replace(/\/+$/, "") || "/";
   const remotePath = `${dir === "/" ? "" : dir}/${name}`;
   const tmpPath = path.join(app.getPath("temp"), `alaunchi-server-${process.pid}-${Date.now().toString(36)}.jar`);
@@ -7001,7 +7155,7 @@ ipcMain.handle("servers:install-from-url", async (_, { id, remoteDir, fileName, 
     await downloadFile(url, tmpPath, null);
     if (sha1) {
       const actual = await hashFileSha1(tmpPath);
-      if (actual !== String(sha1).toLowerCase()) throw new Error("El archivo descargado no coincide con su hash.");
+      if (actual !== String(sha1).toLowerCase()) throw new Error(tm("El archivo descargado no coincide con su hash."));
     }
     if (conn.protocol === "sftp") {
       await conn.client.mkdir(dir, true);

@@ -16,6 +16,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
+import { t } from "@/i18n";
 export type HubView = { kind: "all" } | { kind: "favorites" } | { kind: "folder"; id: string };
 
 function viewKey(v: HubView) {
@@ -75,8 +76,8 @@ function FolderRow({
           autoFocus
           className="h-7 text-sm"
         />
-        <Hint label="Guardar nombre">
-          <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" onClick={confirmRename} aria-label="Guardar nombre">
+        <Hint label={t("Guardar nombre")}>
+          <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" onClick={confirmRename} aria-label={t("Guardar nombre")}>
             <Check className="h-3.5 w-3.5" />
           </Button>
         </Hint>
@@ -102,7 +103,7 @@ function FolderRow({
         <span className="flex-1 min-w-0 truncate text-left">{folder.name}</span>
         <span className="text-xs text-muted-foreground shrink-0">{count}</span>
         <DropdownMenu>
-          <Hint label="Opciones de la carpeta">
+          <Hint label={t("Opciones de la carpeta")}>
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
@@ -121,11 +122,11 @@ function FolderRow({
               }}
             >
               <Pencil className="mr-2 h-3.5 w-3.5" />
-              Renombrar
+              {t("Renombrar")}
             </DropdownMenuItem>
             <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setConfirmDelete(true)}>
               <Trash2 className="mr-2 h-3.5 w-3.5" />
-              Eliminar
+              {t("Eliminar")}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -134,13 +135,13 @@ function FolderRow({
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>¿Eliminar la carpeta "{folder.name}"?</AlertDialogTitle>
+            <AlertDialogTitle>{t("¿Eliminar la carpeta \"{name}\"?", { name: folder.name })}</AlertDialogTitle>
             <AlertDialogDescription>
-              Las instancias que contiene no se borran — vuelven a la vista "Todas".
+              {t("Las instancias que contiene no se borran — vuelven a la vista \"Todas\".")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogCancel>{t("Cancelar")}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={() => {
@@ -148,7 +149,7 @@ function FolderRow({
                 setConfirmDelete(false);
               }}
             >
-              Eliminar
+              {t("Eliminar")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -181,7 +182,7 @@ export function HubSidebar({
           }`}
         >
           <LayoutGrid className="h-4 w-4" />
-          Todas
+          {t("Todas")}
           <span className="ml-auto text-xs opacity-70">{countAll}</span>
         </button>
         <button
@@ -192,19 +193,19 @@ export function HubSidebar({
           }`}
         >
           <Star className="h-4 w-4" />
-          Favoritas
+          {t("Favoritas")}
           <span className="ml-auto text-xs opacity-70">{countFavorites}</span>
         </button>
       </nav>
 
       <div>
         <div className="flex items-center justify-between px-2 mb-1.5">
-          <span className="text-xs font-semibold text-muted-foreground tracking-wide uppercase">Carpetas</span>
-          <Hint label="Nueva carpeta">
+          <span className="text-xs font-semibold text-muted-foreground tracking-wide uppercase">{t("Carpetas")}</span>
+          <Hint label={t("Nueva carpeta")}>
             <button
               type="button"
               onClick={onNewFolder}
-              aria-label="Nueva carpeta"
+              aria-label={t("Nueva carpeta")}
               className="h-5 w-5 flex items-center justify-center rounded text-muted-foreground hover:text-white hover:bg-white/10 transition-colors"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -213,7 +214,7 @@ export function HubSidebar({
         </div>
         <div className="space-y-0.5">
           {folders.length === 0 ? (
-            <p className="px-2 text-xs text-muted-foreground">Sin carpetas todavía.</p>
+            <p className="px-2 text-xs text-muted-foreground">{t("Sin carpetas todavía.")}</p>
           ) : (
             folders.map((folder) => (
               <FolderRow

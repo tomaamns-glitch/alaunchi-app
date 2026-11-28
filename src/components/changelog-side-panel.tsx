@@ -8,6 +8,7 @@ import { MoveBackButton } from "@/components/move-to-content-menu";
 import { fetchSnapshot, type ChangelogEntry, type Modpack } from "@/services/github";
 import { findPackSource } from "@/hooks/use-modpacks";
 
+import { t, localeTag } from "@/i18n";
 /** Plain-text preview of a changelog (it's Markdown/HTML): no tags or markup. */
 function previewText(changelog: string): string {
   return changelog
@@ -20,7 +21,7 @@ function previewText(changelog: string): string {
 
 function formatDate(iso: string): string {
   const d = new Date(iso);
-  return isNaN(d.getTime()) ? "" : d.toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" });
+  return isNaN(d.getTime()) ? "" : d.toLocaleDateString(localeTag(), { day: "numeric", month: "short", year: "numeric" });
 }
 
 /**
@@ -85,10 +86,10 @@ export function ChangelogSidePanel({
     <aside className={cn("flex flex-col rounded-md border border-transparent bg-gray-500/10 backdrop-blur-md overflow-hidden", className)}>
       <div className={cn("shrink-0 flex items-center gap-2 px-4 py-3", !collapsed && "border-b border-white/5")}>
         <Sparkles className="h-4 w-4 text-accent" />
-        <h3 className="text-sm font-semibold text-white">Novedades</h3>
+        <h3 className="text-sm font-semibold text-white">{t("Novedades")}</h3>
         {onMoveBack && <MoveBackButton onClick={onMoveBack} className="ml-auto" />}
         {onToggleCollapsed && (
-          <Hint label={collapsed ? "Desplegar" : "Minimizar"}>
+          <Hint label={collapsed ? t("Desplegar") : t("Minimizar")}>
             <button
               type="button"
               onClick={onToggleCollapsed}
@@ -103,13 +104,13 @@ export function ChangelogSidePanel({
       {!collapsed && (
       <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1.5">
         {error ? (
-          <p className="text-xs text-muted-foreground text-center py-6 px-2">No se pudieron cargar las novedades.</p>
+          <p className="text-xs text-muted-foreground text-center py-6 px-2">{t("No se pudieron cargar las novedades.")}</p>
         ) : history === null ? (
           <div className="flex justify-center py-6">
             <Loader2 className="h-5 w-5 animate-spin text-accent" />
           </div>
         ) : history.length === 0 ? (
-          <p className="text-xs text-muted-foreground text-center py-6 px-2">Todavía no hay novedades registradas.</p>
+          <p className="text-xs text-muted-foreground text-center py-6 px-2">{t("Todavía no hay novedades registradas.")}</p>
         ) : (
           history.map((entry, i) => {
             const preview = previewText(entry.changelog);
@@ -126,7 +127,7 @@ export function ChangelogSidePanel({
                   </Badge>
                   <span className="ml-auto text-[10px] text-muted-foreground shrink-0">{formatDate(entry.publishedAt)}</span>
                 </div>
-                <div className="text-sm font-medium text-gray-100 truncate">{entry.title || "Novedades"}</div>
+                <div className="text-sm font-medium text-gray-100 truncate">{entry.title || t("Novedades")}</div>
                 {preview && <p className="text-xs text-muted-foreground line-clamp-2">{preview}</p>}
               </button>
             );

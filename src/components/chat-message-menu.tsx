@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Trash2 } from "lucide-react";
 import { toast } from "@/lib/toast";
 
+import { t } from "@/i18n";
 export interface MessageMenuState {
   x: number;
   y: number;
@@ -44,7 +45,7 @@ export function ChatMessageMenu({ menu, onClose }: { menu: MessageMenuState | nu
     <div data-keep-popups-open>
       <button
         type="button"
-        aria-label="Cerrar menú"
+        aria-label={t("Cerrar menú")}
         onClick={onClose}
         onContextMenu={(e) => {
           e.preventDefault();
@@ -63,13 +64,13 @@ export function ChatMessageMenu({ menu, onClose }: { menu: MessageMenuState | nu
             try {
               await menu.onDelete();
             } catch (e: any) {
-              toast.error(e?.message || "No se pudo eliminar el mensaje.");
+              toast.error(e?.message || t("No se pudo eliminar el mensaje."));
             }
           }}
           className="w-full flex items-center gap-2 text-left px-3 py-1.5 text-xs text-red-400 hover:bg-red-500/10 transition-colors"
         >
           <Trash2 className="h-3.5 w-3.5 shrink-0" />
-          {menu.own ? "Eliminar para todos" : "Eliminar para mí"}
+          {menu.own ? t("Eliminar para todos") : t("Eliminar para mí")}
         </button>
       </div>
     </div>,
@@ -86,7 +87,7 @@ export function DeletedMessageBubble({ mine }: { mine: boolean }) {
         (mine ? "rounded-br-sm" : "rounded-bl-sm")
       }
     >
-      Mensaje eliminado
+      {t("Mensaje eliminado")}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 // Colours of the icon decorations that can be recoloured (Editar perfil →
 // Avatar), saved as profiles/{uuid}/iconColors in one string so each keeps its
 // own: "traced:#4ade80,#ff9436|orange-run:#22d3ee|flames:#a855f7|orange-ring:#ef4444".
@@ -7,27 +8,27 @@ export type RecolorableIcon = (typeof RECOLORABLE_ICONS)[number];
 
 /** Gradient pairs for "Trazo" (same as the banner frame's). */
 export const ICON_TRACED_COMBOS: { from: string; to: string; label: string }[] = [
-  { from: "#4ade80", to: "#ff9436", label: "ALaunchi" },
-  { from: "#facc15", to: "#ef4444", label: "Fuego" },
-  { from: "#22d3ee", to: "#3b82f6", label: "Océano" },
-  { from: "#f472b6", to: "#fb923c", label: "Atardecer" },
-  { from: "#a855f7", to: "#22d3ee", label: "Neón" },
-  { from: "#bef264", to: "#15803d", label: "Bosque" },
-  { from: "#ffffff", to: "#7dd3fc", label: "Hielo" },
-  { from: "#ec4899", to: "#8b5cf6", label: "Galaxia" },
+  { from: "#4ade80", to: "#ff9436", label: t("ALaunchi") },
+  { from: "#facc15", to: "#ef4444", label: t("Fuego") },
+  { from: "#22d3ee", to: "#3b82f6", label: t("Océano") },
+  { from: "#f472b6", to: "#fb923c", label: t("Atardecer") },
+  { from: "#a855f7", to: "#22d3ee", label: t("Neón") },
+  { from: "#bef264", to: "#15803d", label: t("Bosque") },
+  { from: "#ffffff", to: "#7dd3fc", label: t("Hielo") },
+  { from: "#ec4899", to: "#8b5cf6", label: t("Galaxia") },
 ];
 
 /** Single colours for Recorrido, Giro naranja and Fuego. Fuego is shifted by
  *  hue from its orange, so it gets no white. */
 export const ICON_SINGLE_COLORS: { color: string; label: string }[] = [
-  { color: "#ff6f00", label: "Naranja" },
-  { color: "#ef4444", label: "Rojo" },
-  { color: "#ec4899", label: "Rosa" },
-  { color: "#a855f7", label: "Morado" },
-  { color: "#3b82f6", label: "Azul" },
-  { color: "#22d3ee", label: "Cian" },
-  { color: "#22c55e", label: "Verde" },
-  { color: "#facc15", label: "Amarillo" },
+  { color: "#ff6f00", label: t("Naranja") },
+  { color: "#ef4444", label: t("Rojo") },
+  { color: "#ec4899", label: t("Rosa") },
+  { color: "#a855f7", label: t("Morado") },
+  { color: "#3b82f6", label: t("Azul") },
+  { color: "#22d3ee", label: t("Cian") },
+  { color: "#22c55e", label: t("Verde") },
+  { color: "#facc15", label: t("Amarillo") },
 ];
 
 /** Each decoration's colours as they look when nothing was chosen. */

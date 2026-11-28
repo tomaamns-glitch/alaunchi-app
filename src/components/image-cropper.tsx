@@ -4,6 +4,7 @@ import { Slider } from "@/components/ui/slider";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Loader2, Move } from "lucide-react";
 
+import { t } from "@/i18n";
 interface CropperProps {
   /** Source image (data URL / object URL). */
   src: string;
@@ -126,23 +127,23 @@ function Cropper({ src, aspect, exportWidth = 1600, format = "jpeg", onCancel, o
           )}
           <div className="absolute left-2 top-2 pointer-events-none flex items-center gap-1.5 rounded-md bg-black/45 px-1.5 py-1 text-[10px] text-white/75">
             <Move className="h-3 w-3" />
-            Arrastra para encuadrar
+            {t("Arrastra para encuadrar")}
           </div>
         </div>
       </div>
 
       <div className="flex items-center gap-3">
-        <span className="text-[11px] text-muted-foreground shrink-0">Zoom</span>
+        <span className="text-[11px] text-muted-foreground shrink-0">{t("Zoom")}</span>
         <Slider min={1} max={3} step={0.02} value={[zoom]} onValueChange={([v]) => setZoom(v)} />
       </div>
 
       <DialogFooter>
         <Button variant="outline" onClick={onCancel} disabled={applying}>
-          Cancelar
+          {t("Cancelar")}
         </Button>
         <Button onClick={apply} disabled={applying || !nat.w}>
           {applying && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          Aplicar
+          {t("Aplicar")}
         </Button>
       </DialogFooter>
     </div>
@@ -161,7 +162,7 @@ interface BannerCropDialogProps {
   onApply: (dataUrl: string) => void;
 }
 
-export function BannerCropDialog({ src, aspect, title = "Encuadrar el banner", exportWidth, format, applying, onOpenChange, onApply }: BannerCropDialogProps) {
+export function BannerCropDialog({ src, aspect, title = t("Encuadrar el banner"), exportWidth, format, applying, onOpenChange, onApply }: BannerCropDialogProps) {
   return (
     <Dialog open={!!src} onOpenChange={(o) => !o && onOpenChange(false)}>
       <DialogContent className="max-w-lg">

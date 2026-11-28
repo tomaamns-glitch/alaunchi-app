@@ -4,6 +4,7 @@ import { readInstanceFile } from "@/services/electron";
 import { base64ToBytes } from "@/lib/emotecraft";
 import { parseSchematic } from "@/lib/schematic-parser";
 
+import { t } from "@/i18n";
 export interface SchematicPreview {
   structure: Structure | null;
   /** Why it can't be shown (too big, unreadable) — ready to display. */
@@ -31,7 +32,7 @@ export function useSchematicPreview(modpackId: string | null | undefined, relPat
       })
       .catch((e) => {
         console.error(`[use-schematic-preview] ${relPath}:`, e);
-        if (!cancelled) setState({ structure: null, error: e?.message || "No se pudo leer el esquema." });
+        if (!cancelled) setState({ structure: null, error: e?.message || t("No se pudo leer el esquema.") });
       });
     return () => {
       cancelled = true;

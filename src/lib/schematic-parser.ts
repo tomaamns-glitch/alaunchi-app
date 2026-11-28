@@ -3,6 +3,7 @@ import { parseLitematic } from "./schematic-litematic";
 import { parseSpongeSchematic } from "./schematic-sponge";
 import { parseLegacySchematic } from "./schematic-legacy";
 
+import { t, localeTag } from "@/i18n";
 /** Cells (width × height × length, empty ones too) a schematic may span before
  *  it's refused unread: every format walks each cell on the main thread, so a
  *  huge box would hang the app before anything could be shown. ~200³. */
@@ -13,11 +14,11 @@ export const MAX_SCHEMATIC_BYTES = 40 * 1024 * 1024;
 /** A schematic too big to preview — its message is ready to show as is. */
 export class SchematicTooLargeError extends Error {}
 
-const fmt = (n: number) => n.toLocaleString("es-ES");
+const fmt = (n: number) => n.toLocaleString(localeTag());
 
 function tooLarge(size: number[]): never {
   throw new SchematicTooLargeError(
-    `Esta construcción es demasiado grande para previsualizarla (${size.map(fmt).join(" × ")} bloques).`
+    t("Esta construcción es demasiado grande para previsualizarla ({join} bloques).", { join: size.map(fmt).join(" × ") })
   );
 }
 
@@ -68,7 +69,7 @@ export function parseSchematic(bytes: Uint8Array, fileName: string): Structure {
   const ext = fileName.slice(fileName.lastIndexOf(".")).toLowerCase();
   if (bytes.length > MAX_SCHEMATIC_BYTES) {
     throw new SchematicTooLargeError(
-      `Este archivo de esquema es demasiado grande para previsualizarlo (${(bytes.length / 1024 / 1024).toFixed(0)} MB).`
+      t("Este archivo de esquema es demasiado grande para previsualizarlo ({toFixed} MB).", { toFixed: (bytes.length / 1024 / 1024).toFixed(0) })
     );
   }
   try {
@@ -85,11 +86,11 @@ export function parseSchematic(bytes: Uint8Array, fileName: string): Structure {
       case ".nbt":
         return Structure.fromNbt(root);
       default:
-        throw new Error(`Formato de esquema no soportado: ${ext}`);
+        throw new Error(t("Formato de esquema no soportado: {ext}", { ext }));
     }
   } catch (e) {
     if (e instanceof SchematicTooLargeError) throw e;
     console.error(`[schematic-parser] Error al leer ${fileName}:`, e);
-    throw new Error("No se pudo leer el esquema.");
+    throw new Error(t("No se pudo leer el esquema."));
   }
 }

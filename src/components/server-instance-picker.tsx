@@ -8,6 +8,7 @@ import { useInstanceRunState } from "@/hooks/use-instance-run-state";
 import { addServerToInstance } from "@/services/electron";
 import type { Modpack } from "@/services/github";
 
+import { t } from "@/i18n";
 /**
  * "¿En qué instancia lo añades?" — every installed instance (online and
  * private). Writes the server into that instance's Multijugador list; ones
@@ -39,10 +40,10 @@ export function ServerInstancePicker({
     <div className="space-y-1.5">
       <p className="flex items-start gap-1.5 text-[10px] text-muted-foreground leading-snug">
         <Info className="h-3 w-3 shrink-0 mt-px" />
-        Para que se aplique, Minecraft tiene que estar cerrado en esa instancia. Lo verás en Multijugador la próxima vez que la abras.
+        {t("Para que se aplique, Minecraft tiene que estar cerrado en esa instancia. Lo verás en Multijugador la próxima vez que la abras.")}
       </p>
       {instances.length === 0 ? (
-        <p className="text-[11px] text-muted-foreground text-center py-3">No tienes ninguna instancia instalada.</p>
+        <p className="text-[11px] text-muted-foreground text-center py-3">{t("No tienes ninguna instancia instalada.")}</p>
       ) : (
         <div className="space-y-0.5">
           {instances.map((pack) => (
@@ -63,11 +64,11 @@ function InstanceRow({ pack, server, onDone }: { pack: Modpack; server: { name: 
     setBusy(true);
     try {
       const { added } = await addServerToInstance(pack.id, server.name, server.ip);
-      if (added) toast.success(`${server.name} añadido a ${pack.name}.`);
-      else notify.info(`${pack.name} ya tenía ${server.ip} en su lista.`);
+      if (added) toast.success(t("{name} añadido a {name2}.", { name: server.name, name2: pack.name }));
+      else notify.info(t("{name} ya tenía {ip} en su lista.", { name: pack.name, ip: server.ip }));
       onDone?.();
     } catch (e: any) {
-      toast.error(e?.message?.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") || "No se pudo añadir el servidor.");
+      toast.error(e?.message?.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") || t("No se pudo añadir el servidor."));
     } finally {
       setBusy(false);
     }
@@ -78,7 +79,7 @@ function InstanceRow({ pack, server, onDone }: { pack: Modpack; server: { name: 
       type="button"
       onClick={handleAdd}
       disabled={open || busy}
-      title={open ? "Cierra Minecraft en esta instancia para poder añadirlo" : `Añadir a ${pack.name}`}
+      title={open ? t("Cierra Minecraft en esta instancia para poder añadirlo") : t("Añadir a {name}", { name: pack.name })}
       className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-left text-xs text-gray-200 hover:bg-white/5 disabled:opacity-50 disabled:hover:bg-transparent transition-colors"
     >
       {pack.imageUrl ? (
@@ -92,7 +93,7 @@ function InstanceRow({ pack, server, onDone }: { pack: Modpack; server: { name: 
       {busy ? (
         <Loader2 className="h-3 w-3 animate-spin shrink-0" />
       ) : open ? (
-        <span className="text-[9px] uppercase tracking-wide text-amber-400 shrink-0">Abierta</span>
+        <span className="text-[9px] uppercase tracking-wide text-amber-400 shrink-0">{t("Abierta")}</span>
       ) : null}
     </button>
   );
@@ -114,8 +115,8 @@ function PanelPicker({
   const sections = useMemo(() => {
     const match = (p: Modpack) => !q || p.name.toLowerCase().includes(q);
     return [
-      { title: "Instancias online", packs: online.filter(match) },
-      { title: "Instancias privadas", packs: custom.filter(match) },
+      { title: t("Instancias online"), packs: online.filter(match) },
+      { title: t("Instancias privadas"), packs: custom.filter(match) },
     ].filter((s) => s.packs.length > 0);
   }, [online, custom, q]);
   const total = online.length + custom.length;
@@ -128,7 +129,7 @@ function PanelPicker({
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar instancia..."
+            placeholder={t("Buscar instancia...")}
             className="w-full h-8 rounded-md bg-white/[0.07] pl-8 pr-2 text-sm text-white placeholder:text-muted-foreground outline-none focus:bg-white/[0.14] transition-colors"
           />
         </div>
@@ -136,9 +137,9 @@ function PanelPicker({
 
       <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
         {total === 0 ? (
-          <p className="text-xs text-muted-foreground text-center py-8 px-4">No tienes ninguna instancia instalada.</p>
+          <p className="text-xs text-muted-foreground text-center py-8 px-4">{t("No tienes ninguna instancia instalada.")}</p>
         ) : sections.length === 0 ? (
-          <p className="text-xs text-muted-foreground text-center py-8 px-4">Ninguna instancia coincide con la búsqueda.</p>
+          <p className="text-xs text-muted-foreground text-center py-8 px-4">{t("Ninguna instancia coincide con la búsqueda.")}</p>
         ) : (
           sections.map((sec) => (
             <section key={sec.title} className="space-y-1.5">
@@ -155,7 +156,7 @@ function PanelPicker({
 
       <p className="shrink-0 flex items-start gap-1.5 rounded-md bg-white/[0.04] px-2.5 py-2 text-[10px] text-muted-foreground leading-snug">
         <Info className="h-3 w-3 shrink-0 mt-px text-accent" />
-        Minecraft tiene que estar cerrado en esa instancia. Lo verás en Multijugador la próxima vez que la abras.
+        {t("Minecraft tiene que estar cerrado en esa instancia. Lo verás en Multijugador la próxima vez que la abras.")}
       </p>
     </div>
   );
@@ -172,11 +173,11 @@ function PanelRow({ pack, server, onDone }: { pack: Modpack; server: { name: str
     setBusy(true);
     try {
       const { added } = await addServerToInstance(pack.id, server.name, server.ip);
-      if (added) toast.success(`${server.name} añadido a ${pack.name}.`);
-      else notify.info(`${pack.name} ya tenía ${server.ip} en su lista.`);
+      if (added) toast.success(t("{name} añadido a {name2}.", { name: server.name, name2: pack.name }));
+      else notify.info(t("{name} ya tenía {ip} en su lista.", { name: pack.name, ip: server.ip }));
       onDone?.();
     } catch (e: any) {
-      toast.error(e?.message?.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") || "No se pudo añadir el servidor.");
+      toast.error(e?.message?.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") || t("No se pudo añadir el servidor."));
     } finally {
       setBusy(false);
     }
@@ -204,14 +205,14 @@ function PanelRow({ pack, server, onDone }: { pack: Modpack; server: { name: str
         </div>
       </div>
       {open ? (
-        <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-400">Abierta</span>
+        <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-400">{t("Abierta")}</span>
       ) : (
-        <Hint label={`Añadir a ${pack.name}`}>
+        <Hint label={t("Añadir a {name}", { name: pack.name })}>
           <button
             type="button"
             onClick={handleAdd}
             disabled={busy}
-            aria-label={`Añadir a ${pack.name}`}
+            aria-label={t("Añadir a {name}", { name: pack.name })}
             className="h-7 w-7 shrink-0 flex items-center justify-center rounded-full bg-accent text-accent-foreground hover:bg-accent/90 disabled:opacity-60 transition-colors"
           >
             {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}

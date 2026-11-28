@@ -5,6 +5,7 @@ import { subscribeFriends, subscribeIncomingRequests, subscribeSentRequests, typ
 import { notifyUser, isAppVisible } from "@/lib/notify";
 import { useBlocks } from "@/hooks/use-blocks";
 
+import { t } from "@/i18n";
 /** Incoming chat message: sound, plus a Windows notification if the launcher
  *  is minimized/in the tray (see notifyUser). Nothing at all if that very
  *  conversation is open on screen — you're already reading it — or if you
@@ -22,7 +23,7 @@ function notifyNewMessage(uuid: string, name: string, text: string) {
  *  sound was about. */
 function notifyFriendEvent(uuid: string, body: string) {
   if (isAppVisible()) notify(body);
-  notifyUser({ title: "ALaunchi", body, iconUuid: uuid }).catch(() => {});
+  notifyUser({ title: t("ALaunchi"), body, iconUuid: uuid }).catch(() => {});
 }
 
 interface ChatHeadsState {
@@ -85,7 +86,7 @@ function watchFriendEvents(myUuid: string): () => void {
     subscribeIncomingRequests(myUuid, (next) => {
       if (incoming) {
         for (const [uuid, req] of Object.entries(next)) {
-          if (!incoming[uuid]) notifyFriendEvent(uuid, `${req.username} te ha enviado una solicitud de amistad`);
+          if (!incoming[uuid]) notifyFriendEvent(uuid, t("{username} te ha enviado una solicitud de amistad", { username: req.username }));
         }
       }
       incoming = next;
@@ -100,7 +101,7 @@ function watchFriendEvents(myUuid: string): () => void {
       if (friendUuids) {
         for (const [uuid, friend] of Object.entries(next)) {
           if (!friendUuids.has(uuid) && wasSentByMe(uuid)) {
-            notifyFriendEvent(uuid, `${friend.username} ha aceptado tu solicitud de amistad`);
+            notifyFriendEvent(uuid, t("{username} ha aceptado tu solicitud de amistad", { username: friend.username }));
           }
         }
       }
@@ -239,7 +240,7 @@ export const useHeaderOverlay = create<HeaderOverlayState>((set, get) => ({
   openUserProfile: (uuid) => {
     // Whoever blocked you keeps their profile closed to you.
     if (useBlocks.getState().blockedBy.has(uuid)) {
-      toast.error("Este jugador no está disponible.");
+      toast.error(t("Este jugador no está disponible."));
       return;
     }
     const { active, profileView } = get();

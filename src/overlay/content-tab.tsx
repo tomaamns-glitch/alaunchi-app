@@ -12,14 +12,15 @@ import {
 import { listInstanceFiles, downloadInstanceFile, type OverlayState } from "@/services/electron";
 import { ActionButton, Callout, Chips, EmptyState, Field, Skeleton, formatCount } from "./ui";
 
+import { t } from "@/i18n";
 type Category = "shaderpacks" | "resourcepacks";
 type Instance = NonNullable<OverlayState["instance"]>;
 
 // What the game needs to load what was just installed — nothing activates it
 // from outside the game (Minecraft rewrites options.txt when it closes).
 const ACTIVATE_HINT: Record<Category, string> = {
-  shaderpacks: "Actívalo en el menú de shaders de Iris u OptiFine.",
-  resourcepacks: "Actívalo en Opciones → Paquetes de recursos.",
+  shaderpacks: t("Actívalo en el menú de shaders de Iris u OptiFine."),
+  resourcepacks: t("Actívalo en Opciones → Paquetes de recursos."),
 };
 
 // Mods that load shader packs, matched by file name (no Modrinth lookup needed).
@@ -79,11 +80,11 @@ function ResultRow({
       </div>
       {installed ? (
         <ActionButton tone="success" icon={Check} disabled className="w-[84px] !opacity-100">
-          Instalado
+          {t("Instalado")}
         </ActionButton>
       ) : (
         <ActionButton icon={Download} loading={busy} onClick={onInstall} className="w-[84px]">
-          {busy ? "" : "Instalar"}
+          {busy ? "" : t("Instalar")}
         </ActionButton>
       )}
     </div>
@@ -162,12 +163,12 @@ export function ContentTab({ instance, locked }: { instance: Instance; locked: b
     setBusy((s) => new Set(s).add(hit.projectId));
     try {
       const version = await getLatestVersion(hit.projectId, loader, mcVersion, category);
-      if (!version) throw new Error(`${hit.title} no tiene versión para Minecraft ${mcVersion}.`);
+      if (!version) throw new Error(t("{title} no tiene versión para Minecraft {mcVersion}.", { title: hit.title, mcVersion }));
       await downloadInstanceFile(instance.modpackId, `${category}/${version.filename}`, version.url, version.sha1);
       setInstalled((s) => new Set(s).add(hit.projectId));
-      notify.success(`${hit.title} instalado`, { description: ACTIVATE_HINT[category] });
+      notify.success(t("{title} instalado", { title: hit.title }), { description: ACTIVATE_HINT[category] });
     } catch (e: any) {
-      toast.error(`No se pudo instalar ${hit.title}`, { description: e?.message });
+      toast.error(t("No se pudo instalar {title}", { title: hit.title }), { description: e?.message });
     } finally {
       setBusy((s) => {
         const next = new Set(s);
@@ -179,8 +180,8 @@ export function ContentTab({ instance, locked }: { instance: Instance; locked: b
 
   if (locked) {
     return (
-      <EmptyState icon={Lock} title="Contenido bloqueado">
-        El creador de esta instancia no permite añadir shaders ni resource packs.
+      <EmptyState icon={Lock} title={t("Contenido bloqueado")}>
+        {t("El creador de esta instancia no permite añadir shaders ni resource packs.")}
       </EmptyState>
     );
   }
@@ -192,12 +193,12 @@ export function ContentTab({ instance, locked }: { instance: Instance; locked: b
           icon={Search}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder={category === "shaderpacks" ? "Buscar shaders en Modrinth" : "Buscar resource packs en Modrinth"}
+          placeholder={category === "shaderpacks" ? t("Buscar shaders en Modrinth") : t("Buscar resource packs en Modrinth")}
           autoFocus
           trailing={
             query ? (
-              <Hint label="Borrar">
-                <button type="button" onClick={() => setQuery("")} aria-label="Borrar" className="text-gray-500 hover:text-gray-200">
+              <Hint label={t("Borrar")}>
+                <button type="button" onClick={() => setQuery("")} aria-label={t("Borrar")} className="text-gray-500 hover:text-gray-200">
                   <X className="h-3.5 w-3.5" />
                 </button>
               </Hint>
@@ -210,28 +211,28 @@ export function ContentTab({ instance, locked }: { instance: Instance; locked: b
           value={category}
           onChange={setCategory}
           options={[
-            { id: "shaderpacks", label: "Shaders", icon: Sparkles },
-            { id: "resourcepacks", label: "Resource packs", icon: ImageIcon },
+            { id: "shaderpacks", label: t("Shaders"), icon: Sparkles },
+            { id: "resourcepacks", label: t("Resource packs"), icon: ImageIcon },
           ]}
         />
         {category === "shaderpacks" && !hasShaderLoader && (
-          <Callout icon={AlertTriangle}>Esta instancia no parece tener Iris ni OptiFine: sin uno de ellos los shaders no se pueden usar.</Callout>
+          <Callout icon={AlertTriangle}>{t("Esta instancia no parece tener Iris ni OptiFine: sin uno de ellos los shaders no se pueden usar.")}</Callout>
         )}
       </div>
 
       <div className="flex items-center justify-between px-5 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
-        <span>{query.trim() ? "Resultados" : "Más descargados"}</span>
-        <span className="font-medium normal-case tracking-normal">Modrinth</span>
+        <span>{query.trim() ? t("Resultados") : t("Más descargados")}</span>
+        <span className="font-medium normal-case tracking-normal">{t("Modrinth")}</span>
       </div>
 
       <div ref={listRef} onScroll={onScroll} className="overlay-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         {loading ? (
           Array.from({ length: 6 }, (_, i) => <ResultSkeleton key={i} />)
         ) : hits.length === 0 ? (
-          <EmptyState icon={PackageSearch} title={mcVersion ? "Sin resultados" : "Versión desconocida"}>
+          <EmptyState icon={PackageSearch} title={mcVersion ? t("Sin resultados") : t("Versión desconocida")}>
             {mcVersion
-              ? `No hay nada para Minecraft ${mcVersion}${query.trim() ? ` que coincida con «${query.trim()}»` : ""}.`
-              : "No se sabe la versión de Minecraft de esta instancia."}
+              ? (query.trim() ? t("No hay nada para Minecraft {mcVersion} que coincida con «{query}».", { mcVersion, query: query.trim() }) : t("No hay nada para Minecraft {mcVersion}.", { mcVersion }))
+              : t("No se sabe la versión de Minecraft de esta instancia.")}
           </EmptyState>
         ) : (
           <>

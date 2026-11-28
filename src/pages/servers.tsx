@@ -59,6 +59,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
+import { t, localeTag } from "@/i18n";
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -68,7 +69,7 @@ function formatSize(bytes: number): string {
 
 function formatDate(ms: number | null): string {
   if (!ms) return "";
-  return new Date(ms).toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit", year: "numeric" });
+  return new Date(ms).toLocaleDateString(localeTag(), { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 /** Single-input dialog reused for both "Nueva carpeta" and "Renombrar". */
@@ -105,10 +106,10 @@ function PromptDialog({
         <Input value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => e.key === "Enter" && confirm()} autoFocus />
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancelar
+            {t("Cancelar")}
           </Button>
           <Button onClick={confirm} disabled={!value.trim()}>
-            Aceptar
+            {t("Aceptar")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -151,7 +152,7 @@ export default function Servers() {
       setEntries(list);
       setCurrentPath(remotePath);
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo listar la carpeta.");
+      toast.error(e?.message || t("No se pudo listar la carpeta."));
     } finally {
       setLoadingEntries(false);
     }
@@ -169,7 +170,7 @@ export default function Servers() {
       setConnectedId(server.id);
       await loadDirectory(server.id, server.rootPath || "/");
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo conectar.");
+      toast.error(e?.message || t("No se pudo conectar."));
     } finally {
       setConnecting(false);
     }
@@ -193,9 +194,9 @@ export default function Servers() {
         setEntries([]);
       }
       await refreshServers();
-      toast.success("Servidor eliminado.");
+      toast.success(t("Servidor eliminado."));
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo eliminar.");
+      toast.error(e?.message || t("No se pudo eliminar."));
     } finally {
       setDeleteTarget(null);
     }
@@ -215,7 +216,7 @@ export default function Servers() {
         const content = await readServerTextFile(connectedId, path);
         setEditingFile({ path, content });
       } catch (e: any) {
-        toast.error(e?.message || "No se pudo abrir el archivo.");
+        toast.error(e?.message || t("No se pudo abrir el archivo."));
         setEditingFile(null);
       } finally {
         setEditingFileLoading(false);
@@ -228,9 +229,9 @@ export default function Servers() {
     const path = joinRemotePath(currentPath, entry.name);
     try {
       const saved = await downloadServerFile(connectedId, path);
-      if (saved) toast.success(`${entry.name} descargado.`);
+      if (saved) toast.success(t("{name} descargado.", { name: entry.name }));
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo descargar.");
+      toast.error(e?.message || t("No se pudo descargar."));
     }
   };
 
@@ -239,11 +240,11 @@ export default function Servers() {
     try {
       const name = await uploadServerFile(connectedId, currentPath);
       if (name) {
-        toast.success(`${name} subido.`);
+        toast.success(t("{name} subido.", { name }));
         await loadDirectory(connectedId, currentPath);
       }
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo subir el archivo.");
+      toast.error(e?.message || t("No se pudo subir el archivo."));
     }
   };
 
@@ -254,7 +255,7 @@ export default function Servers() {
       await createServerDirectory(connectedId, joinRemotePath(currentPath, name));
       await loadDirectory(connectedId, currentPath);
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo crear la carpeta.");
+      toast.error(e?.message || t("No se pudo crear la carpeta."));
     } finally {
       setBusyAction(false);
     }
@@ -267,7 +268,7 @@ export default function Servers() {
       await renameServerPath(connectedId, joinRemotePath(currentPath, renameTarget.name), joinRemotePath(currentPath, newName));
       await loadDirectory(connectedId, currentPath);
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo renombrar.");
+      toast.error(e?.message || t("No se pudo renombrar."));
     } finally {
       setBusyAction(false);
       setRenameTarget(null);
@@ -282,9 +283,9 @@ export default function Servers() {
       if (deleteEntryTarget.type === "dir") await deleteServerDirectory(connectedId, path);
       else await deleteServerFile(connectedId, path);
       await loadDirectory(connectedId, currentPath);
-      toast.success(`${deleteEntryTarget.name} eliminado.`);
+      toast.success(t("{name} eliminado.", { name: deleteEntryTarget.name }));
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo eliminar.");
+      toast.error(e?.message || t("No se pudo eliminar."));
     } finally {
       setBusyAction(false);
       setDeleteEntryTarget(null);
@@ -296,10 +297,10 @@ export default function Servers() {
     setEditingFileSaving(true);
     try {
       await writeServerTextFile(connectedId, editingFile.path, content);
-      toast.success("Archivo guardado.");
+      toast.success(t("Archivo guardado."));
       setEditingFile(null);
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo guardar.");
+      toast.error(e?.message || t("No se pudo guardar."));
     } finally {
       setEditingFileSaving(false);
     }
@@ -313,9 +314,9 @@ export default function Servers() {
             <div className="flex items-center justify-between px-1 pb-1">
               <h1 className="text-sm font-bold flex items-center gap-1.5">
                 <ServerIcon className="h-4 w-4 text-accent" />
-                Servidores
+                {t("Servidores")}
               </h1>
-              <Hint label="Nuevo servidor">
+              <Hint label={t("Nuevo servidor")}>
                 <Button
                   size="icon"
                   variant="ghost"
@@ -324,7 +325,7 @@ export default function Servers() {
                     setEditingServer(null);
                     setDialogOpen(true);
                   }}
-                  aria-label="Nuevo servidor"
+                  aria-label={t("Nuevo servidor")}
                 >
                   <Plus className="h-4 w-4" />
                 </Button>
@@ -333,7 +334,7 @@ export default function Servers() {
 
             {servers.length === 0 ? (
               <p className="text-xs text-muted-foreground px-1 py-4 text-center">
-                Sin servidores todavía. Añade uno con el botón +.
+                {t("Sin servidores todavía. Añade uno con el botón +.")}
               </p>
             ) : (
               <div className="space-y-1">
@@ -365,7 +366,7 @@ export default function Servers() {
                         {server.protocol}
                       </Badge>
                       <DropdownMenu>
-                        <Hint label="Opciones del servidor">
+                        <Hint label={t("Opciones del servidor")}>
                           <DropdownMenuTrigger asChild>
                             <button
                               type="button"
@@ -380,12 +381,12 @@ export default function Servers() {
                           {isConnected ? (
                             <DropdownMenuItem onClick={() => handleDisconnect(server.id)}>
                               <Unplug className="mr-2 h-3.5 w-3.5" />
-                              Desconectar
+                              {t("Desconectar")}
                             </DropdownMenuItem>
                           ) : (
                             <DropdownMenuItem onClick={() => handleSelectServer(server)}>
                               <Plug className="mr-2 h-3.5 w-3.5" />
-                              Conectar
+                              {t("Conectar")}
                             </DropdownMenuItem>
                           )}
                           <DropdownMenuItem
@@ -395,11 +396,11 @@ export default function Servers() {
                             }}
                           >
                             <Pencil className="mr-2 h-3.5 w-3.5" />
-                            Editar
+                            {t("Editar")}
                           </DropdownMenuItem>
                           <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeleteTarget(server)}>
                             <Trash2 className="mr-2 h-3.5 w-3.5" />
-                            Eliminar
+                            {t("Eliminar")}
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -414,54 +415,54 @@ export default function Servers() {
             {!selectedServer ? (
               <div className="flex-1 flex flex-col items-center justify-center gap-2 text-center text-muted-foreground">
                 <ServerIcon className="h-8 w-8" />
-                <p className="text-sm">Elige un servidor de la lista, o añade uno nuevo.</p>
+                <p className="text-sm">{t("Elige un servidor de la lista, o añade uno nuevo.")}</p>
               </div>
             ) : connecting ? (
               <div className="flex-1 flex flex-col items-center justify-center gap-2 text-muted-foreground">
                 <Loader2 className="h-6 w-6 animate-spin" />
-                <p className="text-sm">Conectando con {selectedServer.name}...</p>
+                <p className="text-sm">{t("Conectando con {name}...", { name: selectedServer.name })}</p>
               </div>
             ) : connectedId !== selectedServer.id ? (
               <div className="flex-1 flex flex-col items-center justify-center gap-3 text-center text-muted-foreground">
                 <Lock className="h-8 w-8" />
-                <p className="text-sm">No se pudo mantener la conexión.</p>
+                <p className="text-sm">{t("No se pudo mantener la conexión.")}</p>
                 <Button size="sm" variant="outline" onClick={() => handleSelectServer(selectedServer)}>
                   <Plug className="mr-1.5 h-3.5 w-3.5" />
-                  Reintentar
+                  {t("Reintentar")}
                 </Button>
               </div>
             ) : (
               <>
                 <div className="flex items-center gap-1.5 px-3 py-2.5 border-b border-white/10 shrink-0">
-                  <Hint label="Subir un nivel">
+                  <Hint label={t("Subir un nivel")}>
                     <Button
                       size="icon"
                       variant="ghost"
                       className="h-7 w-7"
                       disabled={currentPath === "/"}
                       onClick={() => loadDirectory(connectedId, parentPath(currentPath))}
-                      aria-label="Subir un nivel"
+                      aria-label={t("Subir un nivel")}
                     >
                       <ArrowUp className="h-3.5 w-3.5" />
                     </Button>
                   </Hint>
                   <code className="flex-1 min-w-0 truncate text-xs text-muted-foreground">{currentPath}</code>
-                  <Hint label="Refrescar">
-                    <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => loadDirectory(connectedId, currentPath)} aria-label="Refrescar">
+                  <Hint label={t("Refrescar")}>
+                    <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => loadDirectory(connectedId, currentPath)} aria-label={t("Refrescar")}>
                       <RefreshCw className="h-3.5 w-3.5" />
                     </Button>
                   </Hint>
                   <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs" onClick={() => setNewFolderOpen(true)}>
                     <FolderPlus className="mr-1.5 h-3.5 w-3.5" />
-                    Carpeta
+                    {t("Carpeta")}
                   </Button>
                   <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs" onClick={() => setModsOpen(true)}>
                     <Package className="mr-1.5 h-3.5 w-3.5" />
-                    Mods
+                    {t("Mods")}
                   </Button>
                   <Button size="sm" className="h-7 px-2.5 text-xs" onClick={handleUpload}>
                     <Upload className="mr-1.5 h-3.5 w-3.5" />
-                    Subir
+                    {t("Subir")}
                   </Button>
                 </div>
 
@@ -471,7 +472,7 @@ export default function Servers() {
                       <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
                     </div>
                   ) : entries.length === 0 ? (
-                    <p className="text-sm text-muted-foreground text-center py-16">Carpeta vacía.</p>
+                    <p className="text-sm text-muted-foreground text-center py-16">{t("Carpeta vacía.")}</p>
                   ) : (
                     <div className="divide-y divide-white/5">
                       {entries.map((entry) => (
@@ -492,7 +493,7 @@ export default function Servers() {
                           <span className="text-[11px] text-muted-foreground shrink-0 w-20 text-right">{formatDate(entry.modifiedAt)}</span>
                           <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
                             {entry.type === "file" && (
-                              <Hint label="Descargar">
+                              <Hint label={t("Descargar")}>
                                 <Button
                                   size="icon"
                                   variant="ghost"
@@ -501,14 +502,14 @@ export default function Servers() {
                                     e.stopPropagation();
                                     handleDownload(entry);
                                   }}
-                                  aria-label="Descargar"
+                                  aria-label={t("Descargar")}
                                 >
                                   <Download className="h-3.5 w-3.5" />
                                 </Button>
                               </Hint>
                             )}
                             <DropdownMenu>
-                              <Hint label="Opciones">
+                              <Hint label={t("Opciones")}>
                                 <DropdownMenuTrigger asChild>
                                   <button
                                     type="button"
@@ -522,11 +523,11 @@ export default function Servers() {
                               <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
                                 <DropdownMenuItem onClick={() => setRenameTarget(entry)}>
                                   <Pencil className="mr-2 h-3.5 w-3.5" />
-                                  Renombrar
+                                  {t("Renombrar")}
                                 </DropdownMenuItem>
                                 <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeleteEntryTarget(entry)}>
                                   <Trash2 className="mr-2 h-3.5 w-3.5" />
-                                  Eliminar
+                                  {t("Eliminar")}
                                 </DropdownMenuItem>
                               </DropdownMenuContent>
                             </DropdownMenu>
@@ -561,14 +562,14 @@ export default function Servers() {
 
       <PromptDialog
         open={newFolderOpen}
-        title="Nueva carpeta"
+        title={t("Nueva carpeta")}
         initialValue=""
         onOpenChange={setNewFolderOpen}
         onConfirm={handleCreateFolder}
       />
       <PromptDialog
         open={!!renameTarget}
-        title="Renombrar"
+        title={t("Renombrar")}
         initialValue={renameTarget?.name ?? ""}
         onOpenChange={(open) => !open && setRenameTarget(null)}
         onConfirm={handleRename}
@@ -577,15 +578,15 @@ export default function Servers() {
       <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>¿Eliminar "{deleteTarget?.name}"?</AlertDialogTitle>
+            <AlertDialogTitle>{t("¿Eliminar \"{name}\"?", { name: deleteTarget?.name })}</AlertDialogTitle>
             <AlertDialogDescription>
-              Se olvida la conexión guardada (host, usuario, contraseña) — no borra nada del servidor en sí.
+              {t("Se olvida la conexión guardada (host, usuario, contraseña) — no borra nada del servidor en sí.")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogCancel>{t("Cancelar")}</AlertDialogCancel>
             <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={handleDeleteServer}>
-              Eliminar
+              {t("Eliminar")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -594,21 +595,21 @@ export default function Servers() {
       <AlertDialog open={!!deleteEntryTarget} onOpenChange={(open) => !open && setDeleteEntryTarget(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>¿Eliminar "{deleteEntryTarget?.name}"?</AlertDialogTitle>
+            <AlertDialogTitle>{t("¿Eliminar \"{name}\"?", { name: deleteEntryTarget?.name })}</AlertDialogTitle>
             <AlertDialogDescription>
               {deleteEntryTarget?.type === "dir"
-                ? "Se borra la carpeta y todo su contenido del servidor. No se puede deshacer."
-                : "Se borra del servidor. No se puede deshacer."}
+                ? t("Se borra la carpeta y todo su contenido del servidor. No se puede deshacer.")
+                : t("Se borra del servidor. No se puede deshacer.")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={busyAction}>Cancelar</AlertDialogCancel>
+            <AlertDialogCancel disabled={busyAction}>{t("Cancelar")}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               disabled={busyAction}
               onClick={handleDeleteEntry}
             >
-              Eliminar
+              {t("Eliminar")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

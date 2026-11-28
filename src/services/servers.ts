@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 // Real Minecraft SERVER management via FTP/SFTP — entirely separate from the
 // local client instances (services/electron.ts's mc:* / instances:* calls).
 // Every call here is a thin wrapper over the IPC channels in electron/main.js's
@@ -40,7 +41,7 @@ export interface ServerFileEntry {
 }
 
 function requireElectron() {
-  if (!isElectron) throw new Error("Solo disponible en la app de escritorio.");
+  if (!isElectron) throw new Error(t("Solo disponible en la app de escritorio."));
 }
 
 export async function listServers(): Promise<ServerEntry[]> {

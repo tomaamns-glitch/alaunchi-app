@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogD
 import { useAuth } from "@/hooks/use-auth";
 import { joinWithCode } from "@/lib/join-instance";
 
+import { t } from "@/i18n";
 interface RedeemCodeDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -35,15 +36,15 @@ export function RedeemCodeDialog({ open, onOpenChange, onRedeemed }: RedeemCodeD
     try {
       const access = await joinWithCode(code, uuid, username);
       if (!access) {
-        setError("Código no válido.");
+        setError(t("Código no válido."));
         return;
       }
-      notify.success("Instancia online añadida.");
+      notify.success(t("Instancia online añadida."));
       onRedeemed();
       onOpenChange(false);
       reset();
     } catch (err: any) {
-      setError(err?.message || "No se pudo comprobar el código.");
+      setError(err?.message || t("No se pudo comprobar el código."));
     } finally {
       setSubmitting(false);
     }
@@ -59,12 +60,12 @@ export function RedeemCodeDialog({ open, onOpenChange, onRedeemed }: RedeemCodeD
     >
       <DialogContent className="max-w-sm">
         <DialogHeader>
-          <DialogTitle>Añadir instancia online</DialogTitle>
-          <DialogDescription>Introduce el código de acceso que te han pasado.</DialogDescription>
+          <DialogTitle>{t("Añadir instancia online")}</DialogTitle>
+          <DialogDescription>{t("Introduce el código de acceso que te han pasado.")}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-1.5">
-          <Label htmlFor="access-code">Código</Label>
+          <Label htmlFor="access-code">{t("Código")}</Label>
           <Input
             id="access-code"
             value={code}
@@ -75,7 +76,7 @@ export function RedeemCodeDialog({ open, onOpenChange, onRedeemed }: RedeemCodeD
             onKeyDown={(e) => {
               if (e.key === "Enter") handleSubmit();
             }}
-            placeholder="ABCDE-FGH23"
+            placeholder={t("ABCDE-FGH23")}
             maxLength={16}
             autoFocus
             className="font-mono tracking-[0.2em] text-center text-lg uppercase"
@@ -85,11 +86,11 @@ export function RedeemCodeDialog({ open, onOpenChange, onRedeemed }: RedeemCodeD
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
-            Cancelar
+            {t("Cancelar")}
           </Button>
           <Button onClick={handleSubmit} disabled={!code.trim() || submitting}>
             {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Añadir
+            {t("Añadir")}
           </Button>
         </DialogFooter>
       </DialogContent>

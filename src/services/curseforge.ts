@@ -1,0 +1,388 @@
+import { httpsCallable } from "firebase/functions";
+import { firebaseAuth, functions } from "@/lib/firebase";
+import { curseForgeFingerprints } from "@/services/electron";
+import type { ModrinthDependency, ModrinthProjectDetail, ModrinthUpdate } from "@/services/modrinth";
+
+// CurseForge API through our Cloud Function (functions/src/curseforge.ts): the
+// API key lives in Secret Manager and never reaches the app. Only players
+// signed in to Firebase can call it.
+
+type CurseForgeOp =
+  | "search" | "mod" | "mods" | "description" | "files" | "file" | "filesByIds"
+  | "downloadUrl" | "fingerprints" | "categories" | "minecraftVersions" | "modloaders" | "modloader";
+
+const curseforgeFn = httpsCallable<{ op: CurseForgeOp; params?: Record<string, unknown> }, { data: any; pagination?: any }>(
+  functions,
+  "curseforge",
+  { timeout: 30_000 }
+);
+
+async function call<T = any>(op: CurseForgeOp, params?: Record<string, unknown>): Promise<T> {
+  return (await callCurseForgeRaw<T>(op, params)).data;
+}
+
+/** The whole CurseForge response ({ data, pagination? }) — for paged searches (curseforge-explore.ts). */
+export async function callCurseForgeRaw<T = any>(
+  op: CurseForgeOp,
+  params?: Record<string, unknown>
+): Promise<{ data: T; pagination?: { index: number; pageSize: number; resultCount: number; totalCount: number } }> {
+  try {
+    await firebaseAuth.authStateReady();
+  } catch {
+    /* the call itself will say unauthenticated */
+  }
+  const { data } = await curseforgeFn({ op, params });
+  return data as any;
+}
+
+/** A local file CurseForge recognised by its fingerprint. Display-only for
+ *  now: the launcher doesn't update or download CurseForge files yet. */
+export interface CurseForgeMatch {
+  modId: number;
+  fileId: number;
+  title: string;
+  iconUrl: string | null;
+  /** The file's display name on CurseForge (usually includes the version). */
+  versionName: string;
+  pageUrl: string | null;
+}
+
+interface CfFile {
+  id: number;
+  modId: number;
+  displayName: string;
+  fileName: string;
+  fileFingerprint: number;
+}
+
+interface CfMod {
+  id: number;
+  name: string;
+  slug: string;
+  classId?: number;
+  logo?: { thumbnailUrl?: string; url?: string } | null;
+  links?: { websiteUrl?: string | null } | null;
+}
+
+// Per session: fingerprint → match (null = CurseForge doesn't know it). A jar
+// keeps its fingerprint, so reopening an instance doesn't ask again.
+const byFingerprint = new Map<number, CurseForgeMatch | null>();
+
+/**
+ * Identifies files of an installed instance on CurseForge — meant for the ones
+ * Modrinth couldn't. Never throws: offline, not signed in or the function not
+ * deployed just identifies nothing (and says why in the console).
+ */
+export async function identifyCurseForgeFiles(modpackId: string, paths: string[]): Promise<Map<string, CurseForgeMatch>> {
+  const result = new Map<string, CurseForgeMatch>();
+  if (paths.length === 0) return result;
+  try {
+    const fps = await curseForgeFingerprints(modpackId, paths);
+    const unknown = [...new Set(Object.values(fps))].filter((fp) => !byFingerprint.has(fp));
+
+    if (unknown.length > 0) {
+      const res = await call<{ exactMatches?: Array<{ file: CfFile }> }>("fingerprints", { fingerprints: unknown });
+      const files = (res.exactMatches ?? []).map((m) => m.file).filter(Boolean);
+      const modIds = [...new Set(files.map((f) => f.modId))];
+      const mods = modIds.length > 0 ? await call<CfMod[]>("mods", { modIds }) : [];
+      const modById = new Map(mods.map((m) => [m.id, m]));
+      for (const fp of unknown) byFingerprint.set(fp, null);
+      for (const f of files) {
+        const mod = modById.get(f.modId);
+        if (!mod) continue;
+        byFingerprint.set(f.fileFingerprint, {
+          modId: mod.id,
+          fileId: f.id,
+          title: mod.name,
+          iconUrl: mod.logo?.thumbnailUrl || mod.logo?.url || null,
+          versionName: f.displayName || f.fileName,
+          pageUrl: mod.links?.websiteUrl || null,
+        });
+      }
+    }
+
+    for (const [path, fp] of Object.entries(fps)) {
+      const match = byFingerprint.get(fp);
+      if (match) result.set(path, match);
+    }
+  } catch (e) {
+    console.warn("[curseforge] No se pudieron identificar archivos:", e);
+  }
+  return result;
+}
+
+// ── Search + install (fallback for what Modrinth doesn't have) ──────────────
+
+export type CurseForgeCategory = "mods" | "shaderpacks" | "resourcepacks";
+
+const CLASS_ID: Record<CurseForgeCategory, number> = { mods: 6, resourcepacks: 12, shaderpacks: 6552 };
+const LOADER_TYPE: Record<string, number> = { forge: 1, fabric: 4, quilt: 5, neoforge: 6 };
+
+export interface CurseForgeSearchHit {
+  modId: number;
+  slug: string;
+  title: string;
+  description: string;
+  iconUrl: string | null;
+  downloads: number;
+  /** CurseForge has no likes; its thumbs-up count. */
+  follows: number;
+  pageUrl: string | null;
+}
+
+interface CfSearchMod extends CfMod {
+  summary?: string;
+  downloadCount?: number;
+  thumbsUpCount?: number;
+}
+
+/** First page of a CurseForge search for one category, filtered to the pack's
+ *  Minecraft version (and loader, for mods). Throws if the call fails. */
+export async function searchCurseForge(
+  category: CurseForgeCategory,
+  query: string,
+  loader: string,
+  gameVersion: string,
+  sortBy: "downloads" | "follows" | "relevance" | "newest",
+  pageSize = 20
+): Promise<CurseForgeSearchHit[]> {
+  const mods = await call<CfSearchMod[]>("search", {
+    classId: CLASS_ID[category],
+    searchFilter: query.trim().slice(0, 100),
+    gameVersion,
+    modLoaderType: category === "mods" ? LOADER_TYPE[loader] : undefined,
+    // 6 TotalDownloads, 11 ReleasedDate, 2 Popularity (closest to relevance).
+    sortField: sortBy === "downloads" ? 6 : sortBy === "newest" ? 11 : 2,
+    sortOrder: "desc",
+    pageSize,
+  });
+  const hits = mods.map((m) => ({
+    modId: m.id,
+    slug: m.slug,
+    title: m.name,
+    description: m.summary ?? "",
+    iconUrl: m.logo?.thumbnailUrl || m.logo?.url || null,
+    downloads: m.downloadCount ?? 0,
+    follows: m.thumbsUpCount ?? 0,
+    pageUrl: m.links?.websiteUrl || null,
+  }));
+  for (const h of hits) projectCache.set(h.modId, h);
+  return hits;
+}
+
+/** Slugs (of those given) that also exist on Modrinth, lowercased → Modrinth
+ *  project id: the same project is then installed from Modrinth. Most projects
+ *  published on both sites keep the slug. Never throws (empty map). */
+export async function slugsOnModrinth(slugs: string[]): Promise<Map<string, string>> {
+  const unique = [...new Set(slugs.filter(Boolean).map((s) => s.toLowerCase()))];
+  if (unique.length === 0) return new Map();
+  try {
+    const res = await fetch(`https://api.modrinth.com/v2/projects?ids=${encodeURIComponent(JSON.stringify(unique))}`);
+    if (!res.ok) return new Map();
+    const data: Array<{ id: string; slug: string }> = await res.json();
+    return new Map(data.map((p) => [p.slug.toLowerCase(), p.id]));
+  } catch {
+    return new Map();
+  }
+}
+
+/** A concrete CurseForge file to install. */
+export interface CurseForgeFile {
+  modId: number;
+  fileId: number;
+  fileName: string;
+  displayName: string;
+  /** null when the author doesn't allow downloads outside CurseForge
+   *  (allowModDistribution false) — then it can't be installed from here. */
+  downloadUrl: string | null;
+  sha1: string | null;
+  size: number;
+  /** modIds of its required dependencies. */
+  requiredModIds: number[];
+}
+
+interface CfFileFull extends CfFile {
+  downloadUrl: string | null;
+  fileLength: number;
+  fileDate: string;
+  releaseType: number; // 1 release, 2 beta, 3 alpha
+  isAvailable?: boolean;
+  hashes?: Array<{ value: string; algo: number }>; // algo 1 = sha1
+  dependencies?: Array<{ modId: number; relationType: number }>; // 3 = required
+}
+
+/** Newest compatible file of a project (releases first), or null if none. */
+export async function latestCurseForgeFile(
+  modId: number,
+  category: CurseForgeCategory,
+  loader: string,
+  gameVersion: string
+): Promise<CurseForgeFile | null> {
+  const files = await call<CfFileFull[]>("files", {
+    modId,
+    gameVersion,
+    modLoaderType: category === "mods" ? LOADER_TYPE[loader] : undefined,
+    pageSize: 50,
+  });
+  const usable = files
+    .filter((f) => f.isAvailable !== false)
+    .sort((a, b) => (a.releaseType !== b.releaseType ? a.releaseType - b.releaseType : Date.parse(b.fileDate) - Date.parse(a.fileDate)));
+  const f = usable[0];
+  if (!f) return null;
+  return {
+    modId: f.modId,
+    fileId: f.id,
+    fileName: f.fileName,
+    displayName: f.displayName || f.fileName,
+    downloadUrl: f.downloadUrl || null,
+    sha1: f.hashes?.find((h) => h.algo === 1)?.value?.toLowerCase() ?? null,
+    size: f.fileLength,
+    requiredModIds: (f.dependencies ?? []).filter((d) => d.relationType === 3).map((d) => d.modId),
+  };
+}
+
+/** Name, icon, slug and page of CurseForge projects, by id. */
+const projectCache = new Map<number, CurseForgeSearchHit>();
+
+export async function curseForgeProjects(modIds: number[]): Promise<Map<number, CurseForgeSearchHit>> {
+  const unique = [...new Set(modIds)];
+  if (unique.length === 0) return new Map();
+  const mods = await call<CfSearchMod[]>("mods", { modIds: unique });
+  const out = new Map(
+    mods.map((m): [number, CurseForgeSearchHit] => [
+      m.id,
+      {
+        modId: m.id,
+        slug: m.slug,
+        title: m.name,
+        description: m.summary ?? "",
+        iconUrl: m.logo?.thumbnailUrl || m.logo?.url || null,
+        downloads: m.downloadCount ?? 0,
+        follows: m.thumbsUpCount ?? 0,
+        pageUrl: m.links?.websiteUrl || null,
+      },
+    ])
+  );
+  for (const [id, hit] of out) projectCache.set(id, hit);
+  return out;
+}
+
+// ── The mod page (same shapes as Modrinth's, so the manager's panel just works) ──
+// CurseForge projects live in the manager's match map with projectId "cf:<modId>"
+// and versionId "cf:<fileId>", like the group library's "lib:" ids.
+
+const CF_PREFIX = "cf:";
+
+export function isCurseForgeId(id: string | null | undefined): boolean {
+  return !!id && id.startsWith(CF_PREFIX);
+}
+export const curseForgeProjectId = (modId: number) => `${CF_PREFIX}${modId}`;
+export const curseForgeVersionId = (fileId: number) => `${CF_PREFIX}${fileId}`;
+/** "cf:123" → 123, anything else → null. */
+export function curseForgeModIdOf(id: string | null | undefined): number | null {
+  if (!isCurseForgeId(id)) return null;
+  const n = Number(id!.slice(CF_PREFIX.length));
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+interface CfModFull extends CfSearchMod {
+  categories?: Array<{ name: string }>;
+  screenshots?: Array<{ title?: string; url: string; thumbnailUrl?: string }>;
+}
+
+const detailCache = new Map<number, ModrinthProjectDetail | null>();
+
+/** Description (HTML), gallery, categories and counts, like getProjectDetail. Never throws. */
+export async function getCurseForgeDetail(modId: number): Promise<ModrinthProjectDetail | null> {
+  if (detailCache.has(modId)) return detailCache.get(modId)!;
+  try {
+    const [mod, html] = await Promise.all([
+      call<CfModFull>("mod", { modId }),
+      call<string>("description", { modId }).catch(() => ""),
+    ]);
+    const detail: ModrinthProjectDetail = {
+      description: mod.summary ?? "",
+      // HTML goes through the panel's markdown renderer: indented lines would
+      // become code blocks there.
+      body: (html || "").replace(/^[ \t]+/gm, ""),
+      categories: (mod.categories ?? []).map((c) => c.name),
+      downloads: mod.downloadCount ?? 0,
+      followers: mod.thumbsUpCount ?? 0,
+      gallery: (mod.screenshots ?? []).map((g) => ({ url: g.thumbnailUrl || g.url, rawUrl: g.url, title: g.title })),
+      rawIconUrl: mod.logo?.url || undefined,
+    };
+    detailCache.set(modId, detail);
+    return detail;
+  } catch (e) {
+    console.warn("[curseforge] No se pudo cargar el proyecto:", e);
+    return null;
+  }
+}
+
+const RELEASE_TYPE: Record<number, ModrinthUpdate["versionType"]> = { 1: "release", 2: "beta", 3: "alpha" };
+
+function fileAsUpdate(f: CfFileFull & { downloadCount?: number }): ModrinthUpdate {
+  return {
+    versionId: curseForgeVersionId(f.id),
+    versionNumber: f.displayName || f.fileName,
+    versionType: RELEASE_TYPE[f.releaseType] ?? "release",
+    filename: f.fileName,
+    // "" when the author doesn't allow third-party downloads.
+    url: f.downloadUrl || "",
+    sha1: f.hashes?.find((h) => h.algo === 1)?.value?.toLowerCase() ?? "",
+    size: f.fileLength,
+    datePublished: f.fileDate,
+    downloads: f.downloadCount ?? 0,
+    dependencies: [],
+    curseforgeRequiredModIds: (f.dependencies ?? []).filter((d) => d.relationType === 3).map((d) => d.modId),
+  };
+}
+
+/** Compatible files of a project, newest first (like listVersions). Never throws. */
+export async function listCurseForgeVersions(
+  modId: number,
+  category: CurseForgeCategory,
+  loader: string,
+  gameVersion: string
+): Promise<ModrinthUpdate[]> {
+  try {
+    const files = await call<Array<CfFileFull & { downloadCount?: number }>>("files", {
+      modId,
+      gameVersion,
+      modLoaderType: category === "mods" ? LOADER_TYPE[loader] : undefined,
+      pageSize: 50,
+    });
+    return files
+      .filter((f) => f.isAvailable !== false)
+      .sort((a, b) => Date.parse(b.fileDate) - Date.parse(a.fileDate))
+      .map(fileAsUpdate);
+  } catch (e) {
+    console.warn("[curseforge] No se pudieron cargar las versiones:", e);
+    return [];
+  }
+}
+
+/** Newest compatible version, releases first (what "Actualizar" offers). */
+export async function latestCurseForgeVersion(
+  modId: number,
+  category: CurseForgeCategory,
+  loader: string,
+  gameVersion: string
+): Promise<ModrinthUpdate | null> {
+  const versions = await listCurseForgeVersions(modId, category, loader, gameVersion);
+  return versions.find((v) => v.versionType === "release") ?? versions[0] ?? null;
+}
+
+/** Required dependencies of a CurseForge version, for the panel's Dependencias tab. Never throws. */
+export async function curseForgeDependencies(modIds: number[] | undefined): Promise<ModrinthDependency[]> {
+  if (!modIds?.length) return [];
+  try {
+    const projects = await curseForgeProjects(modIds);
+    return [...projects.values()].map((p) => ({ projectId: curseForgeProjectId(p.modId), title: p.title, iconUrl: p.iconUrl }));
+  } catch {
+    return [];
+  }
+}
+
+/** Last known info of a project (from any search / lookup this session). */
+export const cachedCurseForgeProject = (modId: number): CurseForgeSearchHit | undefined => projectCache.get(modId);

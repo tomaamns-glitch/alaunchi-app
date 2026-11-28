@@ -5,6 +5,7 @@ import { ensureFirebaseSession, endFirebaseSession, firebaseUid } from "@/servic
 import { useAuth } from "@/hooks/use-auth";
 import { normUuid } from "@/lib/playtime";
 
+import { t } from "@/i18n";
 /** What the user has to type to confirm (also checked by the function). */
 export const DELETE_CONFIRM_WORD = "BORRAR";
 
@@ -18,12 +19,12 @@ export const DELETE_CONFIRM_WORD = "BORRAR";
  */
 export async function deleteMyData(): Promise<void> {
   const { uuid } = useAuth.getState();
-  if (!uuid) throw new Error("No has iniciado sesión.");
+  if (!uuid) throw new Error(t("No has iniciado sesión."));
 
   await ensureFirebaseSession();
   const uid = firebaseUid();
   if (!uid || normUuid(uid) !== normUuid(uuid)) {
-    throw new Error("No se pudo verificar tu cuenta con el servidor. Cierra y vuelve a abrir ALaunchi e inténtalo de nuevo.");
+    throw new Error(t("No se pudo verificar tu cuenta con el servidor. Cierra y vuelve a abrir ALaunchi e inténtalo de nuevo."));
   }
 
   // The presence/activity onDisconnect writes would recreate "offline" nodes
@@ -33,7 +34,7 @@ export async function deleteMyData(): Promise<void> {
   try {
     await httpsCallable(functions, "deleteMyData")({ confirm: DELETE_CONFIRM_WORD });
   } catch (e: any) {
-    throw new Error(e?.message || "No se pudieron borrar tus datos. Inténtalo de nuevo.");
+    throw new Error(e?.message || t("No se pudieron borrar tus datos. Inténtalo de nuevo."));
   }
 
   clearLocalUserData(uuid);

@@ -9,6 +9,7 @@ import { isBlockedEitherWay } from "@/hooks/use-blocks";
 import { useModpacks } from "@/hooks/use-modpacks";
 import { useAuth } from "@/hooks/use-auth";
 
+import { t } from "@/i18n";
 // Invitations received (services/invites.ts). They show up as a bubble next
 // to the chat heads until answered — or until the player closes that bubble
 // without answering, which only removes it from the bar: the invitation stays
@@ -71,8 +72,8 @@ export const useInvites = create<InvitesState>((set, get) => ({
             !isBlockedEitherWay(inv.fromUuid)
           ) {
             notifyUser({
-              title: "Invitación a una instancia",
-              body: `${inv.fromUsername} te ha invitado a ${inv.modpackName}`,
+              title: t("Invitación a una instancia"),
+              body: t("{fromUsername} te ha invitado a {modpackName}", { fromUsername: inv.fromUsername, modpackName: inv.modpackName }),
               iconUuid: inv.fromUuid,
             }).catch(() => {});
           }
@@ -106,14 +107,14 @@ export const useInvites = create<InvitesState>((set, get) => ({
       const access = await joinWithCode(inv.code, myUuid, username);
       await clearInvite(key, myUuid);
       if (!access) {
-        toast.error("Esta invitación ya no es válida (el código de la instancia cambió). Pide que te inviten otra vez.");
+        toast.error(t("Esta invitación ya no es válida (el código de la instancia cambió). Pide que te inviten otra vez."));
         return;
       }
-      notify.success(`Te has unido a ${inv.modpackName}.`);
+      notify.success(t("Te has unido a {modpackName}.", { modpackName: inv.modpackName }));
       useModpacks.getState().loadModpacks();
     } catch (e: any) {
       if (e instanceof BannedFromInstanceError) await clearInvite(key, myUuid).catch(() => {});
-      toast.error(e?.message || "No se pudo aceptar la invitación.");
+      toast.error(e?.message || t("No se pudo aceptar la invitación."));
     } finally {
       set({ busyKey: null });
     }
@@ -126,7 +127,7 @@ export const useInvites = create<InvitesState>((set, get) => ({
     try {
       await clearInvite(key, myUuid);
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo rechazar la invitación.");
+      toast.error(e?.message || t("No se pudo rechazar la invitación."));
     } finally {
       set({ busyKey: null });
     }

@@ -13,6 +13,7 @@ import {
   type LibraryMod,
 } from "@/services/mod-library";
 
+import { t, tn } from "@/i18n";
 /** "1.21.1: Fabric, Forge" lines for a mod card, newest version first. */
 function summarizeBuilds(builds: LibraryBuild[]): { mcVersion: string; loaders: LibraryBuild["loader"][] }[] {
   const byVersion = new Map<string, LibraryBuild[]>();
@@ -64,9 +65,9 @@ export default function AdminLibrary() {
             {/* "Volver" lives in the titlebar, same as every other page. */}
             <div className="relative flex items-center gap-3">
               <div className="min-w-0 flex-1">
-                <h1 className="text-xl font-bold leading-tight">Biblioteca de mods</h1>
+                <h1 className="text-xl font-bold leading-tight">{t("Biblioteca de mods")}</h1>
                 <p className="text-xs text-muted-foreground">
-                  {mods === null ? "Cargando…" : `${mods.length} mod${mods.length === 1 ? "" : "s"} propio${mods.length === 1 ? "" : "s"}`}
+                  {mods === null ? t("Cargando…") : tn(mods.length, "{n} mod propio", "{n} mods propios")}
                 </p>
               </div>
               <Button
@@ -76,20 +77,20 @@ export default function AdminLibrary() {
                   setEditorOpen(true);
                 }}
               >
-                <Plus className="mr-2 h-4 w-4" /> Subir mod
+                <Plus className="mr-2 h-4 w-4" /> {t("Subir mod")}
               </Button>
             </div>
           </div>
 
           {mods === null ? (
             <div className="flex items-center justify-center h-48 text-muted-foreground">
-              <Loader2 className="h-5 w-5 animate-spin mr-2" /> Cargando biblioteca…
+              <Loader2 className="h-5 w-5 animate-spin mr-2" /> {t("Cargando biblioteca…")}
             </div>
           ) : mods.length === 0 ? (
             <div className="rounded-xl border border-dashed border-white/10 flex flex-col items-center justify-center h-48 text-muted-foreground gap-2">
               <Library className="h-7 w-7 opacity-60" />
-              <p className="text-sm">Todavía no hay mods en la biblioteca.</p>
-              <p className="text-xs">Sube el primero con "Subir mod".</p>
+              <p className="text-sm">{t("Todavía no hay mods en la biblioteca.")}</p>
+              <p className="text-xs">{t("Sube el primero con \"Subir mod\".")}</p>
             </div>
           ) : (
             <div className="grid gap-3">
@@ -124,7 +125,7 @@ export default function AdminLibrary() {
                       {mod.description && <p className="text-xs text-muted-foreground truncate">{mod.description}</p>}
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
                         {summary.length === 0 ? (
-                          <span className="text-[11px] text-yellow-400">Sin archivos subidos</span>
+                          <span className="text-[11px] text-yellow-400">{t("Sin archivos subidos")}</span>
                         ) : (
                           summary.map(({ mcVersion, loaders }) => (
                             <span

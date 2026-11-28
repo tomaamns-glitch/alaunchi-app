@@ -27,6 +27,7 @@ import { getInstalledModpacksMeta, onInstanceCrashed } from "@/services/electron
 import { openCrashDiagnosis } from "@/lib/crash-diagnosis";
 import { cn } from "@/lib/utils";
 
+import { t } from "@/i18n";
 /** A friend counts as "recent" if seen within this window (same as the old Jugadores panel). */
 const FRIEND_RECENT_WINDOW_MS = 12 * 60 * 60 * 1000;
 /** Crash streaks the player cleared from the panel (until the next streak). */
@@ -55,11 +56,11 @@ function timeAgo(ms: number) {
   const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
   if (s < 60) return "ahora";
   const m = Math.round(s / 60);
-  if (m < 60) return `hace ${m} min`;
+  if (m < 60) return t("hace {m} min", { m });
   const h = Math.round(m / 60);
-  if (h < 24) return `hace ${h} h`;
+  if (h < 24) return t("hace {h} h", { h });
   const d = Math.round(h / 24);
-  return `hace ${d} d`;
+  return t("hace {d} d", { d });
 }
 
 function Head({ uuid, name }: { uuid: string; name: string }) {
@@ -132,7 +133,7 @@ export function ActivityButton({ open, onOpenChange }: { open: boolean; onOpenCh
       if (accept) await acceptFriendRequest(myUuid, myUsername ?? "", uuid, username);
       else await declineFriendRequest(myUuid, uuid);
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo responder a la solicitud.");
+      toast.error(e?.message || t("No se pudo responder a la solicitud."));
     } finally {
       setAnswering(null);
     }
@@ -160,7 +161,7 @@ export function ActivityButton({ open, onOpenChange }: { open: boolean; onOpenCh
           consecutive: c.consecutive,
           streakStartedAt: c.streakStartedAt || 0,
           lastCrashAt: c.lastCrashAt || 0,
-          lastReason: c.lastReason || "Se cerró por un error",
+          lastReason: c.lastReason || t("Se cerró por un error"),
           lastDescription: c.lastDescription || null,
         });
       }
@@ -209,12 +210,12 @@ export function ActivityButton({ open, onOpenChange }: { open: boolean; onOpenCh
           >
             <div className="flex items-center gap-2 px-4 py-3 border-b border-white/5">
               <Zap className="h-4 w-4 text-accent" />
-              <h2 className="font-semibold flex-1">Actividad</h2>
-              <Hint label="Cerrar">
+              <h2 className="font-semibold flex-1">{t("Actividad")}</h2>
+              <Hint label={t("Cerrar")}>
                 <button
                   type="button"
                   onClick={() => onOpenChange(false)}
-                  aria-label="Cerrar"
+                  aria-label={t("Cerrar")}
                   className="h-7 w-7 flex items-center justify-center rounded-md text-muted-foreground hover:bg-white/10 hover:text-foreground"
                 >
                   <X className="h-4 w-4" />
@@ -224,9 +225,9 @@ export function ActivityButton({ open, onOpenChange }: { open: boolean; onOpenCh
 
             <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-6">
               <section>
-                <SectionTitle count={notificationCount}>Notificaciones</SectionTitle>
+                <SectionTitle count={notificationCount}>{t("Notificaciones")}</SectionTitle>
                 {notificationCount === 0 ? (
-                  <p className="text-xs text-muted-foreground">No tienes notificaciones.</p>
+                  <p className="text-xs text-muted-foreground">{t("No tienes notificaciones.")}</p>
                 ) : (
                   <div className="space-y-1.5">
                     {requestList.map(([uuid, r]) => (
@@ -235,10 +236,10 @@ export function ActivityButton({ open, onOpenChange }: { open: boolean; onOpenCh
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-medium truncate">{nicknames[uuid] || r.username}</p>
                           <p className="text-[11px] text-muted-foreground flex items-center gap-1">
-                            <UserPlus className="h-3 w-3" /> Solicitud de amistad · {timeAgo(r.sentAt)}
+                            <UserPlus className="h-3 w-3" /> {t("Solicitud de amistad · {sentAt}", { sentAt: timeAgo(r.sentAt) })}
                           </p>
                         </div>
-                        <Hint label="Aceptar">
+                        <Hint label={t("Aceptar")}>
                           <button
                             type="button"
                             disabled={answering === uuid}
@@ -248,7 +249,7 @@ export function ActivityButton({ open, onOpenChange }: { open: boolean; onOpenCh
                             <Check className="h-4 w-4" strokeWidth={2.75} />
                           </button>
                         </Hint>
-                        <Hint label="Rechazar">
+                        <Hint label={t("Rechazar")}>
                           <button
                             type="button"
                             disabled={answering === uuid}
@@ -269,11 +270,11 @@ export function ActivityButton({ open, onOpenChange }: { open: boolean; onOpenCh
                           <p className="text-[11px] text-muted-foreground truncate flex items-center gap-1">
                             <Globe className="h-3 w-3 shrink-0" />
                             <span className="truncate">
-                              Invitación de {nicknames[inv.fromUuid] || inv.fromUsername} · {timeAgo(inv.sentAt)}
+                              {t("Invitación de {value} · {sentAt}", { value: nicknames[inv.fromUuid] || inv.fromUsername, sentAt: timeAgo(inv.sentAt) })}
                             </span>
                           </p>
                         </div>
-                        <Hint label="Aceptar">
+                        <Hint label={t("Aceptar")}>
                           <button
                             type="button"
                             disabled={inviteBusy === inv.key}
@@ -283,7 +284,7 @@ export function ActivityButton({ open, onOpenChange }: { open: boolean; onOpenCh
                             <Check className="h-4 w-4" strokeWidth={2.75} />
                           </button>
                         </Hint>
-                        <Hint label="Rechazar">
+                        <Hint label={t("Rechazar")}>
                           <button
                             type="button"
                             disabled={inviteBusy === inv.key}
@@ -303,7 +304,7 @@ export function ActivityButton({ open, onOpenChange }: { open: boolean; onOpenCh
                         </div>
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-medium truncate">
-                            {c.name} {c.consecutive === 1 ? "ha crasheado" : `ha crasheado ${c.consecutive} veces`}
+                            {c.name} {c.consecutive === 1 ? t("ha crasheado") : t("ha crasheado {consecutive} veces", { consecutive: c.consecutive })}
                           </p>
                           <p className="text-[11px] text-muted-foreground truncate">
                             {c.lastDescription || c.lastReason} · {timeAgo(c.lastCrashAt)}
@@ -316,10 +317,10 @@ export function ActivityButton({ open, onOpenChange }: { open: boolean; onOpenCh
                             }}
                             className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-white/10 px-2 py-1 text-[11px] font-semibold hover:bg-white/15"
                           >
-                            <Stethoscope className="h-3 w-3" /> Diagnosticar
+                            <Stethoscope className="h-3 w-3" /> {t("Diagnosticar")}
                           </button>
                         </div>
-                        <Hint label="Descartar">
+                        <Hint label={t("Descartar")}>
                           <button
                             type="button"
                             onClick={() => dismissCrash(c)}
@@ -335,8 +336,8 @@ export function ActivityButton({ open, onOpenChange }: { open: boolean; onOpenCh
               </section>
 
               <section>
-                <SectionTitle onClick={() => openProfile("friends")}>Actividad de amigos</SectionTitle>
-                <PresenceList players={recentFriends} emptyMessage="Ningún amigo conectado recientemente." banners />
+                <SectionTitle onClick={() => openProfile("friends")}>{t("Actividad de amigos")}</SectionTitle>
+                <PresenceList players={recentFriends} emptyMessage={t("Ningún amigo conectado recientemente.")} banners />
               </section>
             </div>
           </motion.aside>
@@ -348,7 +349,7 @@ export function ActivityButton({ open, onOpenChange }: { open: boolean; onOpenCh
       <button
         type="button"
         onClick={() => onOpenChange(!open)}
-        aria-label="Actividad"
+        aria-label={t("Actividad")}
         data-tour="presence-button"
         className={cn(
           // Accent-tinted, like the account button: these two are yours, not the instance's.
@@ -362,7 +363,7 @@ export function ActivityButton({ open, onOpenChange }: { open: boolean; onOpenCh
             <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-green-400 border border-card" />
           )}
         </span>
-        <span className="text-sm font-semibold text-white">Actividad</span>
+        <span className="text-sm font-semibold text-white">{t("Actividad")}</span>
         {notificationCount > 0 && (
           <span className="rounded-full bg-accent px-1.5 text-[10px] font-bold leading-4 text-accent-foreground">
             {notificationCount}

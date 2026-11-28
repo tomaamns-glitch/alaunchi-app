@@ -1,5 +1,6 @@
 import type { ModrinthMatch } from "@/services/modrinth";
 
+import { t } from "@/i18n";
 export type ConflictResolution =
   | { kind: "block"; reason: string }
   | { kind: "skip"; reason: string }
@@ -45,11 +46,11 @@ export function resolveContentConflict(input: ResolveConflictInput): ConflictRes
       const sameVersion = match.versionId === modrinthVersionId;
       if (row.mandatory) {
         return sameVersion
-          ? { kind: "skip", reason: "Ya está instalado (obligatorio)." }
-          : { kind: "block", reason: `${match.title} es obligatorio en este modpack — no se puede reemplazar por otra versión.` };
+          ? { kind: "skip", reason: t("Ya está instalado (obligatorio).") }
+          : { kind: "block", reason: t("{title} es obligatorio en este modpack — no se puede reemplazar por otra versión.", { title: match.title }) };
       }
       return sameVersion
-        ? { kind: "skip", reason: "Ya está instalado." }
+        ? { kind: "skip", reason: t("Ya está instalado.") }
         : { kind: "prompt", existingPath: row.path, existingLabel: `${match.title} (v${match.versionNumber})` };
     }
     // Resolved on Modrinth but no existing row matches that project — fresh install.
@@ -65,7 +66,7 @@ export function resolveContentConflict(input: ResolveConflictInput): ConflictRes
   const collidingRow = existingRows.find((r) => r.path === targetPath);
   if (!collidingRow) return { kind: "write", targetPath };
   if (collidingRow.mandatory) {
-    return { kind: "block", reason: "Este archivo es obligatorio en este modpack — no se puede reemplazar." };
+    return { kind: "block", reason: t("Este archivo es obligatorio en este modpack — no se puede reemplazar.") };
   }
   return { kind: "prompt", existingPath: targetPath, existingLabel: targetPath.slice(targetPath.lastIndexOf("/") + 1) };
 }
@@ -89,7 +90,7 @@ export function resolveNoIdentityConflict(
   existingPathToSha1: Map<string, string>
 ): ConflictResolution {
   if (!existingPaths.has(targetPath)) return { kind: "write", targetPath };
-  if (existingPathToSha1.get(targetPath) === sha1) return { kind: "skip", reason: "Ya está instalado (copia idéntica)." };
+  if (existingPathToSha1.get(targetPath) === sha1) return { kind: "skip", reason: t("Ya está instalado (copia idéntica).") };
 
   const dot = targetPath.lastIndexOf(".");
   const stem = dot === -1 ? targetPath : targetPath.slice(0, dot);

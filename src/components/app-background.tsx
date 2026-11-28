@@ -6,6 +6,9 @@ import { THEME_SWELL, useTheme } from "@/lib/theme";
 import { useAdaptiveColor } from "@/lib/adaptive-color";
 import { extractDominantColor, type HSL } from "@/lib/dominant-color";
 
+/** Longer than the screen transitions in App.tsx (exit 0.14 s, enter ≤ 0.26 s). */
+const MOUNT_DELAY_MS = 320;
+
 /**
  * The app's page background: soft light rolling across the window, with a
  * glowing trail behind the cursor (components/swell-light.tsx), or a static
@@ -14,12 +17,23 @@ import { extractDominantColor, type HSL } from "@/lib/dominant-color";
  *
  * Blue by default (the Hub); with `tintFrom` (an instance's icon) it takes that
  * image's dominant color instead, like the instance manager does.
+ *
+ * The WebGL background only starts once the screen transition is over: building
+ * it (a context + ~10 shader programs, slow to compile on Windows) on mount
+ * landed right on the first frame of the Hub ↔ Inicio slide and made it stutter.
+ * Its own intro (the light sweeping in) covers the late start.
  */
 export function AppBackground({ tintFrom }: { tintFrom?: string }) {
   const theme = useTheme((s) => s.theme);
   const animatedBackground = useAnimatedBackground((s) => s.enabled);
   const [iconHsl, setIconHsl] = useState<HSL | null>(null);
   const adaptive = useAdaptiveColor((s) => s.enabled);
+  const [settled, setSettled] = useState(false);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setSettled(true), MOUNT_DELAY_MS);
+    return () => window.clearTimeout(t);
+  }, []);
 
   useEffect(() => {
     if (!tintFrom) return;
@@ -56,18 +70,20 @@ export function AppBackground({ tintFrom }: { tintFrom?: string }) {
       aria-hidden
     >
       {animatedBackground ? (
-        <SwellLight
-          key={`${theme}-${colors.color}`}
-          color={colors.color}
-          glintColor={colors.glint}
-          // Mostly dark: only the crests of the swell light up, highlights
-          // stay faint, and the cursor leaves a small, short trail.
-          contrast={2.2}
-          glint={0.3}
-          cursorSize={18}
-          cursorStrength={0.6}
-          trail={0.9}
-        />
+        settled && (
+          <SwellLight
+            key={`${theme}-${colors.color}`}
+            color={colors.color}
+            glintColor={colors.glint}
+            // Mostly dark: only the crests of the swell light up, highlights
+            // stay faint, and the cursor leaves a small, short trail.
+            contrast={2.2}
+            glint={0.3}
+            cursorSize={18}
+            cursorStrength={0.6}
+            trail={0.9}
+          />
+        )
       ) : (
         <StaticGlow color={colors.color} />
       )}

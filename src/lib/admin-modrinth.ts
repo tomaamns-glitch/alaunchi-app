@@ -1,5 +1,6 @@
 import { listVersions, getProjectInfo, type ModrinthUpdate, type ModrinthMatch } from "@/services/modrinth";
 
+import { t } from "@/i18n";
 /**
  * Modrinth helpers for the admin file manager (pages/admin-modpack.tsx):
  * picking the right version for the pack, downloading it as a File ready to be
@@ -47,12 +48,12 @@ export async function downloadVersion(
   project: { projectId: string; title: string; iconUrl: string | null }
 ): Promise<ModrinthDownload> {
   const res = await fetch(version.url);
-  if (!res.ok) throw new Error(`No se pudo descargar ${version.filename} (HTTP ${res.status}).`);
+  if (!res.ok) throw new Error(t("No se pudo descargar {filename} (HTTP {status}).", { filename: version.filename, status: res.status }));
   const blob = await res.blob();
   const buf = await blob.arrayBuffer();
   const sha1 = await sha1Hex(buf);
   if (version.sha1 && sha1 !== version.sha1.toLowerCase()) {
-    throw new Error(`${version.filename} llegó dañado (el hash no coincide). Vuelve a intentarlo.`);
+    throw new Error(t("{filename} llegó dañado (el hash no coincide). Vuelve a intentarlo.", { filename: version.filename }));
   }
   return {
     path: `${category}/${version.filename}`,

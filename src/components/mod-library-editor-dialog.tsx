@@ -36,6 +36,7 @@ import {
   type LibraryMod,
 } from "@/services/mod-library";
 
+import { t } from "@/i18n";
 interface ModLibraryEditorDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -87,7 +88,7 @@ export function ModLibraryEditorDialog({ open, onOpenChange, mod, author, onCrea
     try {
       setIcon(await imageFileToIconDataUrl(file));
     } catch (err: any) {
-      toast.error(err?.message || "No se pudo procesar la imagen.");
+      toast.error(err?.message || t("No se pudo procesar la imagen."));
     }
   };
 
@@ -98,14 +99,14 @@ export function ModLibraryEditorDialog({ open, onOpenChange, mod, author, onCrea
     try {
       if (mod) {
         await updateLibraryModInfo(mod.id, info);
-        toast.success("Cambios guardados.");
+        toast.success(t("Cambios guardados."));
       } else {
         const id = await createLibraryMod(info, author);
-        toast.success(`${info.name} creado. Ahora sube sus versiones.`);
+        toast.success(t("{name} creado. Ahora sube sus versiones.", { name: info.name }));
         onCreated(id);
       }
     } catch (err: any) {
-      toast.error(err?.message || "No se pudo guardar.");
+      toast.error(err?.message || t("No se pudo guardar."));
     } finally {
       setSaving(false);
     }
@@ -116,11 +117,11 @@ export function ModLibraryEditorDialog({ open, onOpenChange, mod, author, onCrea
     setDeleting(true);
     try {
       await deleteLibraryMod(mod);
-      toast.success(`${mod.name} eliminado de la biblioteca.`);
+      toast.success(t("{name} eliminado de la biblioteca.", { name: mod.name }));
       setConfirmDelete(false);
       onOpenChange(false);
     } catch (err: any) {
-      toast.error(err?.message || "No se pudo eliminar.");
+      toast.error(err?.message || t("No se pudo eliminar."));
     } finally {
       setDeleting(false);
     }
@@ -131,11 +132,11 @@ export function ModLibraryEditorDialog({ open, onOpenChange, mod, author, onCrea
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{mod ? `Editar ${mod.name}` : "Subir mod"}</DialogTitle>
+            <DialogTitle>{mod ? t("Editar {name}", { name: mod.name }) : t("Subir mod")}</DialogTitle>
             <DialogDescription>
               {mod
-                ? "Edita la información o sube el mod para más versiones de Minecraft y loaders."
-                : "Primero la información del mod; después podrás subirlo para cada versión y loader."}
+                ? t("Edita la información o sube el mod para más versiones de Minecraft y loaders.")
+                : t("Primero la información del mod; después podrás subirlo para cada versión y loader.")}
             </DialogDescription>
           </DialogHeader>
 
@@ -145,41 +146,41 @@ export function ModLibraryEditorDialog({ open, onOpenChange, mod, author, onCrea
               type="button"
               onClick={() => iconInputRef.current?.click()}
               className="group relative h-24 w-24 shrink-0 rounded-lg border border-dashed border-white/20 bg-black/30 overflow-hidden flex items-center justify-center hover:border-white/40 transition-colors"
-              aria-label="Elegir foto del mod"
+              aria-label={t("Elegir foto del mod")}
             >
               {icon ? (
                 <img src={icon} alt="" className="h-full w-full object-cover" />
               ) : (
                 <span className="flex flex-col items-center gap-1 text-[11px] text-muted-foreground">
                   <ImagePlus className="h-5 w-5" />
-                  Foto
+                  {t("Foto")}
                 </span>
               )}
             </button>
             <div className="flex-1 min-w-0 space-y-3">
               <div className="space-y-1.5">
-                <Label htmlFor="lib-name">Nombre</Label>
-                <Input id="lib-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Mi mod" />
+                <Label htmlFor="lib-name">{t("Nombre")}</Label>
+                <Input id="lib-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t("Mi mod")} />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="lib-desc">Descripción</Label>
+                <Label htmlFor="lib-desc">{t("Descripción")}</Label>
                 <Input
                   id="lib-desc"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Una línea que resuma qué hace"
+                  placeholder={t("Una línea que resuma qué hace")}
                 />
               </div>
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="lib-details">Detalles</Label>
+            <Label htmlFor="lib-details">{t("Detalles")}</Label>
             <Textarea
               id="lib-details"
               value={details}
               onChange={(e) => setDetails(e.target.value)}
               rows={5}
-              placeholder="Qué añade, cómo se usa, comandos, compatibilidades… (admite Markdown)"
+              placeholder={t("Qué añade, cómo se usa, comandos, compatibilidades… (admite Markdown)")}
             />
           </div>
 
@@ -188,18 +189,18 @@ export function ModLibraryEditorDialog({ open, onOpenChange, mod, author, onCrea
           <DialogFooter className="gap-2 sm:justify-between">
             {mod ? (
               <Button variant="ghost" className="text-destructive hover:text-destructive" onClick={() => setConfirmDelete(true)}>
-                <Trash className="mr-2 h-4 w-4" /> Eliminar mod
+                <Trash className="mr-2 h-4 w-4" /> {t("Eliminar mod")}
               </Button>
             ) : (
               <span />
             )}
             <div className="flex gap-2">
               <Button variant="outline" onClick={() => onOpenChange(false)}>
-                Cerrar
+                {t("Cerrar")}
               </Button>
               <Button onClick={handleSave} disabled={!name.trim() || saving || !dirty}>
                 {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                {mod ? "Guardar" : "Crear"}
+                {mod ? t("Guardar") : t("Crear")}
               </Button>
             </div>
           </DialogFooter>
@@ -209,13 +210,13 @@ export function ModLibraryEditorDialog({ open, onOpenChange, mod, author, onCrea
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>¿Eliminar {mod?.name}?</AlertDialogTitle>
+            <AlertDialogTitle>{t("¿Eliminar {name}?", { name: mod?.name })}</AlertDialogTitle>
             <AlertDialogDescription>
-              Desaparece de la biblioteca para todos. Quien ya lo tenga instalado en una instancia lo conserva.
+              {t("Desaparece de la biblioteca para todos. Quien ya lo tenga instalado en una instancia lo conserva.")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleting}>Cancelar</AlertDialogCancel>
+            <AlertDialogCancel disabled={deleting}>{t("Cancelar")}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               disabled={deleting}
@@ -225,7 +226,7 @@ export function ModLibraryEditorDialog({ open, onOpenChange, mod, author, onCrea
               }}
             >
               {deleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Eliminar
+              {t("Eliminar")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -253,7 +254,7 @@ function BuildsEditor({ mod }: { mod: LibraryMod }) {
     setMcLoading(true);
     listMinecraftVersions()
       .then((versions) => setMcOptions(versions.map((v) => ({ value: v.id, label: v.id }))))
-      .catch(() => toast.error("No se pudo cargar la lista de versiones de Minecraft."))
+      .catch(() => toast.error(t("No se pudo cargar la lista de versiones de Minecraft.")))
       .finally(() => setMcLoading(false));
   }, []);
 
@@ -279,7 +280,7 @@ function BuildsEditor({ mod }: { mod: LibraryMod }) {
         if (mod.builds[key]) await deleteLibraryBuild(mod.id, key);
       }
     } catch (err: any) {
-      toast.error(err?.message || "No se pudo quitar la versión.");
+      toast.error(err?.message || t("No se pudo quitar la versión."));
     }
   };
 
@@ -287,13 +288,13 @@ function BuildsEditor({ mod }: { mod: LibraryMod }) {
     <div className="space-y-3 border-t border-white/10 pt-4">
       <div className="flex items-end gap-2">
         <div className="flex-1 space-y-1.5">
-          <Label>Versiones de Minecraft</Label>
+          <Label>{t("Versiones de Minecraft")}</Label>
           <VersionCombobox
             value={newVersion}
             onChange={addVersion}
             options={mcOptions.filter((o) => !versions.includes(o.value))}
             loading={mcLoading}
-            placeholder="Añadir versión de Minecraft…"
+            placeholder={t("Añadir versión de Minecraft…")}
           />
         </div>
       </div>
@@ -301,14 +302,14 @@ function BuildsEditor({ mod }: { mod: LibraryMod }) {
       {versions.length === 0 ? (
         <div className="rounded-md border border-dashed border-white/10 py-6 flex flex-col items-center gap-1 text-muted-foreground">
           <Package className="h-5 w-5 opacity-60" />
-          <p className="text-xs">Añade una versión de Minecraft para subir el mod.</p>
+          <p className="text-xs">{t("Añade una versión de Minecraft para subir el mod.")}</p>
         </div>
       ) : (
         versions.map((v) => (
           <div key={v} className="rounded-md border border-transparent bg-gray-500/10 backdrop-blur-md">
             <div className="flex items-center justify-between px-3 py-2 border-b border-white/5">
-              <span className="text-sm font-semibold">Minecraft {v}</span>
-              <Hint label="Quitar esta versión">
+              <span className="text-sm font-semibold">{t("Minecraft {v}", { v })}</span>
+              <Hint label={t("Quitar esta versión")}>
                 <button
                   type="button"
                   onClick={() => setVersionToRemove(v)}
@@ -330,16 +331,16 @@ function BuildsEditor({ mod }: { mod: LibraryMod }) {
       <AlertDialog open={!!versionToRemove} onOpenChange={(o) => !o && setVersionToRemove(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>¿Quitar Minecraft {versionToRemove}?</AlertDialogTitle>
-            <AlertDialogDescription>Se quitan de la biblioteca los archivos subidos para esa versión (todos los loaders).</AlertDialogDescription>
+            <AlertDialogTitle>{t("¿Quitar Minecraft {versionToRemove}?", { versionToRemove })}</AlertDialogTitle>
+            <AlertDialogDescription>{t("Se quitan de la biblioteca los archivos subidos para esa versión (todos los loaders).")}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogCancel>{t("Cancelar")}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={() => versionToRemove && void removeVersion(versionToRemove)}
             >
-              Quitar
+              {t("Quitar")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -366,9 +367,9 @@ function BuildSlot({ mod, mcVersion, loader }: { mod: LibraryMod; mcVersion: str
     setBusy(true);
     try {
       await uploadLibraryBuild(mod.id, file, mcVersion, loader, modVersion);
-      toast.success(`${file.name} subido para ${mcVersion} · ${LIBRARY_LOADER_LABELS[loader]}.`);
+      toast.success(t("{name} subido para {mcVersion} · {value}.", { name: file.name, mcVersion, value: LIBRARY_LOADER_LABELS[loader] }));
     } catch (err: any) {
-      toast.error(err?.message || "No se pudo subir el archivo.");
+      toast.error(err?.message || t("No se pudo subir el archivo."));
     } finally {
       setBusy(false);
     }
@@ -379,7 +380,7 @@ function BuildSlot({ mod, mcVersion, loader }: { mod: LibraryMod; mcVersion: str
     try {
       await updateLibraryBuildVersion(mod.id, key, modVersion);
     } catch (err: any) {
-      toast.error(err?.message || "No se pudo guardar la versión.");
+      toast.error(err?.message || t("No se pudo guardar la versión."));
     }
   };
 
@@ -388,7 +389,7 @@ function BuildSlot({ mod, mcVersion, loader }: { mod: LibraryMod; mcVersion: str
     try {
       await deleteLibraryBuild(mod.id, key);
     } catch (err: any) {
-      toast.error(err?.message || "No se pudo quitar el archivo.");
+      toast.error(err?.message || t("No se pudo quitar el archivo."));
     } finally {
       setBusy(false);
     }
@@ -410,7 +411,7 @@ function BuildSlot({ mod, mcVersion, loader }: { mod: LibraryMod; mcVersion: str
             <p className="text-[10px] text-muted-foreground">{formatBytes(build.size)}</p>
           </>
         ) : (
-          <p className="text-xs text-muted-foreground">Sin subir</p>
+          <p className="text-xs text-muted-foreground">{t("Sin subir")}</p>
         )}
       </div>
       <Input
@@ -418,9 +419,9 @@ function BuildSlot({ mod, mcVersion, loader }: { mod: LibraryMod; mcVersion: str
         onChange={(e) => setModVersion(e.target.value)}
         onBlur={saveVersion}
         onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-        placeholder="Versión"
+        placeholder={t("Versión")}
         className="h-7 w-24 text-xs"
-        title="Versión del mod (opcional)"
+        title={t("Versión del mod (opcional)")}
       />
       <Button size="sm" variant={build ? "outline" : "default"} className="h-7 text-xs" disabled={busy} onClick={() => fileRef.current?.click()}>
         {busy ? (
@@ -430,10 +431,10 @@ function BuildSlot({ mod, mcVersion, loader }: { mod: LibraryMod; mcVersion: str
         ) : (
           <Plus className="mr-1 h-3.5 w-3.5" />
         )}
-        {build ? "Reemplazar" : "Subir .jar"}
+        {build ? t("Reemplazar") : t("Subir .jar")}
       </Button>
       {build && (
-        <Hint label="Quitar este archivo">
+        <Hint label={t("Quitar este archivo")}>
           <button
             type="button"
             onClick={handleRemove}

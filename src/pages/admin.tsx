@@ -25,6 +25,7 @@ import { getMySource, uniqueModpackId } from "@/lib/sources";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { createAccessCode } from "@/services/access-codes";
 
+import { t, tn } from "@/i18n";
 const LOADERS = ["forge", "fabric", "neoforge", "vanilla"] as const;
 
 const emptyForm = (): NewModpackData => ({
@@ -63,7 +64,7 @@ export default function Admin() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newForm.id || !newForm.name) { toast.error("ID y nombre son obligatorios"); return; }
+    if (!newForm.id || !newForm.name) { toast.error(t("ID y nombre son obligatorios")); return; }
     const mine = getMySource();
     const token = mine?.adminToken ?? "";
     const repoUrl = mine?.repoUrl ?? "";
@@ -71,7 +72,7 @@ export default function Admin() {
     setCreating(true);
     try {
       await createModpack(token, repoUrl, { ...newForm, id });
-      notify.success(`Modpack "${newForm.name}" creado en GitHub`);
+      notify.success(t("Modpack \"{name}\" creado en GitHub", { name: newForm.name }));
       // Best-effort — a Firebase hiccup here shouldn't undo the GitHub creation
       // that just succeeded. Worst case the pack is left without a code for now
       // (nobody else can reach it until one is generated in the Acceso tab).
@@ -79,14 +80,14 @@ export default function Admin() {
         try {
           await createAccessCode(repoUrl, id, uuid, mine?.readToken);
         } catch {
-          toast.warning("No se pudo generar el código de acceso. Puedes crearlo luego desde la pestaña Acceso.");
+          toast.warning(t("No se pudo generar el código de acceso. Puedes crearlo luego desde la pestaña Acceso."));
         }
       }
       setShowNewDialog(false);
       setNewForm(emptyForm());
       loadModpacks();
     } catch (e: any) {
-      toast.error(e?.message ?? "Error al crear modpack");
+      toast.error(e?.message ?? t("Error al crear modpack"));
     } finally {
       setCreating(false);
     }
@@ -99,11 +100,11 @@ export default function Admin() {
     setDeleting(true);
     try {
       await deleteModpack(token, repoUrl, packToDelete.id);
-      notify.success(`Modpack "${packToDelete.name}" eliminado de GitHub.`);
+      notify.success(t("Modpack \"{name}\" eliminado de GitHub.", { name: packToDelete.name }));
       setPackToDelete(null);
       loadModpacks();
     } catch (e: any) {
-      toast.error(e?.message ?? "Error al eliminar el modpack");
+      toast.error(e?.message ?? t("Error al eliminar el modpack"));
     } finally {
       setDeleting(false);
     }
@@ -121,29 +122,29 @@ export default function Admin() {
             {/* "Volver" lives in the titlebar, same as every other page. */}
             <div className="relative flex items-center gap-3">
               <div className="min-w-0 flex-1">
-                <h1 className="text-xl font-bold leading-tight">Panel de administración</h1>
+                <h1 className="text-xl font-bold leading-tight">{t("Panel de administración")}</h1>
                 <p className="text-xs text-muted-foreground">
-                  {modpacks.length} instancia{modpacks.length === 1 ? "" : "s"} online en tu repositorio
+                  {tn(modpacks.length, "{n} instancia online en tu repositorio", "{n} instancias online en tu repositorio")}
                 </p>
               </div>
               <Button variant="outline" className="shrink-0" onClick={() => setLocation("/servers")}>
-                <Server className="mr-2 h-4 w-4" /> Servers
+                <Server className="mr-2 h-4 w-4" /> {t("Servers")}
               </Button>
               {isModLibraryOwner(uuid) && (
                 <Button variant="outline" className="shrink-0" onClick={() => setLocation("/admin/library")}>
-                  <Library className="mr-2 h-4 w-4" /> Biblioteca de mods
+                  <Library className="mr-2 h-4 w-4" /> {t("Biblioteca de mods")}
                 </Button>
               )}
               {isModerator(uuid) && (
                 <Button variant="outline" className="shrink-0" onClick={() => setLocation("/admin/reports")}>
-                  <Flag className="mr-2 h-4 w-4" /> Reportes
+                  <Flag className="mr-2 h-4 w-4" /> {t("Reportes")}
                 </Button>
               )}
               <Button
                 className="bg-accent hover:bg-accent/90 text-accent-foreground font-bold shrink-0"
                 onClick={() => setShowNewDialog(true)}
               >
-                <Plus className="mr-2 h-4 w-4" /> Nuevo modpack
+                <Plus className="mr-2 h-4 w-4" /> {t("Nuevo modpack")}
               </Button>
             </div>
           </div>
@@ -151,8 +152,8 @@ export default function Admin() {
           {modpacks.length === 0 ? (
             <div className="rounded-xl border border-dashed border-white/10 flex flex-col items-center justify-center h-48 text-muted-foreground gap-2">
               <Package className="h-7 w-7 opacity-60" />
-              <p className="text-sm">No hay modpacks en tu repositorio.</p>
-              <p className="text-xs">Crea el primero con "Nuevo modpack".</p>
+              <p className="text-sm">{t("No hay modpacks en tu repositorio.")}</p>
+              <p className="text-xs">{t("Crea el primero con \"Nuevo modpack\".")}</p>
             </div>
           ) : (
             <div className="grid gap-3">
@@ -201,11 +202,11 @@ export default function Admin() {
                     </div>
                     <div className="flex gap-2 items-center shrink-0">
                       <span className="text-xs text-muted-foreground mr-1 text-right">
-                        {pack.fileCount} archivos
+                        {t("{fileCount} archivos", { fileCount: pack.fileCount })}
                         <br />
-                        {pack.totalSizeMb} MB
+                        {t("{totalSizeMb} MB", { totalSizeMb: pack.totalSizeMb })}
                       </span>
-                      <Hint label="Eliminar modpack">
+                      <Hint label={t("Eliminar modpack")}>
                         <Button
                           variant="ghost"
                           size="icon"
@@ -228,15 +229,15 @@ export default function Admin() {
       <Dialog open={showNewDialog} onOpenChange={setShowNewDialog}>
         <DialogContent className="bg-card border-white/10 text-white max-w-lg">
           <DialogHeader>
-            <DialogTitle className="text-white">Nuevo Modpack</DialogTitle>
+            <DialogTitle className="text-white">{t("Nuevo Modpack")}</DialogTitle>
             <DialogDescription>
-              Crea una nueva entrada en el catálogo de GitHub. Después podrás abrirla para subir sus archivos.
+              {t("Crea una nueva entrada en el catálogo de GitHub. Después podrás abrirla para subir sus archivos.")}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreate} className="space-y-4 pt-2">
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <Label>ID *</Label>
+                <Label>{t("ID *")}</Label>
                 <Input
                   value={newForm.id}
                   onChange={(e) => setNewForm({ ...newForm, id: e.target.value.toLowerCase().replace(/\s+/g, "-") })}
@@ -244,33 +245,33 @@ export default function Admin() {
                   placeholder="mi-modpack"
                   required
                 />
-                <p className="text-[11px] text-muted-foreground">Se le añade un sufijo único (p. ej. mi-modpack-k3f9).</p>
+                <p className="text-[11px] text-muted-foreground">{t("Se le añade un sufijo único (p. ej. mi-modpack-k3f9).")}</p>
               </div>
               <div className="space-y-1.5">
-                <Label>Nombre *</Label>
+                <Label>{t("Nombre *")}</Label>
                 <Input
                   value={newForm.name}
                   onChange={(e) => setNewForm({ ...newForm, name: e.target.value })}
                   className="bg-background/50 border-white/10 text-white"
-                  placeholder="Mi Modpack"
+                  placeholder={t("Mi Modpack")}
                   required
                 />
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <Label>Descripción</Label>
+              <Label>{t("Descripción")}</Label>
               <Input
                 value={newForm.description}
                 onChange={(e) => setNewForm({ ...newForm, description: e.target.value })}
                 className="bg-background/50 border-white/10 text-white"
-                placeholder="Descripción corta del modpack"
+                placeholder={t("Descripción corta del modpack")}
               />
             </div>
 
             <div className="grid grid-cols-3 gap-4">
               <div className="space-y-1.5">
-                <Label>Versión MC</Label>
+                <Label>{t("Versión MC")}</Label>
                 <Input
                   value={newForm.minecraftVersion}
                   onChange={(e) => setNewForm({ ...newForm, minecraftVersion: e.target.value })}
@@ -279,7 +280,7 @@ export default function Admin() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label>Loader</Label>
+                <Label>{t("Loader")}</Label>
                 <select
                   value={newForm.loaderType}
                   onChange={(e) => setNewForm({ ...newForm, loaderType: e.target.value as any })}
@@ -289,7 +290,7 @@ export default function Admin() {
                 </select>
               </div>
               <div className="space-y-1.5">
-                <Label>Versión inicial</Label>
+                <Label>{t("Versión inicial")}</Label>
                 <Input
                   value={newForm.version}
                   onChange={(e) => setNewForm({ ...newForm, version: e.target.value })}
@@ -301,22 +302,22 @@ export default function Admin() {
 
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <Label>URL de logo</Label>
+                <Label>{t("URL de logo")}</Label>
                 <ImageUrlField
                   value={newForm.imageUrl}
                   onChange={(url) => setNewForm((f) => ({ ...f, imageUrl: url }))}
                   placeholder="https://... o /logo.png"
                 />
-                <p className="text-[11px] text-muted-foreground">Icono cuadrado — catálogo y detalle.</p>
+                <p className="text-[11px] text-muted-foreground">{t("Icono cuadrado — catálogo y detalle.")}</p>
               </div>
               <div className="space-y-1.5">
-                <Label>URL de banner</Label>
+                <Label>{t("URL de banner")}</Label>
                 <ImageUrlField
                   value={newForm.bannerUrl}
                   onChange={(url) => setNewForm((f) => ({ ...f, bannerUrl: url }))}
                   placeholder="https://... o /banner.png"
                 />
-                <p className="text-[11px] text-muted-foreground">Imagen ancha — pantalla principal.</p>
+                <p className="text-[11px] text-muted-foreground">{t("Imagen ancha — pantalla principal.")}</p>
               </div>
             </div>
 
@@ -327,7 +328,7 @@ export default function Admin() {
                 onClick={() => setShowNewDialog(false)}
                 className="text-gray-400 hover:text-white"
               >
-                Cancelar
+                {t("Cancelar")}
               </Button>
               <Button
                 type="submit"
@@ -335,7 +336,7 @@ export default function Admin() {
                 className="bg-accent hover:bg-accent/90 text-accent-foreground font-bold"
               >
                 {creating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                {creating ? "Creando..." : "Crear modpack"}
+                {creating ? t("Creando...") : t("Crear modpack")}
               </Button>
             </DialogFooter>
           </form>
@@ -347,12 +348,12 @@ export default function Admin() {
           <DialogHeader>
             <DialogTitle className="text-white flex items-center gap-2">
               <Trash className="h-5 w-5 text-destructive" />
-              Eliminar modpack
+              {t("Eliminar modpack")}
             </DialogTitle>
             <DialogDescription className="text-gray-400 pt-1">
-              ¿Seguro que quieres eliminar <span className="text-white font-semibold">"{packToDelete?.name}"</span>?
+              {t("¿Seguro que quieres eliminar")} <span className="text-white font-semibold">"{packToDelete?.name}"</span>?
               <br /><br />
-              Esto borrará la entrada del catálogo y su manifiesto de GitHub. El Release con los objetos asociados <span className="text-amber-400">no se elimina</span> automáticamente. La instancia local instalada en los usuarios tampoco se toca.
+              {t("Esto borrará la entrada del catálogo y su manifiesto de GitHub. El Release con los objetos asociados")} <span className="text-amber-400">{t("no se elimina")}</span> {t("automáticamente. La instancia local instalada en los usuarios tampoco se toca.")}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="pt-2 gap-2">
@@ -362,7 +363,7 @@ export default function Admin() {
               disabled={deleting}
               className="text-gray-400 hover:text-white"
             >
-              Cancelar
+              {t("Cancelar")}
             </Button>
             <Button
               onClick={handleDeleteModpack}
@@ -370,7 +371,7 @@ export default function Admin() {
               className="bg-destructive hover:bg-destructive/90 text-white font-bold"
             >
               {deleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {deleting ? "Eliminando..." : "Sí, eliminar"}
+              {deleting ? t("Eliminando...") : t("Sí, eliminar")}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -14,6 +14,7 @@ import { getInstalledModpacksMeta, readSettings, updateInstanceSettings } from "
 import { cn } from "@/lib/utils";
 import type { Modpack } from "@/services/github";
 
+import { t } from "@/i18n";
 const BANNER_ASPECT = 16 / 7;
 const MIN_RAM = 1024;
 const MAX_RAM = 16384;
@@ -78,7 +79,7 @@ export function InstanceSettingsDialog({ pack, open, onOpenChange }: { pack: Mod
   const pickFile = async (target: "icon" | "banner", file: File | undefined) => {
     if (!file) return;
     if (file.size > 15 * 1024 * 1024) {
-      toast.error("La imagen pesa demasiado (máximo 15 MB).");
+      toast.error(t("La imagen pesa demasiado (máximo 15 MB)."));
       return;
     }
     setCropping({ target, src: await readFileAsDataUrl(file) });
@@ -96,7 +97,7 @@ export function InstanceSettingsDialog({ pack, open, onOpenChange }: { pack: Mod
 
   const save = async () => {
     if (!name.trim()) {
-      toast.error("El nombre no puede estar vacío.");
+      toast.error(t("El nombre no puede estar vacío."));
       return;
     }
     setSaving(true);
@@ -109,10 +110,10 @@ export function InstanceSettingsDialog({ pack, open, onOpenChange }: { pack: Mod
         ...(ramChanged ? { maxMemoryMb: customRam ? ram : null } : {}),
       });
       await refresh();
-      toast.success("Configuración guardada.");
+      toast.success(t("Configuración guardada."));
       onOpenChange(false);
     } catch (e: any) {
-      toast.error(e?.message?.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") || "No se pudo guardar.");
+      toast.error(e?.message?.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") || t("No se pudo guardar."));
     } finally {
       setSaving(false);
     }
@@ -123,11 +124,11 @@ export function InstanceSettingsDialog({ pack, open, onOpenChange }: { pack: Mod
       <Dialog open={open} onOpenChange={(v) => !saving && onOpenChange(v)}>
         <DialogContent className="border-transparent bg-gray-500/15 backdrop-blur-xl shadow-[0_8px_24px_rgba(0,0,0,0.35)] text-foreground max-w-lg p-0 gap-0 overflow-hidden sm:rounded-md">
           <DialogHeader className="px-5 pt-4 pb-3">
-            <DialogTitle className="text-white">Configuración de la instancia</DialogTitle>
+            <DialogTitle className="text-white">{t("Configuración de la instancia")}</DialogTitle>
             <DialogDescription className="text-xs">
               {isCustom
-                ? "Cambia cómo se ve esta instancia y cuánta memoria usa."
-                : "El nombre y las imágenes de una instancia online los decide su creador. Aquí puedes ajustar la memoria."}
+                ? t("Cambia cómo se ve esta instancia y cuánta memoria usa.")
+                : t("El nombre y las imágenes de una instancia online los decide su creador. Aquí puedes ajustar la memoria.")}
             </DialogDescription>
           </DialogHeader>
 
@@ -143,11 +144,11 @@ export function InstanceSettingsDialog({ pack, open, onOpenChange }: { pack: Mod
                   {shownBanner ? (
                     <img src={shownBanner} alt="" className="absolute inset-0 h-full w-full object-cover" />
                   ) : (
-                    <span className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground">Sin banner</span>
+                    <span className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground">{t("Sin banner")}</span>
                   )}
                   <span
                     className="absolute top-2 right-2 h-7 w-7 flex items-center justify-center rounded-full bg-black/60 text-white/90"
-                    title="El banner lo decide el creador de la instancia"
+                    title={t("El banner lo decide el creador de la instancia")}
                   >
                     <Lock className="h-3.5 w-3.5" />
                   </span>
@@ -162,7 +163,7 @@ export function InstanceSettingsDialog({ pack, open, onOpenChange }: { pack: Mod
                   )}
                   <span
                     className="absolute bottom-1 right-1 h-6 w-6 flex items-center justify-center rounded-full bg-black/60 text-white/90"
-                    title="La foto la decide el creador de la instancia"
+                    title={t("La foto la decide el creador de la instancia")}
                   >
                     <Lock className="h-3 w-3" />
                   </span>
@@ -175,22 +176,22 @@ export function InstanceSettingsDialog({ pack, open, onOpenChange }: { pack: Mod
                   onClick={() => bannerInput.current?.click()}
                   className="group relative block w-full overflow-hidden rounded-md border border-transparent bg-white/[0.06] hover:border-accent/50 transition-colors"
                   style={{ aspectRatio: String(BANNER_ASPECT) }}
-                  title="Cambiar banner"
+                  title={t("Cambiar banner")}
                 >
                   {shownBanner ? (
                     <img src={shownBanner} alt="" className="absolute inset-0 h-full w-full object-cover" />
                   ) : (
-                    <span className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground">Sin banner</span>
+                    <span className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground">{t("Sin banner")}</span>
                   )}
                   <span className="absolute inset-0 flex items-center justify-center gap-1.5 bg-black/50 text-xs font-semibold text-white opacity-0 group-hover:opacity-100 transition-opacity">
-                    <ImagePlus className="h-4 w-4" /> Cambiar banner
+                    <ImagePlus className="h-4 w-4" /> {t("Cambiar banner")}
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => iconInput.current?.click()}
                   className="group absolute -bottom-6 left-4 h-20 w-20 overflow-hidden rounded-md border-2 border-black/40 bg-black/60 shadow-xl"
-                  title="Cambiar foto"
+                  title={t("Cambiar foto")}
                 >
                   {shownIcon ? (
                     <img src={shownIcon} alt="" className="h-full w-full object-cover" />
@@ -210,12 +211,12 @@ export function InstanceSettingsDialog({ pack, open, onOpenChange }: { pack: Mod
                 <>
                 {shownIcon && (
                   <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-muted-foreground" onClick={() => setIcon({ kind: "removed" })}>
-                    <Trash2 className="mr-1 h-3 w-3" /> Quitar foto
+                    <Trash2 className="mr-1 h-3 w-3" /> {t("Quitar foto")}
                   </Button>
                 )}
                 {shownBanner && (
                   <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-muted-foreground" onClick={() => setBanner({ kind: "removed" })}>
-                    <Trash2 className="mr-1 h-3 w-3" /> Quitar banner
+                    <Trash2 className="mr-1 h-3 w-3" /> {t("Quitar banner")}
                   </Button>
                 )}
                 </>
@@ -227,7 +228,7 @@ export function InstanceSettingsDialog({ pack, open, onOpenChange }: { pack: Mod
 
             <div className="space-y-1.5">
               <Label className="text-gray-200 flex items-center gap-1.5">
-                Nombre
+                {t("Nombre")}
                 {looksLocked && <Lock className="h-3 w-3 text-muted-foreground" />}
               </Label>
               <Input
@@ -235,7 +236,7 @@ export function InstanceSettingsDialog({ pack, open, onOpenChange }: { pack: Mod
                 onChange={(e) => setName(e.target.value)}
                 maxLength={64}
                 disabled={looksLocked}
-                title={looksLocked ? "El nombre lo decide el creador de la instancia" : undefined}
+                title={looksLocked ? t("El nombre lo decide el creador de la instancia") : undefined}
                 className="bg-background/50 border-white/10"
               />
             </div>
@@ -244,16 +245,16 @@ export function InstanceSettingsDialog({ pack, open, onOpenChange }: { pack: Mod
               <div className="flex items-center gap-3">
                 <Cpu className="h-4 w-4 text-accent shrink-0" />
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-gray-100">Memoria RAM propia</p>
+                  <p className="text-sm font-medium text-gray-100">{t("Memoria RAM propia")}</p>
                   <p className="text-[11px] text-muted-foreground">
-                    {customRam ? "Esta instancia usa su propia cantidad." : `Usa la de Ajustes (${formatRam(globalRam)}).`}
+                    {customRam ? t("Esta instancia usa su propia cantidad.") : t("Usa la de Ajustes ({globalRam}).", { globalRam: formatRam(globalRam) })}
                   </p>
                 </div>
                 <Switch checked={customRam} onCheckedChange={toggleCustomRam} className="data-[state=checked]:bg-accent data-[state=unchecked]:bg-white/20" />
               </div>
               <div className={cn("space-y-2 transition-opacity", !customRam && "opacity-40 pointer-events-none")}>
                 <div className="flex justify-between text-xs">
-                  <span className="text-muted-foreground">Memoria máxima</span>
+                  <span className="text-muted-foreground">{t("Memoria máxima")}</span>
                   <span className="font-bold text-accent tabular-nums">{formatRam(ram)}</span>
                 </div>
                 <Slider min={MIN_RAM} max={MAX_RAM} step={512} value={[ram]} onValueChange={([v]) => setRam(v)} className="[&>span:first-child]:bg-white/10 [&>span:first-child>span]:bg-accent [&_[role=slider]]:border-accent/70 [&_[role=slider]]:focus-visible:ring-0" />
@@ -264,7 +265,7 @@ export function InstanceSettingsDialog({ pack, open, onOpenChange }: { pack: Mod
               </div>
               <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
                 <Info className="h-3 w-3 shrink-0 mt-0.5" />
-                Se aplica la próxima vez que abras el juego.
+                {t("Se aplica la próxima vez que abras el juego.")}
               </p>
             </div>
           </div>
@@ -273,7 +274,7 @@ export function InstanceSettingsDialog({ pack, open, onOpenChange }: { pack: Mod
             {/* No Cancelar: the dialog's ✕ already closes it without saving. */}
             <Button onClick={save} disabled={saving || !dirty} className="ml-auto bg-accent hover:bg-accent/90 text-accent-foreground font-bold border-transparent">
               {saving && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
-              Guardar
+              {t("Guardar")}
             </Button>
           </div>
         </DialogContent>
@@ -282,7 +283,7 @@ export function InstanceSettingsDialog({ pack, open, onOpenChange }: { pack: Mod
       <BannerCropDialog
         src={cropping?.src ?? null}
         aspect={cropping?.target === "icon" ? 1 : BANNER_ASPECT}
-        title={cropping?.target === "icon" ? "Encuadrar la foto" : "Encuadrar el banner"}
+        title={cropping?.target === "icon" ? t("Encuadrar la foto") : t("Encuadrar el banner")}
         exportWidth={cropping?.target === "icon" ? 256 : 1600}
         format={cropping?.target === "icon" ? "png" : "jpeg"}
         onOpenChange={(o) => !o && setCropping(null)}

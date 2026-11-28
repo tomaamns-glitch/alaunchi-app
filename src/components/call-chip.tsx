@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { Check, RotateCw } from "lucide-react";
 import "./call-chip.css";
 
+import { t } from "@/i18n";
 /**
  * Call Chip, adapted from React Bits (https://reactbits.dev/micro/call-chip,
  * MIT + Commons Clause): a pill with a tool icon, a name, an argument and a
@@ -229,7 +230,7 @@ export function CallChip({
       )}
       {showTimer ? (
         <span ref={timerRef} className="call-chip__timer" aria-hidden="true">
-          0 ms
+          {t("0 ms")}
         </span>
       ) : null}
     </span>

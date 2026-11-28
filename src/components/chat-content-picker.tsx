@@ -17,6 +17,7 @@ import type { ChatMode } from "@/components/chat-window";
 import type { Modpack } from "@/services/github";
 import { toast, notify } from "@/lib/toast";
 
+import { t } from "@/i18n";
 interface ChatContentPickerProps {
   myUuid: string;
   myUsername: string;
@@ -31,13 +32,13 @@ interface ChatContentPickerProps {
 }
 
 const CATEGORY_META: Record<ContentCategory, { label: string; icon: typeof Package }> = {
-  mods: { label: "Mods", icon: Package },
-  shaderpacks: { label: "Shaders", icon: Sparkles },
-  resourcepacks: { label: "Texturas", icon: ImageIcon },
-  emotes: { label: "Emotes", icon: Smile },
-  schematics: { label: "Esquemas", icon: Box },
-  skins: { label: "Skins", icon: Shirt },
-  screenshots: { label: "Capturas", icon: Camera },
+  mods: { label: t("Mods"), icon: Package },
+  shaderpacks: { label: t("Shaders"), icon: Sparkles },
+  resourcepacks: { label: t("Texturas"), icon: ImageIcon },
+  emotes: { label: t("Emotes"), icon: Smile },
+  schematics: { label: t("Esquemas"), icon: Box },
+  skins: { label: t("Skins"), icon: Shirt },
+  screenshots: { label: t("Capturas"), icon: Camera },
 };
 
 const INSTALLABLE_CATEGORIES = new Set<ContentCategory>(["mods", "shaderpacks", "resourcepacks"]);
@@ -314,10 +315,10 @@ export function ChatContentPicker({
 
       if (onSendContent) await onSendContent(content);
       else await sendSharedContent(myUuid, myUsername, otherUuid ?? "", otherUsername ?? "", content, carouselInstanceId);
-      notify.success(`${item.displayName} compartido.`);
+      notify.success(t("{displayName} compartido.", { displayName: item.displayName }));
       onClose();
     } catch (e: any) {
-      toast.error(e?.message || "Error al compartir.");
+      toast.error(e?.message || t("Error al compartir."));
     } finally {
       setSendingPath(null);
     }
@@ -354,7 +355,7 @@ export function ChatContentPicker({
       ) : (
         <div className="flex flex-col max-h-80">
           <div className="flex items-center gap-2 p-2 border-b border-white/10 shrink-0">
-            <Hint label="Volver">
+            <Hint label={t("Volver")}>
               <motion.button
                 whileHover={{ scale: 1.08 }}
                 whileTap={{ scale: 0.9 }}
@@ -392,7 +393,7 @@ export function ChatContentPicker({
                 ) : (
                   <Send className="h-3.5 w-3.5" />
                 )}
-                Compartir
+                {t("Compartir")}
               </motion.button>
             </div>
           ) : (
@@ -404,8 +405,8 @@ export function ChatContentPicker({
             ) : items.length === 0 ? (
               <p className="text-xs text-muted-foreground text-center py-8 px-4">
                 {mode.type === "general"
-                  ? "No tienes nada de esto instalado en ninguna instancia."
-                  : "No tienes nada de esto instalado en este modpack."}
+                  ? t("No tienes nada de esto instalado en ninguna instancia.")
+                  : t("No tienes nada de esto instalado en este modpack.")}
               </p>
             ) : (
               items.map((item) => (
@@ -435,7 +436,7 @@ export function ChatContentPicker({
                       <p className="text-[9px] text-muted-foreground truncate flex items-center gap-1">
                         {item.isFavorite ? (
                           <>
-                            <Star className="h-2.5 w-2.5 shrink-0 fill-current" /> Favorito
+                            <Star className="h-2.5 w-2.5 shrink-0 fill-current" /> {t("Favorito")}
                           </>
                         ) : (
                           item.sourceInstanceName

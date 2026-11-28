@@ -7,6 +7,7 @@ import { useTour, CH_START, TourRunner, b, type Chapter, type TourStep } from "@
 import { useOnlineTour } from "@/components/online-tour";
 import { Switch } from "@/components/ui/switch";
 
+import { t, tr } from "@/i18n";
 // Two short walkthroughs of the instance manager (/modpack/:id), the first time
 // each kind is opened: a private instance (installing / managing content, and
 // dropping files onto the window) and an online one (mandatory vs optional
@@ -66,7 +67,7 @@ export async function startManagerTour(
   const id = await pick();
   if (!id) {
     notify.info(
-      kind === "private" ? "Crea o importa una instancia privada para ver este tutorial." : "Instala una instancia online para ver este tutorial."
+      kind === "private" ? t("Crea o importa una instancia privada para ver este tutorial.") : t("Instala una instancia online para ver este tutorial.")
     );
     return;
   }
@@ -91,7 +92,7 @@ function DropSample() {
           <Box className="h-4 w-4" />
         </div>
         <span className="flex items-center gap-1.5 text-[11px] text-gray-300">
-          <Upload className="h-3 w-3" /> Suelta aquí el .jar, .zip o esquema
+          <Upload className="h-3 w-3" /> {t("Suelta aquí el .jar, .zip o esquema")}
         </span>
       </div>
     </SampleFrame>
@@ -124,8 +125,8 @@ function MandatoryOptionalSample() {
   return (
     <SampleFrame>
       <div className="space-y-1.5">
-        <SampleRow name="Mod del modpack" tag="Obligatorio" locked />
-        <SampleRow name="Mod que añadiste tú" tag="Opcional" />
+        <SampleRow name={t("Mod del modpack")} tag={t("Obligatorio")} locked />
+        <SampleRow name={t("Mod que añadiste tú")} tag={t("Opcional")} />
       </div>
     </SampleFrame>
   );
@@ -136,7 +137,7 @@ function LockSample() {
     <SampleFrame>
       <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-white/10 bg-white/5 text-xs font-semibold text-muted-foreground">
         <Lock className="h-3.5 w-3.5" />
-        Contenido bloqueado
+        {t("Contenido bloqueado")}
       </span>
     </SampleFrame>
   );
@@ -144,75 +145,69 @@ function LockSample() {
 
 // ── Steps ────────────────────────────────────────────────────────────────────
 
-const CH_BROWSE: Chapter = { label: "Tu contenido", icon: LayoutGrid };
-const CH_ADD: Chapter = { label: "Añadir contenido", icon: Package };
-const CH_RULES: Chapter = { label: "Qué se puede tocar", icon: ListChecks };
-const CH_LOCK: Chapter = { label: "Bloqueo", icon: Globe };
+const CH_BROWSE: Chapter = { label: t("Tu contenido"), icon: LayoutGrid };
+const CH_ADD: Chapter = { label: t("Añadir contenido"), icon: Package };
+const CH_RULES: Chapter = { label: t("Qué se puede tocar"), icon: ListChecks };
+const CH_LOCK: Chapter = { label: t("Bloqueo"), icon: Globe };
 
 const PRIVATE_STEPS: TourStep[] = [
   {
     chapter: CH_START,
-    title: "Gestor de instancias",
-    body: "Desde aquí controlas todo lo que lleva tu instancia: mods, shaders, resource packs y más. Te lo contamos en un momento.",
+    title: t("Gestor de instancias"),
+    body: t("Desde aquí controlas todo lo que lleva tu instancia: mods, shaders, resource packs y más. Te lo contamos en un momento."),
   },
   {
     chapter: CH_BROWSE,
     target: "manager-categories",
-    title: "Contenido por categorías",
-    body: "Cada pestaña es un tipo de contenido y el número es cuántos archivos tienes. Según lo que uses también aparecen Emotes y Esquemas.",
+    title: t("Contenido por categorías"),
+    body: t("Cada pestaña es un tipo de contenido y el número es cuántos archivos tienes. Según lo que uses también aparecen Emotes y Esquemas."),
   },
   {
     chapter: CH_BROWSE,
     target: "manager-list",
-    title: "Gestiona lo instalado",
+    title: t("Gestiona lo instalado"),
     body: (
       <>
-        En cada fila puedes {b("activar o desactivar")} un mod sin borrarlo, {b("actualizarlo")} si hay versión nueva o
-        quitarlo con la {b("X")}. Pasando el ratón por la fila sale una casilla para marcar varios a la vez, y con el clic
-        derecho puedes guardarlo en tu biblioteca o compartirlo.
+        {tr("En cada fila puedes {b} un mod sin borrarlo, {b2} si hay versión nueva o quitarlo con la {b3}. Pasando el ratón por la fila sale una casilla para marcar varios a la vez, y con el clic derecho puedes guardarlo en tu biblioteca o compartirlo.", { b: b(t("activar o desactivar")), b2: b("actualizarlo"), b3: b("X") })}
       </>
     ),
   },
   {
     chapter: CH_ADD,
     target: "manager-install",
-    title: "Instalar desde Modrinth",
-    body: "Busca mods, shaders o resource packs y se instalan con un clic, con sus dependencias. En los mods tienes además la Biblioteca de mods del grupo.",
+    title: t("Instalar desde Modrinth"),
+    body: t("Busca mods, shaders o resource packs y se instalan con un clic, con sus dependencias. En los mods tienes además la Biblioteca de mods del grupo."),
   },
   {
     chapter: CH_ADD,
-    title: "O arrástralo a la ventana",
+    title: t("O arrástralo a la ventana"),
     body: (
       <>
-        Si tienes el archivo, {b("arrástralo directamente a esta ventana")}: ALaunchi lo reconoce (mod, shader, resource
-        pack, esquema, emote…) y lo mete en su sitio dentro de la instancia. No hace falta abrir la carpeta ni
-        colocarlo a mano.
+        {tr("Si tienes el archivo, {b}: ALaunchi lo reconoce (mod, shader, resource pack, esquema, emote…) y lo mete en su sitio dentro de la instancia. No hace falta abrir la carpeta ni colocarlo a mano.", { b: b(t("arrástralo directamente a esta ventana")) })}
       </>
     ),
     sample: <DropSample />,
   },
   {
     chapter: CH_START,
-    title: "¡Listo!",
-    body: "Puedes volver a ver este recorrido en Configuración → Personalización → Tutorial.",
+    title: t("¡Listo!"),
+    body: t("Puedes volver a ver este recorrido en Configuración → Personalización → Tutorial."),
   },
 ];
 
 const ONLINE_STEPS: TourStep[] = [
   {
     chapter: CH_START,
-    title: "Contenido de una instancia online",
-    body: "Una instancia online la prepara un admin. Aquí ves lo que lleva y qué parte puedes cambiar tú.",
+    title: t("Contenido de una instancia online"),
+    body: t("Una instancia online la prepara un admin. Aquí ves lo que lleva y qué parte puedes cambiar tú."),
   },
   {
     chapter: CH_RULES,
     target: "manager-locked",
-    title: "Contenido obligatorio",
+    title: t("Contenido obligatorio"),
     body: (
       <>
-        Lo que lleva el {b("candado")} es obligatorio: el admin lo ha puesto para que la instancia funcione como la
-        pensó, y todos jueguen con lo mismo. No se puede quitar, desactivar ni cambiar de versión; se actualiza solo
-        cuando el admin publica una novedad.
+        {tr("Lo que lleva el {b} es obligatorio: el admin lo ha puesto para que la instancia funcione como la pensó, y todos jueguen con lo mismo. No se puede quitar, desactivar ni cambiar de versión; se actualiza solo cuando el admin publica una novedad.", { b: b("candado") })}
       </>
     ),
     sample: <MandatoryOptionalSample />,
@@ -220,11 +215,10 @@ const ONLINE_STEPS: TourStep[] = [
   {
     chapter: CH_RULES,
     target: "manager-optional",
-    title: "Contenido opcional",
+    title: t("Contenido opcional"),
     body: (
       <>
-        Lo opcional es tuyo: puedes {b("desactivarlo, actualizarlo o quitarlo")} cuando quieras, y añadir más con el botón
-        de instalar, la Biblioteca o arrastrando el archivo a esta ventana. Lo que añadas no afecta a los demás.
+        {tr("Lo opcional es tuyo: puedes {b} cuando quieras, y añadir más con el botón de instalar, la Biblioteca o arrastrando el archivo a esta ventana. Lo que añadas no afecta a los demás.", { b: b(t("desactivarlo, actualizarlo o quitarlo")) })}
       </>
     ),
     sample: <MandatoryOptionalSample />,
@@ -232,20 +226,18 @@ const ONLINE_STEPS: TourStep[] = [
   {
     chapter: CH_LOCK,
     target: "manager-locked-badge",
-    title: "Instancias con contenido bloqueado",
+    title: t("Instancias con contenido bloqueado"),
     body: (
       <>
-        El admin puede {b("bloquear la personalización")} de la instancia: entonces no se puede añadir ni eliminar ningún
-        archivo de mods, shaders ni resource packs. Los botones de instalar desaparecen y lo que metas a mano en las
-        carpetas se borra. Si ves este aviso, la instancia es exactamente la del admin.
+        {tr("El admin puede {b} de la instancia: entonces no se puede añadir ni eliminar ningún archivo de mods, shaders ni resource packs. Los botones de instalar desaparecen y lo que metas a mano en las carpetas se borra. Si ves este aviso, la instancia es exactamente la del admin.", { b: b(t("bloquear la personalización")) })}
       </>
     ),
     sample: <LockSample />,
   },
   {
     chapter: CH_START,
-    title: "¡Listo!",
-    body: "Puedes volver a ver este recorrido en Configuración → Personalización → Tutorial.",
+    title: t("¡Listo!"),
+    body: t("Puedes volver a ver este recorrido en Configuración → Personalización → Tutorial."),
   },
 ];
 
@@ -256,8 +248,8 @@ const STEPS_BY_KIND: Record<ManagerTourKind, TourStep[]> = { private: PRIVATE_ST
 // so both play as one continuous walkthrough instead of being skipped.
 const BRIDGE_STEP: TourStep = {
   chapter: CH_START,
-  title: "Y en las instancias online…",
-  body: "Todo lo anterior vale también para las instancias online, con una diferencia: parte del contenido lo decide el admin. Veamos qué puedes tocar y qué no.",
+  title: t("Y en las instancias online…"),
+  body: t("Todo lo anterior vale también para las instancias online, con una diferencia: parte del contenido lo decide el admin. Veamos qué puedes tocar y qué no."),
 };
 const CHAINED_STEPS: TourStep[] = [...PRIVATE_STEPS.slice(0, -1), BRIDGE_STEP, ...ONLINE_STEPS.slice(1)];
 

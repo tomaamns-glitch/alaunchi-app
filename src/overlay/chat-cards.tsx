@@ -30,6 +30,7 @@ import { LoaderIcon } from "@/components/loader-icon";
 import { ActionButton } from "./ui";
 import { cn } from "@/lib/utils";
 
+import { t, tn } from "@/i18n";
 // Chat message cards in the overlay — the same cards the launcher's chat shows
 // (chat-window.tsx), with the actions that make sense from inside the game:
 // installing goes straight into the instance being played.
@@ -47,7 +48,7 @@ const CATEGORY_ICON: Record<ContentCategory, typeof Package> = {
 const CATEGORY_LABEL: Record<ContentCategory, string> = {
   mods: "Mod",
   shaderpacks: "Shader",
-  resourcepacks: "Resource pack",
+  resourcepacks: t("Resource pack"),
   emotes: "Emote",
   schematics: "Esquema",
   skins: "Skin",
@@ -56,11 +57,11 @@ const CATEGORY_LABEL: Record<ContentCategory, string> = {
 
 // After installing mid-game: what it takes for the game to use it.
 const AFTER_INSTALL: Partial<Record<ContentCategory, string>> = {
-  mods: "Se cargará la próxima vez que abras el juego.",
-  shaderpacks: "Actívalo en el menú de shaders de Iris u OptiFine.",
-  resourcepacks: "Actívalo en Opciones → Paquetes de recursos.",
-  emotes: "Aparecerá en tu menú de emotes.",
-  schematics: "Ya puedes cargarlo con Litematica / WorldEdit.",
+  mods: t("Se cargará la próxima vez que abras el juego."),
+  shaderpacks: t("Actívalo en el menú de shaders de Iris u OptiFine."),
+  resourcepacks: t("Actívalo en Opciones → Paquetes de recursos."),
+  emotes: t("Aparecerá en tu menú de emotes."),
+  schematics: t("Ya puedes cargarlo con Litematica / WorldEdit."),
 };
 
 const LOCKABLE = new Set<ContentCategory>(["mods", "shaderpacks", "resourcepacks"]);
@@ -118,9 +119,9 @@ export function ContentCard({ content, target }: { content: SharedContent; targe
           : content.category;
       await downloadInstanceFile(target.modpackId, `${folder}/${content.fileName}`, content.downloadUrl, content.sha1);
       target.onInstalled(content.sha1);
-      notify.success(`${content.displayName} instalado en ${target.name}`, { description: AFTER_INSTALL[content.category] });
+      notify.success(t("{displayName} instalado en {name}", { displayName: content.displayName, name: target.name }), { description: AFTER_INSTALL[content.category] });
     } catch (e: any) {
-      toast.error("No se pudo instalar", { description: e?.message });
+      toast.error(t("No se pudo instalar"), { description: e?.message });
     } finally {
       setBusy(false);
     }
@@ -132,9 +133,9 @@ export function ContentCard({ content, target }: { content: SharedContent; targe
       const base64 = await fetchAsBase64(content.downloadUrl);
       await saveToSkinLibrary(content.displayName, content.skinVariant ?? "classic", base64);
       setSkinSaved(true);
-      toast.success(`${content.displayName} guardada`, { description: "Está en tus skins de ALaunchi." });
+      toast.success(t("{displayName} guardada", { displayName: content.displayName }), { description: t("Está en tus skins de ALaunchi.") });
     } catch (e: any) {
-      toast.error("No se pudo guardar la skin", { description: e?.message });
+      toast.error(t("No se pudo guardar la skin"), { description: e?.message });
     } finally {
       setBusy(false);
     }
@@ -170,24 +171,24 @@ export function ContentCard({ content, target }: { content: SharedContent; targe
         {isSkin ? (
           skinSaved ? (
             <ActionButton tone="success" icon={Check} disabled className="flex-1 !opacity-100">
-              Guardada en tus skins
+              {t("Guardada en tus skins")}
             </ActionButton>
           ) : (
             <ActionButton icon={Download} loading={busy} onClick={saveSkin} className="flex-1">
-              Guardar en mis skins
+              {t("Guardar en mis skins")}
             </ActionButton>
           )
         ) : !target ? null : locked ? (
           <ActionButton tone="neutral" icon={Ban} disabled className="flex-1">
-            Contenido bloqueado en esta instancia
+            {t("Contenido bloqueado en esta instancia")}
           </ActionButton>
         ) : installed ? (
           <ActionButton tone="success" icon={Check} disabled className="flex-1 !opacity-100">
-            Instalado en {target.name}
+            {t("Instalado en {name}", { name: target.name })}
           </ActionButton>
         ) : (
           <ActionButton icon={Download} loading={busy} onClick={install} className="min-w-0 flex-1">
-            <span className="truncate">Instalar en {target.name}</span>
+            <span className="truncate">{t("Instalar en {name}", { name: target.name })}</span>
           </ActionButton>
         )}
       </CardActions>
@@ -224,9 +225,9 @@ export function ScreenshotCard({
         content.fileName,
         { kind: "chat", username: senderUsername },
       );
-      toast.success(alreadySaved ? "Ya estaba en tu galería" : "Guardada en tu galería");
+      toast.success(alreadySaved ? t("Ya estaba en tu galería") : t("Guardada en tu galería"));
     } catch (e: any) {
-      toast.error("No se pudo guardar la imagen", { description: e?.message });
+      toast.error(t("No se pudo guardar la imagen"), { description: e?.message });
     } finally {
       setSaving(false);
     }
@@ -256,11 +257,11 @@ export function ScreenshotCard({
       <div className="mt-1.5">
         {inGallery ? (
           <ActionButton tone="success" icon={Check} disabled className="w-full !opacity-100">
-            En tu galería
+            {t("En tu galería")}
           </ActionButton>
         ) : (
           <ActionButton icon={ImagePlus} loading={saving} onClick={save} className="w-full">
-            Agregar a la galería
+            {t("Agregar a la galería")}
           </ActionButton>
         )}
       </div>
@@ -280,9 +281,9 @@ export function ServerCard({ server }: { server: SharedServer }) {
       await navigator.clipboard.writeText(server.ip);
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
-      toast.success("Dirección copiada", { description: "Pégala en Multijugador → Conexión directa." });
+      toast.success(t("Dirección copiada"), { description: t("Pégala en Multijugador → Conexión directa.") });
     } catch {
-      toast.error("No se pudo copiar la dirección");
+      toast.error(t("No se pudo copiar la dirección"));
     }
   };
 
@@ -295,16 +296,16 @@ export function ServerCard({ server }: { server: SharedServer }) {
       />
       <CardActions>
         <ActionButton icon={copied ? Check : Copy} onClick={copy} className="flex-1">
-          {copied ? "Copiada" : "Copiar dirección"}
+          {copied ? t("Copiada") : t("Copiar dirección")}
         </ActionButton>
         <ActionButton
           tone={saved ? "success" : "neutral"}
           icon={saved ? Check : Bookmark}
           disabled={saved}
-          onClick={() => add(server.name, server.ip) && toast.success(`${server.name} guardado en tus servers`)}
+          onClick={() => add(server.name, server.ip) && toast.success(t("{name} guardado en tus servers", { name: server.name }))}
           className={cn(saved && "!opacity-100")}
         >
-          {saved ? "Guardado" : "Guardar"}
+          {saved ? t("Guardado") : t("Guardar")}
         </ActionButton>
       </CardActions>
     </CardShell>
@@ -330,12 +331,12 @@ export function InstanceCard({ instance }: { instance: SharedInstance }) {
         subtitle={
           <>
             <LoaderIcon loader={instance.loaderType} className="h-3 w-3" />
-            {instance.minecraftVersion} · {count} elemento{count === 1 ? "" : "s"}
+            {tn(count, "{minecraftVersion} · {n} elemento", "{minecraftVersion} · {n} elementos", { minecraftVersion: instance.minecraftVersion })}
           </>
         }
       />
       <div className="flex items-center gap-1.5 border-t border-white/[0.06] px-2.5 py-2 text-[10px] text-gray-400">
-        <Layers className="h-3 w-3 shrink-0" /> Instálala desde ALaunchi cuando cierres el juego.
+        <Layers className="h-3 w-3 shrink-0" /> {t("Instálala desde ALaunchi cuando cierres el juego.")}
       </div>
     </CardShell>
   );

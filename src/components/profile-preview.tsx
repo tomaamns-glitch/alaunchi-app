@@ -4,6 +4,7 @@ import { CharacterCard } from "@/components/character-card";
 import { ProfileBannerVisual } from "@/components/profile-banner-visual";
 import { toSkinEffect } from "@/lib/decoration-catalog";
 
+import { t } from "@/i18n";
 /** How your profile looks, live and as elaborate as in the account menu: the
  *  character on its platform with its effect, next to the profile card with
  *  banner, frame, icon, name, bio and stats. Shown first in Editar perfil, so
@@ -77,7 +78,7 @@ export function ProfilePreview({
               disabled={frame === "none"}
               className="border-white/40 data-[state=checked]:bg-accent data-[state=checked]:border-accent data-[state=checked]:text-accent-foreground"
             />
-            <span className={frame === "none" ? "opacity-50" : undefined}>Aplicar el marco también al personaje</span>
+            <span className={frame === "none" ? "opacity-50" : undefined}>{t("Aplicar el marco también al personaje")}</span>
           </label>
         )}
         {extra}

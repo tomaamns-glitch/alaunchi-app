@@ -1,5 +1,6 @@
 import { create } from "zustand";
 
+import { t } from "@/i18n";
 // Cuenta → Biblioteca: the player's own saved content (file copies) and image
 // gallery, stored locally by electron/main.js under ~/.alaunchi/library.
 // Not to be confused with the group's shared "Biblioteca de mods"
@@ -13,7 +14,7 @@ export type SavedContentCategory = "mods" | "shaderpacks" | "resourcepacks" | "e
 export const SAVED_CATEGORY_LABELS: Record<SavedContentCategory, string> = {
   mods: "Mods",
   shaderpacks: "Shaders",
-  resourcepacks: "Resource packs",
+  resourcepacks: t("Resource packs"),
   emotes: "Emotes",
   schematics: "Estructuras",
 };
@@ -89,7 +90,7 @@ export async function saveContent(
   fileName: string,
   source: LibrarySource
 ): Promise<{ entry: SavedContent; alreadySaved: boolean }> {
-  if (!isElectron) throw new Error("Solo disponible en la app.");
+  if (!isElectron) throw new Error(t("Solo disponible en la app."));
   // Known to Modrinth or to the group's library → keep only the reference, the
   // .jar / .zip is only stored for content that isn't published anywhere.
   const reference = !!meta.modrinthProjectId && REFERENCE_CATEGORIES.has(meta.category);
@@ -98,7 +99,7 @@ export async function saveContent(
     await refresh();
     return result;
   } catch (e) {
-    throw unwrap(e, "No se pudo guardar en la biblioteca.");
+    throw unwrap(e, t("No se pudo guardar en la biblioteca."));
   }
 }
 
@@ -112,7 +113,7 @@ export async function installSavedContent(id: string, modpackId: string): Promis
   try {
     return await eAPI.libraryInstallContent({ id, modpackId });
   } catch (e) {
-    throw unwrap(e, "No se pudo instalar.");
+    throw unwrap(e, t("No se pudo instalar."));
   }
 }
 
@@ -121,13 +122,13 @@ export async function addToGallery(
   fileName: string,
   from: GalleryImage["from"]
 ): Promise<{ entry: GalleryImage; alreadySaved: boolean }> {
-  if (!isElectron) throw new Error("Solo disponible en la app.");
+  if (!isElectron) throw new Error(t("Solo disponible en la app."));
   try {
     const result = await eAPI.galleryAdd({ source, fileName, from });
     await refresh();
     return result;
   } catch (e) {
-    throw unwrap(e, "No se pudo añadir a la galería.");
+    throw unwrap(e, t("No se pudo añadir a la galería."));
   }
 }
 

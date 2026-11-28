@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { useInstanceRunState, isRunStateBusy, isInstancePending } from "@/hooks/use-instance-run-state";
 import { onInstallProgress, onLaunchStatus, type InstanceProgressEvent } from "@/services/electron";
 
+import { t } from "@/i18n";
 /**
  * What an instance is doing right now (downloading, updating, opening), from
  * main's `install-progress` / `launch-status` events and its run state — shared
@@ -111,7 +112,7 @@ function ensureStarted() {
     if (d.stage === "done") {
       update(id, chain
         // The launch picks up from here: no "Actualizado" check in between.
-        ? { kind: "install", stage: "done", label: "Preparando", phaseProgress: null, progress: UPDATE_SHARE_BEFORE_LAUNCH }
+        ? { kind: "install", stage: "done", label: t("Preparando"), phaseProgress: null, progress: UPDATE_SHARE_BEFORE_LAUNCH }
         : { kind: "install", stage: "done", label: d.label, phaseProgress: 1, progress: 1, doneAt: performance.now() });
       return;
     }

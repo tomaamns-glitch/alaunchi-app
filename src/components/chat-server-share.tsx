@@ -8,6 +8,7 @@ import { useSavedServers } from "@/lib/saved-servers";
 import { ServerInstancePicker } from "@/components/server-instance-picker";
 import { cn } from "@/lib/utils";
 
+import { t } from "@/i18n";
 const popover = {
   initial: { opacity: 0, y: 4 },
   animate: { opacity: 1, y: 0 },
@@ -35,7 +36,7 @@ export function ChatServerPicker({
 
   const share = (server: SharedServer) => {
     sendSharedServer(myUuid, myUsername, otherUuid, otherUsername, { name: server.name, ip: server.ip }, carouselInstanceId).catch(() =>
-      toast.error("No se pudo enviar el server.")
+      toast.error(t("No se pudo enviar el server."))
     );
     onClose();
   };
@@ -45,10 +46,10 @@ export function ChatServerPicker({
       {...popover}
       className="absolute bottom-full left-0 mb-2 z-50 w-64 max-h-64 overflow-y-auto rounded-md bg-card border border-transparent shadow-xl py-1"
     >
-      <p className="text-[10px] uppercase tracking-wide text-muted-foreground px-2.5 pt-1 pb-1.5">Compartir server</p>
+      <p className="text-[10px] uppercase tracking-wide text-muted-foreground px-2.5 pt-1 pb-1.5">{t("Compartir server")}</p>
       {servers.length === 0 ? (
         <p className="text-[11px] text-muted-foreground px-2.5 pb-2">
-          No tienes servers guardados. Guárdalos en tu menú de cuenta → Servers.
+          {t("No tienes servers guardados. Guárdalos en tu menú de cuenta → Servers.")}
         </p>
       ) : (
         servers.map((s) => (
@@ -90,13 +91,13 @@ export function SharedServerCard({ server }: { server: SharedServer }) {
         type="button"
         disabled={saved}
         onClick={() => {
-          if (add(server.name, server.ip)) toast.success(`${server.name} guardado en tus servers.`);
+          if (add(server.name, server.ip)) toast.success(t("{name} guardado en tus servers.", { name: server.name }));
         }}
-        title={saved ? "Ya está en tus servers" : "Guardar en mis servers"}
+        title={saved ? t("Ya está en tus servers") : t("Guardar en mis servers")}
         className="shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-bold bg-white/10 text-gray-200 hover:bg-white/15 disabled:opacity-60 disabled:hover:bg-white/10 transition-colors"
       >
         {saved ? <Check className="h-3 w-3" /> : <Bookmark className="h-3 w-3" />}
-        {saved ? "Guardado" : "Guardar"}
+        {saved ? t("Guardado") : t("Guardar")}
       </motion.button>
       <div className="relative shrink-0">
         <motion.button
@@ -104,14 +105,14 @@ export function SharedServerCard({ server }: { server: SharedServer }) {
           whileTap={{ scale: 0.95 }}
           type="button"
           onClick={() => setShowPicker((v) => !v)}
-          title="Añadir a una instancia"
+          title={t("Añadir a una instancia")}
           className={cn(
             "flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-bold transition-colors",
             showPicker ? "bg-accent/20 text-accent" : "bg-accent hover:bg-accent/90 text-accent-foreground"
           )}
         >
           <PackagePlus className="h-3 w-3" />
-          Añadir
+          {t("Añadir")}
         </motion.button>
         <AnimatePresence>
           {showPicker && (

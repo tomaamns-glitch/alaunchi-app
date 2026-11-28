@@ -27,6 +27,7 @@ import { DecoratedIcon, useLiveIconColors, useLiveIconDecoration } from "@/compo
 import { useDismissOnOutsideClick } from "@/hooks/use-dismiss-on-outside-click";
 import { cn } from "@/lib/utils";
 
+import { t } from "@/i18n";
 // DEV ONLY: decoration picked in Personalizar → Pruebas, drawn around your head
 // here. Lazy + gated on import.meta.env.DEV so the lab isn't in the prod bundle.
 const DevDecoratedHead = import.meta.env.DEV
@@ -131,7 +132,7 @@ export function AccountMenuButton({ uuid, username }: AccountMenuButtonProps) {
       await setAwayStatus(uuid, next);
       setAway(next);
     } catch {
-      toast.error("No se pudo cambiar tu estado. Inténtalo de nuevo.");
+      toast.error(t("No se pudo cambiar tu estado. Inténtalo de nuevo."));
     } finally {
       setSavingAway(false);
     }
@@ -213,7 +214,7 @@ export function AccountMenuButton({ uuid, username }: AccountMenuButtonProps) {
       {profileOpen && (
         <button
           type="button"
-          aria-label="Cerrar"
+          aria-label={t("Cerrar")}
           onClick={() => setProfileOpen(false)}
           className="fixed inset-0 z-30 cursor-default"
         />
@@ -273,7 +274,7 @@ export function AccountMenuButton({ uuid, username }: AccountMenuButtonProps) {
                       className="relative w-full h-10 flex items-center justify-center gap-2 rounded-md bg-accent/70 text-white text-sm font-semibold shadow-[0_4px_16px_hsl(var(--accent)/0.25)] hover:bg-accent/85 transition-colors"
                     >
                       <Shirt className="h-4 w-4" />
-                      Personalizar
+                      {t("Personalizar")}
                     </button>
                   </CharacterCard>
 
@@ -281,11 +282,11 @@ export function AccountMenuButton({ uuid, username }: AccountMenuButtonProps) {
                     {/* Your profile card (banner, bio, stats, ⋮), straight in the menu. */}
                     {username && <ProfileBannerCard uuid={uuid} username={username} onNavigate={go} />}
                     <div className="grid grid-cols-2 gap-2.5">
-                      <MenuTile icon={Users} label="Amigos" badge={pendingRequests} onClick={() => setProfileView("friends")} />
-                      <MenuTile icon={Globe} label="Instancias online" badge={inviteCount} tourId="account-online" onClick={() => setProfileView("online")} />
-                      <MenuTile icon={Server} label="Servers" onClick={() => setProfileView("servers")} />
-                      <MenuTile icon={BookMarked} label="Biblioteca" onClick={() => setProfileView("library")} />
-                      <MenuTile icon={Settings} label="Configuración" onClick={() => go("/settings")} className="col-span-2" />
+                      <MenuTile icon={Users} label={t("Amigos")} badge={pendingRequests} onClick={() => setProfileView("friends")} />
+                      <MenuTile icon={Globe} label={t("Instancias online")} badge={inviteCount} tourId="account-online" onClick={() => setProfileView("online")} />
+                      <MenuTile icon={Server} label={t("Servers")} onClick={() => setProfileView("servers")} />
+                      <MenuTile icon={BookMarked} label={t("Biblioteca")} onClick={() => setProfileView("library")} />
+                      <MenuTile icon={Settings} label={t("Configuración")} onClick={() => go("/settings")} className="col-span-2" />
                     </div>
                   </div>
                 </motion.div>
@@ -430,8 +431,8 @@ export function AccountMenuButton({ uuid, username }: AccountMenuButtonProps) {
                 <Hint
                   label={
                     away
-                      ? "Los demás te ven ausente. Pulsa para volver a estar en línea."
-                      : "Los demás ven que estás en línea. Pulsa para ponerte ausente."
+                      ? t("Los demás te ven ausente. Pulsa para volver a estar en línea.")
+                      : t("Los demás ven que estás en línea. Pulsa para ponerte ausente.")
                   }
                 >
                   <button
@@ -459,14 +460,14 @@ export function AccountMenuButton({ uuid, username }: AccountMenuButtonProps) {
                     ) : (
                       <span aria-hidden className="h-2 w-2 rounded-full bg-green-400 shadow-[0_0_6px_rgba(74,222,128,0.7)]" />
                     )}
-                    {away ? "Ausente" : "En línea"}
+                    {away ? t("Ausente") : t("En línea")}
                   </button>
                 </Hint>
               </div>
               <button
                 type="button"
                 onClick={() => setProfileOpen(false)}
-                aria-label="Cerrar menú"
+                aria-label={t("Cerrar menú")}
                 // Open, the bar shows no name or head (the panel above already does):
                 // just the area that collapses it and the controls on the right.
                 className="flex-1 min-w-0 self-stretch min-h-12 rounded-b-md"
@@ -567,7 +568,7 @@ function BackButton({ onClick }: { onClick: () => void }) {
       className="h-9 flex items-center justify-center gap-1.5 px-3 rounded-md bg-white/[0.07] border border-transparent text-sm font-bold text-gray-200 hover:bg-white/[0.14] transition-colors"
     >
       <ChevronLeft className="h-4 w-4" />
-      Volver
+      {t("Volver")}
     </button>
   );
 }

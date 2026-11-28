@@ -9,6 +9,7 @@ import { useOnlinePanels, type ContentLayout, type PanelColumn, type SidePanel }
 import { cn } from "@/lib/utils";
 import type { Modpack } from "@/services/github";
 
+import { t } from "@/i18n";
 const LONG_PRESS_MS = 350;
 /** Moving further than this before the long press ends means scrolling or selecting text. */
 const LONG_PRESS_SLOP_PX = 6;
@@ -16,9 +17,9 @@ const LONG_PRESS_SLOP_PX = 6;
 const INTERACTIVE = "button, a, input, textarea, select, [role='button'], [role='menu']";
 
 const PANEL_INFO: Record<SidePanel, { label: string; icon: LucideIcon }> = {
-  members: { label: "Participantes", icon: Users },
-  changelog: { label: "Novedades", icon: Sparkles },
-  groupChat: { label: "Chat grupal", icon: MessagesSquare },
+  members: { label: t("Participantes"), icon: Users },
+  changelog: { label: t("Novedades"), icon: Sparkles },
+  groupChat: { label: t("Chat grupal"), icon: MessagesSquare },
 };
 
 interface Drag {
@@ -189,7 +190,7 @@ export function ContentSidePanels({
               isTarget ? "border-accent text-accent bg-accent/10" : "border-white/15 text-muted-foreground bg-gray-500/10"
             )}
           >
-            Suelta aquí
+            {t("Suelta aquí")}
           </div>
         )}
         {panels.map((panel) => {

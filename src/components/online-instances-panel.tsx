@@ -42,19 +42,20 @@ import { formatPlaytime } from "@/lib/format";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { Modpack } from "@/services/github";
 
+import { t } from "@/i18n";
 /** Who's behind a repo, by name (useRepoCreators) — never the GitHub
  *  "owner/repo", which means nothing to the players. */
 function creatorLabel(names: Record<string, string>, repoUrl: string | undefined): string {
   const key = repoKey(repoUrl ?? "");
-  return (key && names[key]) || "Creador desconocido";
+  return (key && names[key]) || t("Creador desconocido");
 }
 
 type Tab = "online" | "past" | "archived";
 
 const TABS: { id: Tab; label: string }[] = [
-  { id: "online", label: "En línea" },
-  { id: "past", label: "Pasadas" },
-  { id: "archived", label: "Archivadas" },
+  { id: "online", label: t("En línea") },
+  { id: "past", label: t("Pasadas") },
+  { id: "archived", label: t("Archivadas") },
 ];
 
 /** "Instancias online" screen of the account menu, in three tabs:
@@ -138,13 +139,13 @@ export function OnlineInstancesPanel({ onNavigate }: { onNavigate: (path: string
     <div className="h-full flex flex-col">
       <div className="flex items-center gap-2 px-1 pb-2 shrink-0">
         <Globe className="h-4 w-4 text-accent" />
-        <h2 className="flex-1 text-sm font-semibold text-white">Instancias online</h2>
-        <Hint label="Recargar">
+        <h2 className="flex-1 text-sm font-semibold text-white">{t("Instancias online")}</h2>
+        <Hint label={t("Recargar")}>
           <button
             type="button"
             onClick={() => loadModpacks()}
             disabled={loading}
-            aria-label="Recargar"
+            aria-label={t("Recargar")}
             className="h-7 w-7 flex items-center justify-center rounded-md text-gray-400 hover:bg-white/10 hover:text-white disabled:opacity-50 transition-colors"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
@@ -174,13 +175,13 @@ export function OnlineInstancesPanel({ onNavigate }: { onNavigate: (path: string
             {invites.length > 0 && (
               <section className="space-y-1.5">
                 <h3 className="px-1 text-[10px] font-semibold uppercase tracking-wide text-accent">
-                  Invitaciones ({invites.length})
+                  {t("Invitaciones ({invitesCount})", { invitesCount: invites.length })}
                 </h3>
                 {invites.map((inv) => (
                   <div key={inv.key} className="flex items-center gap-2.5 rounded-md border border-accent/30 bg-accent/[0.06] px-2.5 py-2">
                     <InstanceLogo invite={inv} className="h-9 w-9 rounded-md shrink-0" />
                     <p className="min-w-0 flex-1 text-xs text-gray-300 leading-snug">
-                      <span className="font-semibold text-white">{inv.fromUsername}</span> te invita a{" "}
+                      <span className="font-semibold text-white">{inv.fromUsername}</span> {t("te invita a")}
                       <span className="font-bold" style={{ color: inv.color || "hsl(205 90% 55%)" }}>
                         {inv.modpackName}
                       </span>
@@ -193,7 +194,7 @@ export function OnlineInstancesPanel({ onNavigate }: { onNavigate: (path: string
                         disabled={inviteBusy === inv.key}
                         onClick={() => useInvites.getState().reject(inv.key)}
                       >
-                        Rechazar
+                        {t("Rechazar")}
                       </Button>
                       <Button
                         size="sm"
@@ -201,7 +202,7 @@ export function OnlineInstancesPanel({ onNavigate }: { onNavigate: (path: string
                         disabled={inviteBusy === inv.key}
                         onClick={() => useInvites.getState().accept(inv.key)}
                       >
-                        {inviteBusy === inv.key ? <Loader2 className="h-3 w-3 animate-spin" /> : "Aceptar"}
+                        {inviteBusy === inv.key ? <Loader2 className="h-3 w-3 animate-spin" /> : t("Aceptar")}
                       </Button>
                     </div>
                   </div>
@@ -213,12 +214,12 @@ export function OnlineInstancesPanel({ onNavigate }: { onNavigate: (path: string
                 <Loader2 className="h-5 w-5 animate-spin text-accent" />
               </div>
             ) : ordered.length === 0 ? (
-              empty("No tienes ninguna instancia online en línea. Pide un código de acceso a quien la haya creado y canjéalo abajo.")
+              empty(t("No tienes ninguna instancia online en línea. Pide un código de acceso a quien la haya creado y canjéalo abajo."))
             ) : (
               ordered.map((g) => (
                 <section key={g.repoUrl} className="space-y-1.5">
                   <h3 className="px-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground truncate">
-                    {sameRepo(g.repoUrl, mine?.repoUrl) ? "Tus instancias" : `De ${creatorLabel(creators, g.repoUrl)}`}
+                    {sameRepo(g.repoUrl, mine?.repoUrl) ? t("Tus instancias") : `De ${creatorLabel(creators, g.repoUrl)}`}
                   </h3>
                   {g.packs.map(row)}
                 </section>
@@ -232,7 +233,7 @@ export function OnlineInstancesPanel({ onNavigate }: { onNavigate: (path: string
               >
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
                 <span className="min-w-0">
-                  No se pudieron leer las instancias de <span className="font-semibold">{creatorLabel(creators, url)}</span>:{" "}
+                  {t("No se pudieron leer las instancias de")} <span className="font-semibold">{creatorLabel(creators, url)}</span>:{" "}
                   {message.slice(0, 120)}
                 </span>
               </div>
@@ -240,12 +241,12 @@ export function OnlineInstancesPanel({ onNavigate }: { onNavigate: (path: string
           </>
         ) : tab === "past" ? (
           past.length === 0 ? (
-            empty("Aquí aparecerán las instancias de las que salgas, de las que te quiten o que su creador elimine.")
+            empty(t("Aquí aparecerán las instancias de las que salgas, de las que te quiten o que su creador elimine."))
           ) : (
             <div className="space-y-1.5">{past.map(row)}</div>
           )
         ) : archived.length === 0 ? (
-          empty("Las instancias que archives se ocultan del carrusel y aparecen aquí.")
+          empty(t("Las instancias que archives se ocultan del carrusel y aparecen aquí."))
         ) : (
           <div className="space-y-1.5">{archived.map(row)}</div>
         )}
@@ -258,7 +259,7 @@ export function OnlineInstancesPanel({ onNavigate }: { onNavigate: (path: string
           className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-md bg-accent text-accent-foreground text-sm font-bold hover:bg-accent/90 transition-colors"
         >
           <KeyRound className="h-4 w-4" />
-          Canjear código
+          {t("Canjear código")}
         </button>
       </div>
 
@@ -305,9 +306,9 @@ function InstanceRow({
     setInstalling(true);
     try {
       if (!(await installOnlineInstance(pack))) return; // cancelled in the groups picker
-      notify.success(`${pack.name} instalada.`);
+      notify.success(t("{name} instalada.", { name: pack.name }));
     } catch (e: any) {
-      toast.error(e?.message || "Error al instalar.");
+      toast.error(e?.message || t("Error al instalar."));
     } finally {
       setInstalling(false);
     }
@@ -337,32 +338,32 @@ function InstanceRow({
             {isPast ? (
               <>
                 <span className="text-red-400/90">{OFFLINE_REASON_LABEL[pack.outOfNetwork!]}</span>
-                {!pack.installed ? " · sin archivos" : creator ? ` · ${creator}` : ""}
+                {!pack.installed ? t(" · sin archivos") : creator ? ` · ${creator}` : ""}
               </>
             ) : !pack.installed ? (
-              "Sin instalar"
+              t("Sin instalar")
             ) : (
               <span className="inline-flex items-center gap-1">
                 <Clock className="h-2.5 w-2.5 shrink-0 text-accent" />
-                {playtimeMs ? formatPlaytime(playtimeMs) : "Sin jugar todavía"}
-                {pack.updateAvailable && <span className="text-accent"> · actualización</span>}
+                {playtimeMs ? formatPlaytime(playtimeMs) : t("Sin jugar todavía")}
+                {pack.updateAvailable && <span className="text-accent"> {t("· actualización")}</span>}
               </span>
             )}
           </div>
         </div>
       </button>
 
-      <Hint label={archived ? "Desarchivar" : "Archivar"}>
-        <button type="button" onClick={onToggleArchive} aria-label={archived ? "Desarchivar" : "Archivar"} className={iconBtn}>
+      <Hint label={archived ? t("Desarchivar") : t("Archivar")}>
+        <button type="button" onClick={onToggleArchive} aria-label={archived ? t("Desarchivar") : t("Archivar")} className={iconBtn}>
           {archived ? <ArchiveRestore className="h-3.5 w-3.5" /> : <Archive className="h-3.5 w-3.5" />}
         </button>
       </Hint>
       {canLeave && (
-        <Hint label="Salir de la instancia">
+        <Hint label={t("Salir de la instancia")}>
           <button
             type="button"
             onClick={onLeave}
-            aria-label="Salir de la instancia"
+            aria-label={t("Salir de la instancia")}
             className={`${iconBtn} hover:!bg-red-500/15 hover:!text-red-400`}
           >
             <LogOut className="h-3.5 w-3.5" />
@@ -370,11 +371,11 @@ function InstanceRow({
         </Hint>
       )}
       {canRemove && (
-        <Hint label="Eliminar">
+        <Hint label={t("Eliminar")}>
           <button
             type="button"
             onClick={onRemove}
-            aria-label="Eliminar"
+            aria-label={t("Eliminar")}
             className={`${iconBtn} hover:!bg-red-500/15 hover:!text-red-400`}
           >
             <Trash2 className="h-3.5 w-3.5" />
@@ -383,12 +384,12 @@ function InstanceRow({
       )}
 
       {pack.installed ? (
-        <Hint label={running ? "Cerrar Minecraft" : pack.updateAvailable ? "Actualizar y jugar" : "Jugar"}>
+        <Hint label={running ? t("Cerrar Minecraft") : pack.updateAvailable ? t("Actualizar y jugar") : t("Jugar")}>
           <button
             type="button"
             onClick={toggle}
             disabled={busy}
-            aria-label={running ? "Cerrar Minecraft" : "Jugar"}
+            aria-label={running ? t("Cerrar Minecraft") : t("Jugar")}
             className={`h-7 w-7 shrink-0 flex items-center justify-center rounded-full disabled:opacity-60 transition-colors ${
               running ? "bg-red-600 text-white hover:bg-red-500" : "bg-accent text-accent-foreground hover:bg-accent/90"
             }`}
@@ -397,12 +398,12 @@ function InstanceRow({
           </button>
         </Hint>
       ) : !isPast ? (
-        <Hint label="Instalar">
+        <Hint label={t("Instalar")}>
           <button
             type="button"
             onClick={handleInstall}
             disabled={installing}
-            aria-label="Instalar"
+            aria-label={t("Instalar")}
             className="h-7 w-7 shrink-0 flex items-center justify-center rounded-md border border-transparent bg-white/[0.07] text-gray-300 hover:text-accent hover:bg-white/[0.14] disabled:opacity-60 transition-colors"
           >
             {installing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
@@ -423,10 +424,10 @@ function LeaveInstanceDialog({ pack, onClose }: { pack: Modpack | null; onClose:
     setBusy(keepFiles ? "keep" : "delete");
     try {
       await leaveInstance(pack, keepFiles);
-      toast.success(`Has salido de ${pack.name}.`);
+      toast.success(t("Has salido de {name}.", { name: pack.name }));
       onClose();
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo salir de la instancia.");
+      toast.error(e?.message || t("No se pudo salir de la instancia."));
     } finally {
       setBusy(null);
     }
@@ -436,37 +437,35 @@ function LeaveInstanceDialog({ pack, onClose }: { pack: Modpack | null; onClose:
     <Dialog open={!!pack} onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent className="max-w-sm">
         <DialogHeader>
-          <DialogTitle>Salir de {pack?.name}</DialogTitle>
+          <DialogTitle>{t("Salir de {name}", { name: pack?.name })}</DialogTitle>
           <DialogDescription>
-            Pasará a tus instancias pasadas: dejarás de recibir actualizaciones y no tendrás el chat cooperativo con
-            sus jugadores. Para volver necesitarás un código nuevo.
+            {t("Pasará a tus instancias pasadas: dejarás de recibir actualizaciones y no tendrás el chat cooperativo con sus jugadores. Para volver necesitarás un código nuevo.")}
           </DialogDescription>
         </DialogHeader>
         {pack?.installed && (
           <p className="text-sm text-gray-300">
-            ¿Quieres conservar los archivos de la instancia (mundos, configuración…)? Si los conservas podrás seguir
-            jugándola sin conexión a la red de la instancia.
+            {t("¿Quieres conservar los archivos de la instancia (mundos, configuración…)? Si los conservas podrás seguir jugándola sin conexión a la red de la instancia.")}
           </p>
         )}
         <DialogFooter className="gap-2 sm:gap-2">
           <Button variant="outline" onClick={onClose} disabled={!!busy}>
-            Cancelar
+            {t("Cancelar")}
           </Button>
           {pack?.installed ? (
             <>
               <Button variant="destructive" onClick={() => leave(false)} disabled={!!busy}>
                 {busy === "delete" && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Borrar archivos
+                {t("Borrar archivos")}
               </Button>
               <Button onClick={() => leave(true)} disabled={!!busy}>
                 {busy === "keep" && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Conservar archivos
+                {t("Conservar archivos")}
               </Button>
             </>
           ) : (
             <Button variant="destructive" onClick={() => leave(false)} disabled={!!busy}>
               {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Salir
+              {t("Salir")}
             </Button>
           )}
         </DialogFooter>
@@ -492,11 +491,11 @@ function RemoveInstanceDialog({ pack, onClose }: { pack: Modpack | null; onClose
     try {
       await removeInstance(pack, keepFiles);
       toast.success(
-        keepFiles && pack.installed ? `${pack.name} quitada de la app (archivos conservados).` : `${pack.name} eliminada.`
+        keepFiles && pack.installed ? t("{name} quitada de la app (archivos conservados).", { name: pack.name }) : t("{name} eliminada.", { name: pack.name })
       );
       onClose();
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo eliminar la instancia.");
+      toast.error(e?.message || t("No se pudo eliminar la instancia."));
     } finally {
       setBusy(false);
     }
@@ -507,27 +506,27 @@ function RemoveInstanceDialog({ pack, onClose }: { pack: Modpack | null; onClose
     <AlertDialog open={!!pack} onOpenChange={(open) => !open && !busy && onClose()}>
       <AlertDialogContent className="border-transparent bg-gray-500/15 backdrop-blur-xl shadow-[0_8px_24px_rgba(0,0,0,0.35)] sm:rounded-md">
         <AlertDialogHeader>
-          <AlertDialogTitle>¿Eliminar "{pack?.name}"?</AlertDialogTitle>
+          <AlertDialogTitle>{t("¿Eliminar \"{name}\"?", { name: pack?.name })}</AlertDialogTitle>
           <AlertDialogDescription>
             {online
-              ? "Saldrás de la instancia y desaparecerá de Instancias online (no pasará a Pasadas). Para volver necesitarás un código nuevo. "
-              : "Desaparecerá de Instancias online y del carrusel. "}
+              ? t("Saldrás de la instancia y desaparecerá de Instancias online (no pasará a Pasadas). Para volver necesitarás un código nuevo. ")
+              : t("Desaparecerá de Instancias online y del carrusel. ")}
             {pack?.installed
               ? keepFiles
-                ? "Sus archivos (mods, partidas guardadas, configuración) se quedarán en el equipo."
-                : "Se borrará toda la instancia (mods, partidas guardadas, configuración) de este equipo. Esta acción no se puede deshacer."
+                ? t("Sus archivos (mods, partidas guardadas, configuración) se quedarán en el equipo.")
+                : t("Se borrará toda la instancia (mods, partidas guardadas, configuración) de este equipo. Esta acción no se puede deshacer.")
               : ""}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {pack?.installed && (
           <label className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer select-none">
             <Checkbox checked={keepFiles} onCheckedChange={(v) => setKeepFiles(v === true)} disabled={busy} />
-            Conservar los archivos de la instancia
+            {t("Conservar los archivos de la instancia")}
           </label>
         )}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy} className="border-transparent bg-white/[0.07] hover:bg-white/[0.14]">
-            Cancelar
+            {t("Cancelar")}
           </AlertDialogCancel>
           <AlertDialogAction
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
@@ -538,7 +537,7 @@ function RemoveInstanceDialog({ pack, onClose }: { pack: Modpack | null; onClose
             }}
           >
             {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Eliminar
+            {t("Eliminar")}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -2,7 +2,6 @@ import { Hint } from "@/components/hint";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { format, formatDistanceToNowStrict, isToday, isYesterday } from "date-fns";
-import { es } from "date-fns/locale";
 import { ArrowLeft, ArrowDown, Paperclip, Search, Send, MessageCircle, X, Trash2, Pin, Users } from "lucide-react";
 import {
   subscribeMessages,
@@ -26,6 +25,7 @@ import { useBlocks } from "@/hooks/use-blocks";
 import { EmptyState, Field, IconButton, InstanceAvatar, PlayerHead } from "./ui";
 import { cn } from "@/lib/utils";
 
+import { t, tn, dateLocale } from "@/i18n";
 type Instance = NonNullable<OverlayState["instance"]>;
 
 /** What both kinds of conversation render: a 1:1 ChatMessage, or a group
@@ -38,8 +38,8 @@ const GROUP_GAP_MS = 5 * 60_000;
 function listTime(ts: number): string {
   if (!ts) return "";
   if (isToday(ts)) return format(ts, "HH:mm");
-  if (isYesterday(ts)) return "Ayer";
-  return format(ts, "d MMM", { locale: es });
+  if (isYesterday(ts)) return t("Ayer");
+  return format(ts, "d MMM", { locale: dateLocale() });
 }
 
 function statusOf(a: UserActivity | undefined): "online" | "playing" | "away" | "offline" {
@@ -48,18 +48,18 @@ function statusOf(a: UserActivity | undefined): "online" | "playing" | "away" | 
 
 function statusLine(a: UserActivity | undefined): { text: string; tone: "accent" | "online" | "away" | "muted" } {
   if (shownStatus(a) === "away")
-    return { text: a?.status === "playing" ? `Ausente · Jugando a ${a.instanceName || "Minecraft"}` : "Ausente", tone: "away" };
-  if (a?.status === "playing") return { text: `Jugando a ${a.instanceName || "Minecraft"}`, tone: "accent" };
-  if (a?.status === "online") return { text: "En línea", tone: "online" };
-  if (a?.lastSeen) return { text: `Hace ${formatDistanceToNowStrict(a.lastSeen, { locale: es })}`, tone: "muted" };
-  return { text: "Desconectado", tone: "muted" };
+    return { text: a?.status === "playing" ? t("Ausente · Jugando a {value}", { value: a.instanceName || "Minecraft" }) : t("Ausente"), tone: "away" };
+  if (a?.status === "playing") return { text: t("Jugando a {value}", { value: a.instanceName || "Minecraft" }), tone: "accent" };
+  if (a?.status === "online") return { text: t("En línea"), tone: "online" };
+  if (a?.lastSeen) return { text: t("Hace {distanceToNowStrict}", { distanceToNowStrict: formatDistanceToNowStrict(a.lastSeen, { locale: dateLocale() }) }), tone: "muted" };
+  return { text: t("Desconectado"), tone: "muted" };
 }
 
 function messagePreview(m: ThreadMessage | undefined): string {
-  if (!m) return "Todavía no hay mensajes";
-  if (m.deleted) return "Mensaje eliminado";
+  if (!m) return t("Todavía no hay mensajes");
+  if (m.deleted) return t("Mensaje eliminado");
   if (m.content) return `📎 ${m.content.displayName}`;
-  return m.text || "Mensaje";
+  return m.text || t("Mensaje");
 }
 
 function UnreadBadge({ count }: { count: number }) {
@@ -79,7 +79,7 @@ function GroupChatRow({ instance }: { instance: Instance }) {
   const last = group?.messages[group.messages.length - 1];
   const unread = groupUnread(group, me?.uuid);
   const nicknames = useMemo(() => getNicknames(), []);
-  const lastSender = last && !last.deleted ? (last.senderUuid === me?.uuid ? "Tú" : nicknames[last.senderUuid] || last.senderUsername || "Alguien") : null;
+  const lastSender = last && !last.deleted ? (last.senderUuid === me?.uuid ? t("Tú") : nicknames[last.senderUuid] || last.senderUsername || "Alguien") : null;
 
   return (
     <button
@@ -96,7 +96,7 @@ function GroupChatRow({ instance }: { instance: Instance }) {
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-2">
           <p className="flex min-w-0 items-center gap-1.5 text-[13px] font-semibold text-white">
-            <span className="truncate">Chat de {instance.name}</span>
+            <span className="truncate">{t("Chat de {name}", { name: instance.name })}</span>
             <Pin className="h-3 w-3 shrink-0 rotate-45 text-accent" />
           </p>
           {last && <span className={cn("shrink-0 text-[10px]", unread ? "font-semibold text-accent" : "text-gray-500")}>{listTime(last.timestamp)}</span>}
@@ -126,7 +126,7 @@ function ConversationList({ instance }: { instance: Instance | null }) {
     return Object.entries(chatIndex)
       .filter(([, e]) => !e.deletedBefore || e.lastTimestamp > e.deletedBefore)
       // Entries can come without a username (old or partial writes).
-      .map(([uuid, e]) => ({ uuid, e, name: nicknames[uuid] || e.otherUsername || "Jugador" }))
+      .map(([uuid, e]) => ({ uuid, e, name: nicknames[uuid] || e.otherUsername || t("Jugador") }))
       .filter(({ name, e }) => !q || name.toLowerCase().includes(q) || (e.otherUsername || "").toLowerCase().includes(q))
       .sort((a, b) => (b.e.lastTimestamp || 0) - (a.e.lastTimestamp || 0));
   }, [chatIndex, nicknames, query]);
@@ -134,8 +134,8 @@ function ConversationList({ instance }: { instance: Instance | null }) {
   const total = Object.keys(chatIndex).length;
   if (!total && !hasGroup) {
     return (
-      <EmptyState icon={MessageCircle} title="Sin conversaciones">
-        Cuando hables con alguien desde ALaunchi, la conversación aparecerá aquí.
+      <EmptyState icon={MessageCircle} title={t("Sin conversaciones")}>
+        {t("Cuando hables con alguien desde ALaunchi, la conversación aparecerá aquí.")}
       </EmptyState>
     );
   }
@@ -144,7 +144,7 @@ function ConversationList({ instance }: { instance: Instance | null }) {
     <div className="flex min-h-0 flex-1 flex-col">
       {total > 0 && (
         <div className="px-4 pb-2 pt-1">
-          <Field icon={Search} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar conversación" />
+          <Field icon={Search} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("Buscar conversación")} />
         </div>
       )}
       <div className="overlay-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-2">
@@ -153,7 +153,7 @@ function ConversationList({ instance }: { instance: Instance | null }) {
             <GroupChatRow instance={instance} />
           </div>
         )}
-        {total > 0 && entries.length === 0 && <p className="py-10 text-center text-xs text-gray-500">Nadie con ese nombre.</p>}
+        {total > 0 && entries.length === 0 && <p className="py-10 text-center text-xs text-gray-500">{t("Nadie con ese nombre.")}</p>}
         {entries.map(({ uuid, e, name }) => {
           const unread = e.unreadCount || 0;
           return (
@@ -172,7 +172,7 @@ function ConversationList({ instance }: { instance: Instance | null }) {
                   </span>
                 </div>
                 <div className="mt-0.5 flex items-center justify-between gap-2">
-                  <p className={cn("truncate text-[11px]", unread ? "text-gray-200" : "text-gray-500")}>{e.lastMessage || "Mensaje"}</p>
+                  <p className={cn("truncate text-[11px]", unread ? "text-gray-200" : "text-gray-500")}>{e.lastMessage || t("Mensaje")}</p>
                   <UnreadBadge count={unread} />
                 </div>
               </div>
@@ -220,7 +220,7 @@ function Lightbox({ image, onClose }: { image: { src: string; title: string } | 
         >
           <div className="flex items-center justify-between gap-2 px-3 py-2">
             <p className="truncate text-xs text-gray-300">{image.title}</p>
-            <IconButton icon={X} label="Cerrar" onClick={onClose} />
+            <IconButton icon={X} label={t("Cerrar")} onClick={onClose} />
           </div>
           <div className="flex min-h-0 flex-1 items-center justify-center p-3">
             <motion.img
@@ -321,7 +321,7 @@ export function ConversationView({
       >
         {messages === null ? null : visible.length === 0 ? (
           <EmptyState icon={MessageCircle} title={emptyTitle}>
-            Todavía no hay mensajes en esta conversación.
+            {t("Todavía no hay mensajes en esta conversación.")}
           </EmptyState>
         ) : (
           visible.map((m, i) => {
@@ -336,7 +336,7 @@ export function ConversationView({
             const showSender = group && !mine;
             const body = m.deleted ? (
               <div className="flex items-center gap-1.5 rounded-2xl border border-dashed border-white/10 px-3 py-1.5 text-[12px] italic text-gray-500">
-                <Trash2 className="h-3 w-3" /> Mensaje eliminado
+                <Trash2 className="h-3 w-3" /> {t("Mensaje eliminado")}
               </div>
             ) : blocked && (m.instance || m.server || m.content) ? (
               // Shared across a block: shown, but nothing in it works.
@@ -352,7 +352,7 @@ export function ConversationView({
                     <ContentCard content={m.content!} target={null} />
                   )}
                 </div>
-                <span className="px-1 text-[10px] text-gray-500">Bloqueado</span>
+                <span className="px-1 text-[10px] text-gray-500">{t("Bloqueado")}</span>
               </div>
             ) : m.instance ? (
               <InstanceCard instance={m.instance} />
@@ -373,11 +373,11 @@ export function ConversationView({
                   {showSender && (
                     <span className="w-7 shrink-0">
                       {last && (
-                        <Hint label={`Chat con ${sender}`}>
+                        <Hint label={t("Chat con {sender}", { sender })}>
                           <button
                             type="button"
                             onClick={() => openChat(m.senderUuid, m.senderUsername)}
-                            aria-label={`Chat con ${sender}`}
+                            aria-label={t("Chat con {sender}", { sender })}
                             className="block transition-opacity hover:opacity-80"
                           >
                             <PlayerHead uuid={m.senderUuid} name={sender} size={28} />
@@ -391,7 +391,7 @@ export function ConversationView({
                       <button
                         type="button"
                         onClick={() => openChat(m.senderUuid, m.senderUsername)}
-                        title={`Chat con ${sender}`}
+                        title={t("Chat con {sender}", { sender })}
                         className="mb-0.5 ml-1 text-[11px] font-semibold text-accent transition-opacity hover:opacity-80"
                       >
                         {sender}
@@ -408,14 +408,14 @@ export function ConversationView({
 
       <AnimatePresence>
         {!atBottom && (
-          <Hint label="Ir al final">
+          <Hint label={t("Ir al final")}>
             <motion.button
               type="button"
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 6 }}
               onClick={() => scrollToEnd(true)}
-              aria-label="Ir al final"
+              aria-label={t("Ir al final")}
               className="absolute bottom-[68px] right-4 flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-[#1c1c20] text-gray-200 shadow-lg transition-colors hover:text-accent"
             >
               <ArrowDown className="h-4 w-4" />
@@ -449,12 +449,12 @@ export function ConversationView({
       >
         <div className={cn("flex h-10 items-center gap-2 rounded-xl border border-white/[0.08] bg-black/30 pr-1 transition-colors focus-within:border-accent/60 focus-within:ring-2 focus-within:ring-accent/15", target ? "pl-1.5" : "pl-3.5")}>
           {target && (
-            <Hint label="Adjuntar de la instancia">
+            <Hint label={t("Adjuntar de la instancia")}>
               <button
                 type="button"
                 onClick={() => setAttachOpen((o) => !o)}
-                aria-label="Adjuntar de la instancia"
-                title={`Compartir algo de ${target.name}`}
+                aria-label={t("Adjuntar de la instancia")}
+                title={t("Compartir algo de {name}", { name: target.name })}
                 className={cn(
                   "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-white/10",
                   attachOpen ? "text-accent" : "text-gray-400 hover:text-gray-200",
@@ -472,11 +472,11 @@ export function ConversationView({
             maxLength={2000}
             className="min-w-0 flex-1 bg-transparent text-[13px] text-white outline-none placeholder:text-gray-500"
           />
-          <Hint label="Enviar">
+          <Hint label={t("Enviar")}>
             <button
               type="submit"
               disabled={!draft.trim() || sending}
-              aria-label="Enviar"
+              aria-label={t("Enviar")}
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground transition-[filter,opacity,transform] hover:brightness-110 active:scale-95 disabled:opacity-30"
             >
               <Send className="h-3.5 w-3.5" />
@@ -523,9 +523,9 @@ function DirectConversation({ otherUuid, target }: { otherUuid: string; target: 
   const iBlocked = useBlocks((s) => s.blocked.has(otherUuid));
   const theyBlocked = useBlocks((s) => s.blockedBy.has(otherUuid));
   const blocked = iBlocked
-    ? `Has bloqueado a ${otherName}: no podéis enviaros mensajes ni archivos. Desbloquéalo desde el chat del launcher.`
+    ? t("Has bloqueado a {otherName}: no podéis enviaros mensajes ni archivos. Desbloquéalo desde el chat del launcher.", { otherName })
     : theyBlocked
-      ? "No puedes enviar mensajes ni archivos a este jugador."
+      ? t("No puedes enviar mensajes ni archivos a este jugador.")
       : null;
 
   return (
@@ -533,13 +533,13 @@ function DirectConversation({ otherUuid, target }: { otherUuid: string; target: 
       messages={visible}
       target={target}
       blocked={blocked}
-      placeholder={`Mensaje para ${otherName}`}
-      emptyTitle={`Saluda a ${otherName}`}
+      placeholder={t("Mensaje para {otherName}", { otherName })}
+      emptyTitle={t("Saluda a {otherName}", { otherName })}
       onSend={(text) => sendMessage(me.uuid, me.username, otherUuid, username, text)}
       onSendContent={(content) => sendSharedContent(me.uuid, me.username, otherUuid, username, content, target?.modpackId)}
       header={
         <>
-          <IconButton icon={ArrowLeft} label="Volver" onClick={() => openChat(null)} />
+          <IconButton icon={ArrowLeft} label={t("Volver")} onClick={() => openChat(null)} />
           <PlayerHead uuid={otherUuid} name={otherName} size={32} status={statusOf(activity)} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-[13px] font-semibold text-white">{otherName}</p>
@@ -587,19 +587,19 @@ function GroupConversation({ instance, target }: { instance: Instance; target: R
       group
       messages={group ? group.messages : null}
       target={target}
-      placeholder={`Mensaje para ${instance.name}`}
-      emptyTitle="Nadie ha escrito todavía"
+      placeholder={t("Mensaje para {name}", { name: instance.name })}
+      emptyTitle={t("Nadie ha escrito todavía")}
       onSend={(text) => sendGroupMessage(instance.groupKey!, me.uuid, me.username, text)}
       onSendContent={(content) => sendGroupContent(instance.groupKey!, me.uuid, me.username, content)}
       header={
         <>
-          <IconButton icon={ArrowLeft} label="Volver" onClick={() => openChat(null)} />
+          <IconButton icon={ArrowLeft} label={t("Volver")} onClick={() => openChat(null)} />
           <InstanceAvatar imageUrl={instance.imageUrl} loaderType={instance.loaderType} size={32} className="rounded-[22%]" />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[13px] font-semibold text-white">Chat de {instance.name}</p>
+            <p className="truncate text-[13px] font-semibold text-white">{t("Chat de {name}", { name: instance.name })}</p>
             <p className="truncate text-[10px] font-medium text-gray-500">
-              {total} participante{total === 1 ? "" : "s"}
-              {playing > 0 && <span className="text-emerald-400"> · {playing} jugando</span>}
+              {tn(total, "{n} participante", "{n} participantes")}
+              {playing > 0 && <span className="text-emerald-400"> {t("· {playing} jugando", { playing })}</span>}
             </p>
           </div>
         </>
@@ -645,8 +645,8 @@ export function ChatTab({ instance, contentLocked }: { instance: Instance | null
   const target = useRunningTarget(instance, contentLocked);
   if (!me) {
     return (
-      <EmptyState icon={MessageCircle} title="Inicia sesión en ALaunchi">
-        El chat usa tu cuenta del launcher.
+      <EmptyState icon={MessageCircle} title={t("Inicia sesión en ALaunchi")}>
+        {t("El chat usa tu cuenta del launcher.")}
       </EmptyState>
     );
   }

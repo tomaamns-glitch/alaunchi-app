@@ -8,6 +8,7 @@ import { useManagerTour } from "@/components/manager-tour";
 import { CURSEFORGE_IMPORT_ENABLED, CurseForgeLogo } from "@/components/curseforge-import-dialog";
 import { notify } from "@/lib/toast";
 
+import { t } from "@/i18n";
 // "Curiosidades": small tips that rotate in the corner of Mis instancias and the
 // online instances page, same card as the manager's "Arrastra y suelta" reminder.
 // Each stays 30 s, then the next one, until all have been shown or the player
@@ -31,53 +32,53 @@ interface Curiosity {
 const CURIOSITIES: Curiosity[] = [
   {
     icon: Smile,
-    title: "Emotes",
-    text: "Si instalas el mod Emotecraft, el gestor de contenido habilita la sección de emotes para previsualizarlos.",
+    title: t("Emotes"),
+    text: t("Si instalas el mod Emotecraft, el gestor de contenido habilita la sección de emotes para previsualizarlos."),
   },
   {
     icon: Box,
-    title: "Esquemas",
-    text: "Si instalas un mod como Litematica o Schematica, el gestor habilita una sección para gestionar y previsualizar tus estructuras.",
+    title: t("Esquemas"),
+    text: t("Si instalas un mod como Litematica o Schematica, el gestor habilita una sección para gestionar y previsualizar tus estructuras."),
   },
   {
     icon: UploadCloud,
-    title: "Arrastra y suelta",
-    text: "Si arrastras un archivo descargado de internet (mod, resource pack, esquema…) a la instancia, se guarda solo en su carpeta.",
+    title: t("Arrastra y suelta"),
+    text: t("Si arrastras un archivo descargado de internet (mod, resource pack, esquema…) a la instancia, se guarda solo en su carpeta."),
   },
   {
     icon: TriangleAlert,
-    title: "Contenido fuera de Modrinth",
-    text: "Lo que importes de fuera de Modrinth no tendrá soporte del launcher: ni actualizaciones ni acceso a su descarga.",
+    title: t("Contenido fuera de Modrinth"),
+    text: t("Lo que importes de fuera de Modrinth no tendrá soporte del launcher: ni actualizaciones ni acceso a su descarga."),
   },
   // Only while the CurseForge import button is shown (CURSEFORGE_IMPORT_ENABLED).
   ...(CURSEFORGE_IMPORT_ENABLED
     ? [
         {
           icon: CurseForgeLogo,
-          title: "Trae tus instancias",
-          text: "¡Puedes importar tus instancias de CurseForge a ALaunchi!",
+          title: t("Trae tus instancias"),
+          text: t("¡Puedes importar tus instancias de CurseForge a ALaunchi!"),
         },
       ]
     : []),
   {
     icon: Star,
-    title: "Favoritos",
-    text: "Con clic derecho en cualquier contenido puedes añadirlo a favoritos y compartirlo en tu perfil para que otros lo disfruten.",
+    title: t("Favoritos"),
+    text: t("Con clic derecho en cualquier contenido puedes añadirlo a favoritos y compartirlo en tu perfil para que otros lo disfruten."),
   },
   {
     icon: Shirt,
-    title: "Personalízate",
-    text: "Cambia tu avatar, skin y banner desde el botón de tu nombre en la barra inferior. ¡Que los demás lo flipen!",
+    title: t("Personalízate"),
+    text: t("Cambia tu avatar, skin y banner desde el botón de tu nombre en la barra inferior. ¡Que los demás lo flipen!"),
   },
   {
     icon: Share2,
-    title: "Comparte instancias",
-    text: "Destaca tus instancias en el perfil, o haz clic derecho sobre una y elige a un usuario para enviársela.",
+    title: t("Comparte instancias"),
+    text: t("Destaca tus instancias en el perfil, o haz clic derecho sobre una y elige a un usuario para enviársela."),
   },
   {
     icon: Server,
-    title: "Tus servers",
-    text: "Guarda las IPs de tus servers favoritos, añádelos a tus instancias o compártelos con tus amigos desde tu menú.",
+    title: t("Tus servers"),
+    text: t("Guarda las IPs de tus servers favoritos, añádelos a tus instancias o compártelos con tus amigos desde tu menú."),
   },
 ];
 
@@ -209,8 +210,8 @@ export function CuriositiesCard({ className }: { className?: string }) {
     setCuriositiesDisabled(true);
     setOff(true);
     setShown(null);
-    notify("No volverán a salir curiosidades.", {
-      description: "Puedes volver a activarlas en Ajustes → Personalización.",
+    notify(t("No volverán a salir curiosidades."), {
+      description: t("Puedes volver a activarlas en Ajustes → Personalización."),
     });
   };
 
@@ -239,33 +240,33 @@ export function CuriositiesCard({ className }: { className?: string }) {
             </span>
             <div className="min-w-0">
               <p className="text-[10px] font-semibold uppercase tracking-wide text-accent">
-                Curiosidad
+                {t("Curiosidad")}
               </p>
               <p className={`mt-0.5 font-semibold text-white transition-all duration-200 ${expanded ? "text-sm" : "text-xs"}`}>{item.title}</p>
               <p className={`mt-0.5 leading-snug text-muted-foreground transition-all duration-200 ${expanded ? "text-xs" : "text-[11px]"}`}>{item.text}</p>
             </div>
           </div>
-          <Hint label="Siguiente">
+          <Hint label={t("Siguiente")}>
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 skip();
               }}
-              aria-label="Siguiente curiosidad"
+              aria-label={t("Siguiente curiosidad")}
               className="absolute right-8 top-1.5 flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-white/10 hover:text-white"
             >
               <ChevronRight className="h-3.5 w-3.5" />
             </button>
           </Hint>
-          <Hint label="Cerrar">
+          <Hint label={t("Cerrar")}>
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 close();
               }}
-              aria-label="Cerrar curiosidad"
+              aria-label={t("Cerrar curiosidad")}
               className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-white/10 hover:text-white"
             >
               <X className="h-3.5 w-3.5" />
@@ -291,7 +292,7 @@ export function CuriositiesCard({ className }: { className?: string }) {
                     className="flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.05] px-2.5 py-1 text-[11px] font-medium text-gray-200 transition-colors hover:bg-white/[0.12] hover:text-white"
                   >
                     <EyeOff className="h-3.5 w-3.5" />
-                    No mostrar más
+                    {t("No mostrar más")}
                   </button>
                 </div>
               </motion.div>

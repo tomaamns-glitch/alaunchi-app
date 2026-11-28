@@ -19,6 +19,7 @@ import { useAdaptiveColor } from "@/lib/adaptive-color";
 import { useChristmasActive, useChristmasPrefs } from "@/lib/christmas";
 import { cn } from "@/lib/utils";
 
+import { t } from "@/i18n";
 // The launcher's look & feel panels (theme, animated background, notification
 // sound): shared by Configuración → Personalización and the brush button's
 // "Personalizar" window in the title bar.
@@ -56,16 +57,16 @@ export function AnimatedBackgroundPanel() {
   return (
     <Panel
       icon={Sparkles}
-      title="Fondo animado"
+      title={t("Fondo animado")}
       description={
         enabled
-          ? "La luz en movimiento detrás de Mis instancias y del gestor de cada instancia."
-          : "Fondo quieto: una nube suave del mismo color, sin movimiento. Gasta menos."
+          ? t("La luz en movimiento detrás de Mis instancias y del gestor de cada instancia.")
+          : t("Fondo quieto: una nube suave del mismo color, sin movimiento. Gasta menos.")
       }
     >
       <div className="flex items-center justify-between gap-3">
         <Label htmlFor="animated-background" className="text-sm text-gray-100">
-          Fondo en movimiento
+          {t("Fondo en movimiento")}
         </Label>
         <Switch id="animated-background" checked={enabled} onCheckedChange={setEnabled} />
       </div>
@@ -87,8 +88,8 @@ export function NotificationSoundPanel() {
   return (
     <Panel
       icon={Bell}
-      title="Notificaciones"
-      description="Sonido de los avisos: mensajes, solicitudes de amistad, invitaciones y quién se conecta. Con ALaunchi minimizado, además, sale la notificación de Windows."
+      title={t("Notificaciones")}
+      description={t("Sonido de los avisos: mensajes, solicitudes de amistad, invitaciones y quién se conecta. Con ALaunchi minimizado, además, sale la notificación de Windows.")}
     >
       <div className="flex items-center gap-2">
         <Select value={notificationSound} onValueChange={(v) => handleChange(v as NotificationSoundId)}>
@@ -103,7 +104,7 @@ export function NotificationSoundPanel() {
             ))}
           </SelectContent>
         </Select>
-        <Hint label="Probar sonido">
+        <Hint label={t("Probar sonido")}>
           <Button
             type="button"
             variant="outline"
@@ -121,31 +122,31 @@ export function NotificationSoundPanel() {
 }
 
 const THEMES: { id: Theme; label: string; icon: LucideIcon }[] = [
-  { id: "dark", label: "Oscuro", icon: Moon },
-  { id: "light", label: "Claro", icon: Sun },
-  { id: "midnight", label: "Medianoche", icon: Sparkles },
-  { id: "forest", label: "Bosque", icon: Trees },
-  { id: "ember", label: "Brasa", icon: Flame },
-  { id: "amethyst", label: "Amatista", icon: Gem },
+  { id: "dark", label: t("Oscuro"), icon: Moon },
+  { id: "light", label: t("Claro"), icon: Sun },
+  { id: "midnight", label: t("Medianoche"), icon: Sparkles },
+  { id: "forest", label: t("Bosque"), icon: Trees },
+  { id: "ember", label: t("Brasa"), icon: Flame },
+  { id: "amethyst", label: t("Amatista"), icon: Gem },
 ];
 
 export function ThemePanel() {
   const theme = useTheme((s) => s.theme);
   const setTheme = useTheme((s) => s.setTheme);
   return (
-    <Panel icon={Palette} title="Apariencia" description="El tema de toda la app. Se guarda en este equipo.">
+    <Panel icon={Palette} title={t("Apariencia")} description={t("El tema de toda la app. Se guarda en este equipo.")}>
       <div className="grid grid-cols-3 gap-3">
-        {THEMES.map((t) => {
-          const active = theme === t.id;
+        {THEMES.map((th) => {
+          const active = theme === th.id;
           // Not available yet (lib/theme.ts LOCKED_THEMES): a padlock, no click.
-          const locked = isThemeLocked(t.id);
+          const locked = isThemeLocked(th.id);
           return (
             <button
-              key={t.id}
+              key={th.id}
               type="button"
-              onClick={() => !locked && setTheme(t.id)}
+              onClick={() => !locked && setTheme(th.id)}
               disabled={locked}
-              title={locked ? "Todavía no disponible" : undefined}
+              title={locked ? t("Todavía no disponible") : undefined}
               className={cn(
                 "relative rounded-xl border p-2 text-left transition-colors",
                 locked
@@ -156,7 +157,7 @@ export function ThemePanel() {
               )}
             >
               <div className={cn(locked && "opacity-40 grayscale-[60%]")}>
-                <ThemePreview theme={t.id} />
+                <ThemePreview theme={th.id} />
               </div>
               {locked && (
                 <span className="absolute inset-x-2 top-2 h-24 flex items-center justify-center">
@@ -166,8 +167,8 @@ export function ThemePanel() {
                 </span>
               )}
               <div className={cn("mt-2 flex items-center gap-1.5 px-1 text-sm font-medium", locked ? "text-gray-400" : "text-gray-100")}>
-                <t.icon className={cn("h-4 w-4", locked ? "text-gray-500" : "text-accent")} />
-                {t.label}
+                <th.icon className={cn("h-4 w-4", locked ? "text-gray-500" : "text-accent")} />
+                {th.label}
                 {active && !locked && <Check className="ml-auto h-4 w-4 text-accent" />}
                 {locked && <Lock className="ml-auto h-3.5 w-3.5 text-gray-500" />}
               </div>
@@ -228,19 +229,19 @@ export function ChristmasPanel() {
   return (
     <Panel
       icon={TreePine}
-      title="Decoración navideña"
-      description="ALaunchi se viste de Navidad hasta el 1 de enero. Si te molesta algo, puedes quitar las luces o la nieve en este equipo."
+      title={t("Decoración navideña")}
+      description={t("ALaunchi se viste de Navidad hasta el 1 de enero. Si te molesta algo, puedes quitar las luces o la nieve en este equipo.")}
     >
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-3">
           <Label htmlFor="christmas-lights" className="text-sm text-gray-100">
-            Luces
+            {t("Luces")}
           </Label>
           <Switch id="christmas-lights" checked={lights} onCheckedChange={setLights} />
         </div>
         <div className="flex items-center justify-between gap-3">
           <Label htmlFor="christmas-snow" className="text-sm text-gray-100">
-            Nieve
+            {t("Nieve")}
           </Label>
           <Switch id="christmas-snow" checked={snow} onCheckedChange={setSnow} />
         </div>
@@ -256,16 +257,16 @@ export function GlassPanel() {
   return (
     <Panel
       icon={Layers}
-      title="Efecto glass"
+      title={t("Efecto glass")}
       description={
         glass
-          ? "Los paneles son translúcidos y desenfocan lo que hay detrás."
-          : "Paneles más sólidos y sin desenfoque: se leen mejor sobre fondos recargados y gastan menos."
+          ? t("Los paneles son translúcidos y desenfocan lo que hay detrás.")
+          : t("Paneles más sólidos y sin desenfoque: se leen mejor sobre fondos recargados y gastan menos.")
       }
     >
       <div className="flex items-center justify-between gap-3">
         <Label htmlFor="glass-effect" className="text-sm text-gray-100">
-          Efecto glass
+          {t("Efecto glass")}
         </Label>
         <Switch id="glass-effect" checked={glass} onCheckedChange={setGlass} />
       </div>
@@ -280,16 +281,16 @@ export function AdaptiveColorPanel() {
   return (
     <Panel
       icon={Droplets}
-      title="Adaptar colores a la instancia"
+      title={t("Adaptar colores a la instancia")}
       description={
         enabled
-          ? "Los botones, los resaltes y el fondo toman el color de la imagen de la instancia que miras."
-          : "La app usa siempre sus propios colores, sea cual sea la instancia."
+          ? t("Los botones, los resaltes y el fondo toman el color de la imagen de la instancia que miras.")
+          : t("La app usa siempre sus propios colores, sea cual sea la instancia.")
       }
     >
       <div className="flex items-center justify-between gap-3">
         <Label htmlFor="adaptive-color" className="text-sm text-gray-100">
-          Colores adaptativos
+          {t("Colores adaptativos")}
         </Label>
         <Switch id="adaptive-color" checked={enabled} onCheckedChange={setEnabled} />
       </div>

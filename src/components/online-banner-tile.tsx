@@ -9,6 +9,7 @@ import { InstanceProgressChip } from "@/components/instance-progress-chip";
 import { installOnlineInstance } from "@/lib/install-online-instance";
 import { Button } from "@/components/ui/button";
 
+import { t } from "@/i18n";
 /** One online instance in Inicio's drawer view: a wide banner (the pack's
  *  cover image) instead of the Hub's square tiles. Name on top, Play button
  *  bottom-left, logo bottom-right hanging off the edge. */
@@ -63,7 +64,7 @@ export function OnlineBannerTile({
         <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
           {playingCount !== undefined && (
             <span
-              title={playingCount === 1 ? "1 persona jugando" : `${playingCount} personas jugando`}
+              title={playingCount === 1 ? t("1 persona jugando") : t("{playingCount} personas jugando", { playingCount })}
               className="flex items-center gap-1.5 rounded-md bg-black/60 backdrop-blur px-2 py-0.5 text-[11px] font-semibold text-white"
             >
               <span className={`h-2 w-2 rounded-full ${playingCount > 0 ? "bg-green-500" : "bg-gray-500"}`} />
@@ -72,12 +73,12 @@ export function OnlineBannerTile({
           )}
           {pack.outOfNetwork ? (
             <span className="flex items-center gap-1 rounded-md bg-destructive/90 px-2 py-0.5 text-[10px] font-bold text-white">
-              <AlertTriangle className="h-3 w-3" /> Fuera de red
+              <AlertTriangle className="h-3 w-3" /> {t("Fuera de red")}
             </span>
           ) : (
             pack.updateAvailable && (
               <span className="flex items-center gap-1 rounded-md bg-amber-500/90 px-2 py-0.5 text-[10px] font-bold text-black">
-                <ArrowUpCircle className="h-3 w-3" /> Actualización
+                <ArrowUpCircle className="h-3 w-3" /> {t("Actualización")}
               </span>
             )
           )}
@@ -132,9 +133,9 @@ export function BannerPlayButton({ pack, large = false }: { pack: Modpack; large
     const install = async () => {
       setInstalling(true);
       try {
-        if (await installOnlineInstance(pack)) notify.success(`${pack.name} instalado correctamente.`);
+        if (await installOnlineInstance(pack)) notify.success(t("{name} instalado correctamente.", { name: pack.name }));
       } catch (e: any) {
-        toast.error(e?.message || "Error al instalar.");
+        toast.error(e?.message || t("Error al instalar."));
       } finally {
         setInstalling(false);
       }
@@ -142,7 +143,7 @@ export function BannerPlayButton({ pack, large = false }: { pack: Modpack; large
     return (
       <Button size="sm" className={`${sizeClass} font-bold border-0`} onClick={install} disabled={installing}>
         {installing ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Download className="mr-1.5 h-3.5 w-3.5" />}
-        INSTALAR
+        {t("INSTALAR")}
       </Button>
     );
   }
@@ -158,7 +159,7 @@ export function BannerPlayButton({ pack, large = false }: { pack: Modpack; large
       ) : (
         <Play className="mr-1.5 h-3.5 w-3.5 fill-current" />
       )}
-      {busy ? runStateBusyLabel(runState) : running ? "CERRAR" : pack.updateAvailable ? "ACTUALIZAR Y JUGAR" : "JUGAR"}
+      {busy ? runStateBusyLabel(runState) : running ? t("CERRAR") : pack.updateAvailable ? t("ACTUALIZAR Y JUGAR") : t("JUGAR")}
     </Button>
   );
 }

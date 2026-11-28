@@ -54,6 +54,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { BannerMedia } from "@/components/banner-media";
 
+import { t } from "@/i18n";
 function Stat({ icon, value, label }: { icon: React.ReactNode; value: string; label: string }) {
   return (
     <div className="flex items-center gap-2.5">
@@ -91,7 +92,7 @@ function InstanceCard({ pack, onOpen }: { pack: Modpack; onOpen: () => void }) {
           <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
             <Badge variant="secondary" className="text-[10px]">{pack.minecraftVersion}</Badge>
             <Badge variant="secondary" className="text-[10px] uppercase">{pack.loaderType}</Badge>
-            {pack.fileCount > 0 && <Badge variant="outline" className="text-[10px]">{pack.fileCount} archivos</Badge>}
+            {pack.fileCount > 0 && <Badge variant="outline" className="text-[10px]">{t("{fileCount} archivos", { fileCount: pack.fileCount })}</Badge>}
           </div>
         </div>
       </button>
@@ -121,7 +122,7 @@ function InstanceCard({ pack, onOpen }: { pack: Modpack; onOpen: () => void }) {
           ) : (
             <Play className="mr-1.5 h-3.5 w-3.5 fill-current" />
           )}
-          {busy ? runStateBusyLabel(runState) : running ? "CERRAR" : "JUGAR"}
+          {busy ? runStateBusyLabel(runState) : running ? t("CERRAR") : t("JUGAR")}
         </Button>
         )}
       </div>
@@ -280,12 +281,12 @@ export default function Profile() {
             </div>
 
             <DropdownMenu>
-              <Hint label="Opciones del perfil">
+              <Hint label={t("Opciones del perfil")}>
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
                     className="absolute top-3 right-3 z-10 flex h-8 w-8 items-center justify-center rounded-md bg-black/50 backdrop-blur-sm text-gray-200 hover:bg-black/70 hover:text-white transition-colors"
-                    aria-label="Opciones del perfil"
+                    aria-label={t("Opciones del perfil")}
                   >
                     <MoreVertical className="h-4 w-4" />
                   </button>
@@ -294,16 +295,16 @@ export default function Profile() {
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onClick={() => setEditOpen(true)}>
                   <Pencil className="mr-2 h-4 w-4" />
-                  Editar perfil
+                  {t("Editar perfil")}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setCustomizeOpen(true)}>
                   <Palette className="mr-2 h-4 w-4" />
-                  Personalizar
+                  {t("Personalizar")}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => setSkinDialogOpen(true)}>
                   <Shirt className="mr-2 h-4 w-4" />
-                  Cambiar skin
+                  {t("Cambiar skin")}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   className="text-destructive focus:text-destructive"
@@ -313,7 +314,7 @@ export default function Profile() {
                   }}
                 >
                   <LogOut className="mr-2 h-4 w-4" />
-                  Cerrar sesión
+                  {t("Cerrar sesión")}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -338,9 +339,9 @@ export default function Profile() {
                 </div>
 
                 <div className="mt-auto flex flex-wrap items-center gap-x-8 gap-y-3 pt-3 border-t border-white/5">
-                  <Stat icon={<Clock className="h-4 w-4" />} value={formatPlaytime(totalPlaytimeMs)} label="Tiempo jugado" />
-                  {!hideInstances && <Stat icon={<Gamepad2 className="h-4 w-4" />} value={String(totalInstances)} label="Instancias" />}
-                  {!hideFavorites && <Stat icon={<Heart className="h-4 w-4" />} value={String(totalFavorites)} label="Favoritas" />}
+                  <Stat icon={<Clock className="h-4 w-4" />} value={formatPlaytime(totalPlaytimeMs)} label={t("Tiempo jugado")} />
+                  {!hideInstances && <Stat icon={<Gamepad2 className="h-4 w-4" />} value={String(totalInstances)} label={t("Instancias")} />}
+                  {!hideFavorites && <Stat icon={<Heart className="h-4 w-4" />} value={String(totalFavorites)} label={t("Favoritas")} />}
                 </div>
               </div>
             </div>
@@ -351,24 +352,24 @@ export default function Profile() {
             <TabsList className="h-auto w-full justify-start gap-6 rounded-none border-b border-white/10 bg-transparent p-0">
               <TabsTrigger value="online" className={tabTrigger}>
                 <HomeIcon className="mr-1.5 h-3.5 w-3.5 inline" />
-                Instancias online
+                {t("Instancias online")}
               </TabsTrigger>
               <TabsTrigger value="private" className={tabTrigger}>
                 <Boxes className="mr-1.5 h-3.5 w-3.5 inline" />
-                Instancias privadas
+                {t("Instancias privadas")}
               </TabsTrigger>
               <TabsTrigger value="favorites" className={tabTrigger}>
                 <Heart className="mr-1.5 h-3.5 w-3.5 inline" />
-                Favoritas
+                {t("Favoritas")}
               </TabsTrigger>
             </TabsList>
 
             <TabsContent value="online">
-              <InstanceGrid items={onlineInstances} emptyText="No tienes ninguna instancia online instalada." />
+              <InstanceGrid items={onlineInstances} emptyText={t("No tienes ninguna instancia online instalada.")} />
             </TabsContent>
 
             <TabsContent value="private">
-              <InstanceGrid items={instances} emptyText="No tienes ninguna instancia privada." />
+              <InstanceGrid items={instances} emptyText={t("No tienes ninguna instancia privada.")} />
             </TabsContent>
 
             <TabsContent value="favorites">
@@ -386,7 +387,7 @@ export default function Profile() {
               </ToggleGroup>
               {favorites.length === 0 ? (
                 <p className="text-sm text-muted-foreground py-14 text-center">
-                  Aún no has marcado ningún {FAV_LABELS[favFilter].toLowerCase()} como favorito.
+                  {t("Aún no has marcado ningún {toLowerCase} como favorito.", { toLowerCase: FAV_LABELS[favFilter].toLowerCase() })}
                 </p>
               ) : (
                 <div className="flex flex-wrap gap-2.5 pt-4">
@@ -416,7 +417,7 @@ export default function Profile() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <ImagePlus className="h-4 w-4 text-accent" />
-              Cambiar skin
+              {t("Cambiar skin")}
             </DialogTitle>
           </DialogHeader>
           {uuid && <SkinManagerPanel uuid={uuid} username={username} />}

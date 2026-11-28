@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
+import { t } from "@/i18n";
 export interface LightboxImage {
   src: string;
   title?: string;
@@ -108,10 +109,10 @@ export function ImageLightbox({ image, loading, nav, onClose }: ImageLightboxPro
           )}
           {nav && (
             <>
-              <button type="button" aria-label="Imagen anterior" disabled={!hasPrev} onClick={nav.onPrev} className={`${arrow} left-3`}>
+              <button type="button" aria-label={t("Imagen anterior")} disabled={!hasPrev} onClick={nav.onPrev} className={`${arrow} left-3`}>
                 <ChevronLeft className="h-5 w-5" />
               </button>
-              <button type="button" aria-label="Imagen siguiente" disabled={!hasNext} onClick={nav.onNext} className={`${arrow} right-3`}>
+              <button type="button" aria-label={t("Imagen siguiente")} disabled={!hasNext} onClick={nav.onNext} className={`${arrow} right-3`}>
                 <ChevronRight className="h-5 w-5" />
               </button>
             </>

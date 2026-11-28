@@ -4,6 +4,7 @@ import { listScreenshots, type OverlayState } from "@/services/electron";
 import { useOverlayStore, type ShareableShot } from "./overlay-store";
 import { EmptyState, Kbd, Skeleton } from "./ui";
 
+import { t, localeTag } from "@/i18n";
 type Instance = NonNullable<OverlayState["instance"]>;
 
 // Minecraft names screenshots "2026-10-28_00.19.48.png" — turn that into a label.
@@ -19,7 +20,7 @@ export function shotLabel(fileName: string): string {
       ? "Hoy"
       : date.toDateString() === yesterday.toDateString()
         ? "Ayer"
-        : date.toLocaleDateString("es-ES", { day: "numeric", month: "short" });
+        : date.toLocaleDateString(localeTag(), { day: "numeric", month: "short" });
   return `${day}, ${h}:${mi}`;
 }
 
@@ -59,9 +60,9 @@ export function ScreenshotsTab({ instance, latest }: { instance: Instance; lates
 
   if (shots.length === 0) {
     return (
-      <EmptyState icon={Camera} title="Aún no hay capturas">
+      <EmptyState icon={Camera} title={t("Aún no hay capturas")}>
         <span className="inline-flex flex-wrap items-center justify-center gap-1">
-          Pulsa <Kbd keys="F2" /> en el juego para hacer una y compartirla desde aquí.
+          {t("Pulsa")} <Kbd keys="F2" /> {t("en el juego para hacer una y compartirla desde aquí.")}
         </span>
       </EmptyState>
     );
@@ -87,12 +88,12 @@ export function ScreenshotsTab({ instance, latest }: { instance: Instance; lates
             <span className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-1 bg-gradient-to-t from-black/85 via-black/40 to-transparent px-2 pb-1.5 pt-5">
               <span className="truncate text-[10px] font-medium text-gray-200">{shotLabel(s.fileName)}</span>
               {i === 0 && latest?.fileName === s.fileName && (
-                <span className="shrink-0 rounded bg-accent px-1 py-px text-[9px] font-bold uppercase text-accent-foreground">Nueva</span>
+                <span className="shrink-0 rounded bg-accent px-1 py-px text-[9px] font-bold uppercase text-accent-foreground">{t("Nueva")}</span>
               )}
             </span>
             <span className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
               <span className="flex items-center gap-1.5 rounded-lg bg-accent px-2.5 py-1 text-[11px] font-semibold text-accent-foreground shadow-lg">
-                <Send className="h-3 w-3" /> Compartir
+                <Send className="h-3 w-3" /> {t("Compartir")}
               </span>
             </span>
           </button>

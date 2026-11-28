@@ -4,6 +4,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { uploadSharedContent, type SharedContent } from "@/services/content-share";
 import { sendSharedContent } from "@/services/chat";
 
+import { t } from "@/i18n";
 export interface ShareableImage {
   fileName: string;
   sha1: string;
@@ -38,15 +39,15 @@ export function ShareImageDialog({
       downloadUrl,
     };
     await sendSharedContent(myUuid, myUsername, uuid, username, content);
-    notify.success(`Imagen enviada a ${username}.`);
+    notify.success(t("Imagen enviada a {username}.", { username }));
   };
 
   return (
     <SendToFriendDialog
       open={!!image}
       onOpenChange={onOpenChange}
-      title="Compartir imagen"
-      description="Se envía por el chat al amigo que elijas."
+      title={t("Compartir imagen")}
+      description={t("Se envía por el chat al amigo que elijas.")}
       preview={
         image?.thumbnailDataUrl ? (
           <img src={image.thumbnailDataUrl} alt="" className="w-full max-h-40 object-contain rounded-md bg-black/30" />

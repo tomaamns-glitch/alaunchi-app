@@ -10,6 +10,7 @@ import { useChatHeads, useHeaderOverlay } from "@/hooks/use-chat-heads";
 import { useDismissOnOutsideClick } from "@/hooks/use-dismiss-on-outside-click";
 import type { Invite } from "@/services/invites";
 
+import { t } from "@/i18n";
 const FALLBACK_COLOR = "hsl(205 90% 55%)";
 
 /** One bubble per pending invitation, next to the chat heads: the instance's
@@ -25,7 +26,7 @@ export function InviteBubbles() {
       {invites.map((inv) => {
         const active = openKey === inv.key;
         return (
-          <Hint label={`Invitación a ${inv.modpackName}`} key={inv.key}>
+          <Hint label={t("Invitación a {modpackName}", { modpackName: inv.modpackName })} key={inv.key}>
             <motion.button
               layout
               initial={{ opacity: 0, scale: 0.7 }}
@@ -42,7 +43,7 @@ export function InviteBubbles() {
                 useHeaderOverlay.getState().close();
                 open(inv.key);
               }}
-              aria-label={`Invitación de ${inv.fromUsername} a ${inv.modpackName}`}
+              aria-label={t("Invitación de {fromUsername} a {modpackName}", { fromUsername: inv.fromUsername, modpackName: inv.modpackName })}
               className={`relative h-9 w-9 shrink-0 rounded-md border transition-colors ${
                 active ? "border-accent bg-accent/15" : "border-white/10 bg-white/5 hover:bg-white/10"
               }`}
@@ -96,7 +97,7 @@ export function InviteCard() {
           )}
           <div className="relative p-4">
             <div className="absolute top-2 right-2 flex items-center gap-0.5">
-              <Hint label="Minimizar">
+              <Hint label={t("Minimizar")}>
                 <button
                   type="button"
                   onClick={minimize}
@@ -105,7 +106,7 @@ export function InviteCard() {
                   <Minus className="h-3.5 w-3.5" />
                 </button>
               </Hint>
-              <Hint label="Cerrar (seguirá pendiente en Instancias online)">
+              <Hint label={t("Cerrar (seguirá pendiente en Instancias online)")}>
                 <button
                   type="button"
                   onClick={() => dismissFromBar(invite.key)}
@@ -122,12 +123,12 @@ export function InviteCard() {
                 <SenderHead uuid={invite.fromUuid} username={invite.fromUsername} />
               </div>
               <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1">
-                <Globe className="h-3 w-3" /> Invitación a instancia online
+                <Globe className="h-3 w-3" /> {t("Invitación a instancia online")}
               </p>
             </div>
 
             <p className="mt-3 text-sm text-gray-200 leading-snug">
-              <span className="font-semibold text-white">{invite.fromUsername}</span> te ha invitado a su instancia online{" "}
+              <span className="font-semibold text-white">{invite.fromUsername}</span> {t("te ha invitado a su instancia online")}
               <span className="font-bold" style={{ color: invite.color || FALLBACK_COLOR }}>
                 {invite.modpackName}
               </span>
@@ -140,7 +141,7 @@ export function InviteCard() {
                 disabled={busy}
                 className="flex-1 h-9 rounded-lg border border-white/15 text-sm font-semibold text-gray-200 hover:bg-white/10 disabled:opacity-60 transition-colors"
               >
-                Rechazar
+                {t("Rechazar")}
               </button>
               <button
                 type="button"
@@ -149,7 +150,7 @@ export function InviteCard() {
                 className="flex-1 h-9 rounded-lg bg-accent text-accent-foreground text-sm font-bold hover:bg-accent/90 disabled:opacity-60 transition-colors flex items-center justify-center gap-1.5"
               >
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-                Aceptar
+                {t("Aceptar")}
               </button>
             </div>
           </div>

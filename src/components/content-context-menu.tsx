@@ -12,6 +12,7 @@ import { sendSharedContent } from "@/services/chat";
 import { uploadSharedContent, type SharedContent } from "@/services/content-share";
 import { readInstanceFile } from "@/services/electron";
 
+import { t } from "@/i18n";
 /** Thin accent line along the top edge of a glass panel (like the emote viewer). */
 const ACCENT_LINE =
   "pointer-events-none absolute top-0 inset-x-0 h-px bg-[linear-gradient(to_right,transparent,hsl(var(--accent)/0.8),transparent)]";
@@ -41,16 +42,16 @@ export function ContentContextMenu({
         {onRename && (
           <ContextMenuItem onSelect={() => setTimeout(onRename, 0)}>
             <Pencil className="mr-2 h-4 w-4" />
-            Cambiar nombre
+            {t("Cambiar nombre")}
           </ContextMenuItem>
         )}
         <ContextMenuItem onSelect={onSave}>
           <BookmarkPlus className="mr-2 h-4 w-4" />
-          Guardar en la biblioteca
+          {t("Guardar en la biblioteca")}
         </ContextMenuItem>
         <ContextMenuItem onSelect={() => setTimeout(onShare, 0)}>
           <Share2 className="mr-2 h-4 w-4" />
-          Compartir con un amigo
+          {t("Compartir con un amigo")}
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
@@ -84,7 +85,7 @@ export function RenameContentDialog({
       await onRename(next);
       onOpenChange(false);
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo cambiar el nombre.");
+      toast.error(e?.message || t("No se pudo cambiar el nombre."));
     } finally {
       setWorking(false);
     }
@@ -95,7 +96,7 @@ export function RenameContentDialog({
       <DialogContent className="border-transparent bg-gray-500/15 backdrop-blur-xl shadow-[0_8px_24px_rgba(0,0,0,0.35)] text-foreground sm:max-w-sm sm:rounded-md">
         <div aria-hidden className={ACCENT_LINE} />
         <DialogHeader>
-          <DialogTitle className="text-white">Cambiar nombre</DialogTitle>
+          <DialogTitle className="text-white">{t("Cambiar nombre")}</DialogTitle>
         </DialogHeader>
         <Input
           value={name}
@@ -112,7 +113,7 @@ export function RenameContentDialog({
             className="bg-accent hover:bg-accent/90 text-accent-foreground font-bold"
           >
             {working && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
-            Guardar
+            {t("Guardar")}
           </Button>
         </div>
       </DialogContent>
@@ -162,15 +163,15 @@ export function ShareContentDialog({
       ...(item.modrinthProjectId ? { modrinthProjectId: item.modrinthProjectId } : {}),
     };
     await sendSharedContent(myUuid, myUsername, uuid, username, content);
-    notify.success(`${item.displayName} enviado a ${username}.`);
+    notify.success(t("{displayName} enviado a {username}.", { displayName: item.displayName, username }));
   };
 
   return (
     <SendToFriendDialog
       open={!!item}
       onOpenChange={onOpenChange}
-      title="Compartir contenido"
-      description={item ? `Se envía “${item.displayName}” por el chat al amigo que elijas.` : ""}
+      title={t("Compartir contenido")}
+      description={item ? t("Se envía “{displayName}” por el chat al amigo que elijas.", { displayName: item.displayName }) : ""}
       onSend={send}
     />
   );

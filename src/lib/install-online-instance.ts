@@ -4,6 +4,7 @@ import { installSnapshot, prepareInstanceInBackground } from "@/services/electro
 import { reportCaughtError } from "@/services/error-reporter";
 import { askOptionalGroups } from "@/components/optional-groups-dialog";
 
+import { t } from "@/i18n";
 /**
  * Installs a catalog modpack the viewer doesn't have yet, spotted on a
  * friend's public profile. Same install path as the home carousel's own
@@ -17,7 +18,7 @@ export async function installOnlineInstance(pack: Modpack): Promise<boolean> {
   try {
     const { repoUrl, token } = requirePackSource(pack);
     const manifest = await fetchSnapshot(repoUrl, pack.id, token || undefined);
-    if (!manifest) throw new Error("No hay manifiesto publicado para este modpack todavía.");
+    if (!manifest) throw new Error(t("No hay manifiesto publicado para este modpack todavía."));
     const groupChoice = await askOptionalGroups(manifest, pack.name);
     if (groupChoice === null) return false;
     const baseUrl = snapshotBaseUrl(repoUrl, manifest);

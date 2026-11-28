@@ -14,6 +14,7 @@ import { MembersTab } from "./members-tab";
 import { ActionButton, IconButton, InstanceAvatar, Kbd, PlayerHead, Segmented } from "./ui";
 import { cn } from "@/lib/utils";
 
+import { t } from "@/i18n";
 const eAPI = (window as any).electronAPI;
 
 const LOADER_LABELS: Record<string, string> = { fabric: "Fabric", forge: "Forge", neoforge: "NeoForge", quilt: "Quilt", vanilla: "Vanilla" };
@@ -59,12 +60,12 @@ function Notice({ state }: { state: OverlayState }) {
             {shot ? (
               <>
                 <div className="flex items-center justify-between gap-2">
-                  <p className="truncate text-[13px] font-semibold text-white">Captura guardada</p>
+                  <p className="truncate text-[13px] font-semibold text-white">{t("Captura guardada")}</p>
                   <ActionButton icon={Send} onClick={() => eAPI?.openOverlayPanel()}>
-                    Compartir
+                    {t("Compartir")}
                   </ActionButton>
                 </div>
-                <p className="mt-0.5 truncate text-[11px] text-gray-400">Envíasela a tus amigos sin salir del juego.</p>
+                <p className="mt-0.5 truncate text-[11px] text-gray-400">{t("Envíasela a tus amigos sin salir del juego.")}</p>
               </>
             ) : message ? (
               <>
@@ -76,17 +77,17 @@ function Notice({ state }: { state: OverlayState }) {
               </>
             ) : (
               <>
-                <p className="truncate text-[13px] font-semibold text-white">{state.instance?.name || "Minecraft"} está listo</p>
+                <p className="truncate text-[13px] font-semibold text-white">{t("{value} está listo", { value: state.instance?.name || "Minecraft" })}</p>
               </>
             )}
             {!shot && (
               <p className="mt-1.5 flex items-center gap-1 text-[11px] text-gray-400">
                 {state.shortcutActive ? (
                   <>
-                    <Kbd keys={state.shortcut} /> {message ? "para responder" : "para abrir el panel"}
+                    <Kbd keys={state.shortcut} /> {message ? t("para responder") : t("para abrir el panel")}
                   </>
                 ) : (
-                  <span className="text-amber-300">El atajo {state.shortcut} no está disponible: cámbialo en Ajustes.</span>
+                  <span className="text-amber-300">{t("El atajo {shortcut} no está disponible: cámbialo en Ajustes.", { shortcut: state.shortcut })}</span>
                 )}
               </p>
             )}
@@ -128,7 +129,7 @@ function Panel({ state }: { state: OverlayState }) {
       <header className="relative flex items-center gap-3 px-4 pb-3 pt-4">
         <InstanceAvatar imageUrl={instance?.imageUrl} loaderType={instance?.loaderType} size={42} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[15px] font-semibold leading-tight tracking-tight">{instance?.name || "Minecraft"}</p>
+          <p className="truncate text-[15px] font-semibold leading-tight tracking-tight">{instance?.name || t("Minecraft")}</p>
           <div className="mt-1 flex items-center gap-1.5">
             {instance?.mcVersion && (
               <span className="rounded-md border border-white/[0.08] bg-white/[0.05] px-1.5 py-0.5 text-[10px] font-medium text-gray-300">
@@ -143,10 +144,10 @@ function Panel({ state }: { state: OverlayState }) {
             )}
           </div>
         </div>
-        <span className="flex items-center" title="Atajo para abrir y cerrar el panel">
+        <span className="flex items-center" title={t("Atajo para abrir y cerrar el panel")}>
           <Kbd keys={state.shortcut} />
         </span>
-        <IconButton icon={X} label="Volver al juego" onClick={() => eAPI?.closeOverlay()} />
+        <IconButton icon={X} label={t("Volver al juego")} onClick={() => eAPI?.closeOverlay()} />
       </header>
 
       <nav className="relative px-4 pb-3">
@@ -155,17 +156,17 @@ function Panel({ state }: { state: OverlayState }) {
           value={tab}
           onChange={setTab}
           options={[
-            { id: "content", label: "Contenido", icon: Package },
-            { id: "chat", label: "Chat", icon: MessageCircle, badge: unread },
-            { id: "screenshots", label: "Capturas", icon: Camera },
+            { id: "content", label: t("Contenido"), icon: Package },
+            { id: "chat", label: t("Chat"), icon: MessageCircle, badge: unread },
+            { id: "screenshots", label: t("Capturas"), icon: Camera },
             // Online instances only.
-            ...(online ? [{ id: "members" as const, label: "Participantes", icon: Users }] : []),
+            ...(online ? [{ id: "members" as const, label: t("Participantes"), icon: Users }] : []),
           ]}
         />
         {state.passive && !state.focusTaken && (
           <p className="mt-2 flex items-center gap-1.5 rounded-lg border border-white/[0.06] bg-white/[0.03] px-2.5 py-1.5 text-[10px] leading-snug text-gray-400">
             <Maximize className="h-3 w-3 shrink-0 text-gray-500" />
-            Pantalla completa: pulsa Esc en el juego para usar el ratón. Al escribir, Minecraft se minimiza hasta que cierres el panel.
+            {t("Pantalla completa: pulsa Esc en el juego para usar el ratón. Al escribir, Minecraft se minimiza hasta que cierres el panel.")}
           </p>
         )}
       </nav>
@@ -225,7 +226,7 @@ export function OverlayApp() {
   const instanceName = state?.instance?.name;
   useEffect(() => {
     if (!groupKey) return;
-    return watchOverlayGroup(groupKey, instanceName || "la instancia");
+    return watchOverlayGroup(groupKey, instanceName || t("la instancia"));
   }, [groupKey, instanceName]);
 
   useEffect(() => {

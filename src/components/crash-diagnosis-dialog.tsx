@@ -36,11 +36,12 @@ import { closeCrashDiagnosis, noteCrashFixApplied, type CrashDiagnosisTarget } f
 import { reportCaughtError } from "@/services/error-reporter";
 import { cn } from "@/lib/utils";
 
+import { t, tn } from "@/i18n";
 const SEVERITY: Record<CrashFinding["severity"], { label: string; className: string }> = {
-  critical: { label: "Seguro", className: "bg-red-500/15 text-red-400 border-red-500/30" },
-  likely: { label: "Probable", className: "bg-orange-500/15 text-orange-400 border-orange-500/30" },
-  possible: { label: "Posible", className: "bg-yellow-500/15 text-yellow-300 border-yellow-500/30" },
-  info: { label: "Info", className: "bg-white/10 text-muted-foreground border-white/15" },
+  critical: { label: t("Seguro"), className: "bg-red-500/15 text-red-400 border-red-500/30" },
+  likely: { label: t("Probable"), className: "bg-orange-500/15 text-orange-400 border-orange-500/30" },
+  possible: { label: t("Posible"), className: "bg-yellow-500/15 text-yellow-300 border-yellow-500/30" },
+  info: { label: t("Info"), className: "bg-white/10 text-muted-foreground border-white/15" },
 };
 
 const CATEGORY_ICON: Record<CrashFinding["category"], typeof Package> = {
@@ -58,10 +59,10 @@ const CATEGORY_ICON: Record<CrashFinding["category"], typeof Package> = {
 
 /** Plain-text report the player can paste in the chat or send to the creator. */
 function reportText(name: string, d: CrashDiagnosis) {
-  const lines = [`Diagnóstico de ${name} (ALaunchi)`, d.description ? `Error: ${d.description}` : "", ""];
-  if (d.findings.length === 0) lines.push("No se encontró ninguna causa clara.");
+  const lines = [t("Diagnóstico de {name} (ALaunchi)", { name }), d.description ? t("Error: {description}", { description: d.description }) : "", ""];
+  if (d.findings.length === 0) lines.push(t("No se encontró ninguna causa clara."));
   for (const f of d.findings) lines.push(`[${SEVERITY[f.severity].label}] ${f.title}`, `  ${f.detail}`);
-  if (d.excerpt) lines.push("", "--- Fragmento del error ---", d.excerpt);
+  if (d.excerpt) lines.push("", t("--- Fragmento del error ---"), d.excerpt);
   return lines.filter((l, i) => l || i > 1).join("\n");
 }
 
@@ -75,7 +76,7 @@ export default function CrashDiagnosisDialog({ target }: { target: CrashDiagnosi
   const source = pack && pack.source !== "custom" ? findPackSource(pack) : null;
   const [result, setResult] = useState<CrashDiagnosis | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [step, setStep] = useState({ label: "Preparando", progress: 0 });
+  const [step, setStep] = useState({ label: t("Preparando"), progress: 0 });
   const [running, setRunning] = useState(true);
   const [applying, setApplying] = useState<string | null>(null);
   const [applied, setApplied] = useState<Set<string>>(new Set());
@@ -85,7 +86,7 @@ export default function CrashDiagnosisDialog({ target }: { target: CrashDiagnosi
     setError(null);
     setResult(null);
     setApplied(new Set());
-    setStep({ label: "Preparando", progress: 0 });
+    setStep({ label: t("Preparando"), progress: 0 });
     try {
       setResult(
         await diagnoseCrash({
@@ -97,7 +98,7 @@ export default function CrashDiagnosisDialog({ target }: { target: CrashDiagnosi
       );
     } catch (e: any) {
       reportCaughtError(`crash-diagnosis:${target.modpackId}`, e);
-      setError(e?.message || "No se pudo hacer el diagnóstico.");
+      setError(e?.message || t("No se pudo hacer el diagnóstico."));
     } finally {
       setRunning(false);
     }
@@ -117,7 +118,7 @@ export default function CrashDiagnosisDialog({ target }: { target: CrashDiagnosi
     try {
       if (fix.kind === "install-mod") {
         const found = await findModForMissingId(fix.modId, [fix.slug], fix.loader, fix.mcVersion);
-        if (!found) throw new Error(`No se encontró ${fix.name} en Modrinth para Minecraft ${fix.mcVersion} (${fix.loader}). Búscalo a mano en la pestaña Mods.`);
+        if (!found) throw new Error(t("No se encontró {name} en Modrinth para Minecraft {mcVersion} ({loader}). Búscalo a mano en la pestaña Mods.", { name: fix.name, mcVersion: fix.mcVersion, loader: fix.loader }));
         await applyCrashFix(target.modpackId, {
           ...fix,
           url: found.version.url,
@@ -126,13 +127,13 @@ export default function CrashDiagnosisDialog({ target }: { target: CrashDiagnosi
         });
         setApplied((s) => new Set(s).add(f.key));
         noteCrashFixApplied();
-        notify.success(`${found.title} instalado. Vuelve a analizar por si a su vez necesita otra cosa.`);
+        notify.success(t("{title} instalado. Vuelve a analizar por si a su vez necesita otra cosa.", { title: found.title }));
         return;
       }
       if (fix.kind === "repair-files") {
-        if (!pack || !source) throw new Error("No se encuentra el repositorio de esta instancia.");
+        if (!pack || !source) throw new Error(t("No se encuentra el repositorio de esta instancia."));
         const manifest = await fetchSnapshot(source.repoUrl, pack.id, source.token || undefined);
-        if (!manifest) throw new Error("No hay manifiesto publicado para este modpack.");
+        if (!manifest) throw new Error(t("No hay manifiesto publicado para este modpack."));
         await installSnapshot(
           pack.id,
           manifest,
@@ -146,10 +147,10 @@ export default function CrashDiagnosisDialog({ target }: { target: CrashDiagnosi
       }
       setApplied((s) => new Set(s).add(f.key));
       noteCrashFixApplied();
-      notify.success("Arreglo aplicado. Prueba a jugar otra vez.");
+      notify.success(t("Arreglo aplicado. Prueba a jugar otra vez."));
     } catch (e: any) {
       reportCaughtError(`crash-fix:${fix.kind}:${target.modpackId}`, e);
-      toast.error(e?.message || "No se pudo aplicar el arreglo.");
+      toast.error(e?.message || t("No se pudo aplicar el arreglo."));
     } finally {
       setApplying(null);
     }
@@ -159,9 +160,9 @@ export default function CrashDiagnosisDialog({ target }: { target: CrashDiagnosi
     if (!result) return;
     try {
       await navigator.clipboard.writeText(reportText(target.name, result));
-      toast.success("Informe copiado.");
+      toast.success(t("Informe copiado."));
     } catch {
-      toast.error("No se pudo copiar.");
+      toast.error(t("No se pudo copiar."));
     }
   };
 
@@ -175,18 +176,18 @@ export default function CrashDiagnosisDialog({ target }: { target: CrashDiagnosi
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Stethoscope className="h-5 w-5 text-accent" />
-            Diagnóstico de {target.name}
+            {t("Diagnóstico de {name}", { name: target.name })}
           </DialogTitle>
           <DialogDescription>
             {running
-              ? "Revisando el informe del error, los mods y los archivos de la instancia…"
+              ? t("Revisando el informe del error, los mods y los archivos de la instancia…")
               : error
-                ? "El diagnóstico no pudo terminar."
+                ? t("El diagnóstico no pudo terminar.")
                 : findings.length === 0
-                  ? "No se ha encontrado ninguna causa clara."
+                  ? t("No se ha encontrado ninguna causa clara.")
                   : sure > 0
-                    ? `${findings.length} ${findings.length === 1 ? "problema encontrado" : "problemas encontrados"}, ${sure} ${sure === 1 ? "seguro" : "seguros"}. Empieza por los de arriba.`
-                    : `${findings.length} ${findings.length === 1 ? "posible causa" : "posibles causas"}. Empieza por la de arriba.`}
+                    ? tn(findings.length, "{n} problema encontrado", "{n} problemas encontrados") + ", " + tn(sure, "{n} seguro", "{n} seguros") + ". " + t("Empieza por los de arriba.")
+                    : tn(findings.length, "{n} posible causa. Empieza por la de arriba.", "{n} posibles causas. Empieza por la de arriba.")}
           </DialogDescription>
         </DialogHeader>
 
@@ -207,16 +208,15 @@ export default function CrashDiagnosisDialog({ target }: { target: CrashDiagnosi
             <div className="space-y-2 pb-2">
               {result.description && (
                 <p className="text-xs text-muted-foreground">
-                  Último error: <span className="text-foreground">{result.description}</span>
-                  {(result.repeats ?? 0) > 1 && <span> · se ha repetido en los últimos {result.repeats} crasheos</span>}
+                  {t("Último error:")} <span className="text-foreground">{result.description}</span>
+                  {(result.repeats ?? 0) > 1 && <span> {t("· se ha repetido en los últimos {repeats} crasheos", { repeats: result.repeats })}</span>}
                 </p>
               )}
               {findings.length === 0 && (
                 <div className="rounded-md bg-white/[0.05] p-4 text-sm text-muted-foreground flex gap-3">
                   <Info className="h-5 w-5 shrink-0 text-accent" />
                   <div>
-                    Los archivos están bien y los mods no tienen problemas conocidos entre sí. Si sigue fallando, copia el
-                    informe y pásaselo al creador de la instancia: el fragmento del error le dirá más.
+                    {t("Los archivos están bien y los mods no tienen problemas conocidos entre sí. Si sigue fallando, copia el informe y pásaselo al creador de la instancia: el fragmento del error le dirá más.")}
                   </div>
                 </div>
               )}
@@ -259,7 +259,7 @@ export default function CrashDiagnosisDialog({ target }: { target: CrashDiagnosi
                                 ) : (
                                   <Wrench className="mr-1.5 h-3.5 w-3.5" />
                                 )}
-                                {done && i === 0 ? "Hecho" : fix.label}
+                                {done && i === 0 ? t("Hecho") : fix.label}
                               </Button>
                             );
                           })}
@@ -271,7 +271,7 @@ export default function CrashDiagnosisDialog({ target }: { target: CrashDiagnosi
               })}
               {result.excerpt && (
                 <details className="rounded-md bg-black/30">
-                  <summary className="cursor-pointer select-none px-3 py-2 text-xs text-muted-foreground">Ver el fragmento del error</summary>
+                  <summary className="cursor-pointer select-none px-3 py-2 text-xs text-muted-foreground">{t("Ver el fragmento del error")}</summary>
                   <pre className="max-h-64 overflow-auto px-3 pb-3 text-[11px] leading-relaxed whitespace-pre-wrap break-all text-muted-foreground">
                     {result.excerpt}
                   </pre>
@@ -284,11 +284,11 @@ export default function CrashDiagnosisDialog({ target }: { target: CrashDiagnosi
         <DialogFooter className="gap-2 sm:gap-2">
           <Button variant="ghost" onClick={copy} disabled={!result}>
             <ClipboardCopy className="mr-2 h-4 w-4" />
-            Copiar informe
+            {t("Copiar informe")}
           </Button>
           <Button variant="ghost" onClick={run} disabled={running || !!applying}>
             <RefreshCw className="mr-2 h-4 w-4" />
-            Volver a analizar
+            {t("Volver a analizar")}
           </Button>
         </DialogFooter>
       </DialogContent>

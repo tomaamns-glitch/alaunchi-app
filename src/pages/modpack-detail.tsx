@@ -86,6 +86,23 @@ import {
   Gamepad2,
   Clock,
 } from "lucide-react";
+import {
+  cachedCurseForgeProject,
+  curseForgeDependencies,
+  curseForgeModIdOf,
+  curseForgeProjectId,
+  curseForgeProjects,
+  curseForgeVersionId,
+  getCurseForgeDetail,
+  identifyCurseForgeFiles,
+  isCurseForgeId,
+  latestCurseForgeVersion,
+  listCurseForgeVersions,
+  searchCurseForge,
+  slugsOnModrinth,
+  type CurseForgeMatch,
+  type CurseForgeSearchHit,
+} from "@/services/curseforge";
 import { SnapshotEntry, fetchSnapshot, snapshotBaseUrl, type SnapshotManifest } from "@/services/github";
 import { OptionalContentView } from "@/components/optional-content-view";
 import { splitOptionalGroups } from "@/components/optional-groups-dialog";
@@ -161,7 +178,7 @@ import {
 } from "@/services/electron";
 import { ImageLightbox, listNav } from "@/components/image-lightbox";
 import { resolveContentConflict, resolveNoIdentityConflict, type ConflictResolution } from "@/lib/content-conflict";
-import { translateHtmlAwareToSpanish } from "@/services/translate";
+import { translateHtmlAwareToAppLanguage } from "@/services/translate";
 import { useLaunchModpack } from "@/hooks/use-launch-modpack";
 import { runStateBusyLabel } from "@/hooks/use-instance-run-state";
 import { useDynamicAccent } from "@/hooks/use-dynamic-accent";
@@ -195,15 +212,15 @@ import { useAdaptiveColor } from "@/lib/adaptive-color";
 import { loadRecentUpdates, recordRecentUpdate, type RecentUpdates } from "@/lib/recent-updates";
 import { formatBytes, formatPlaytime, formatPlaytimeShort } from "@/lib/format";
 import { toast, notify } from "@/lib/toast";
-import { SiModrinth } from "react-icons/si";
 
+import { t, tn, localeTag } from "@/i18n";
 type Category = InstallableCategory;
 type ModDetailTab = "description" | "gallery" | "versions" | "dependencies";
 
 const CATEGORY_META: Record<Category, { label: string; icon: typeof Package }> = {
-  mods: { label: "Mods", icon: Package },
-  shaderpacks: { label: "Shaders", icon: Sparkles },
-  resourcepacks: { label: "Resource Packs", icon: ImageIcon },
+  mods: { label: t("Mods"), icon: Package },
+  shaderpacks: { label: t("Shaders"), icon: Sparkles },
+  resourcepacks: { label: t("Resource Packs"), icon: ImageIcon },
 };
 
 // Mod descriptions on Modrinth often embed raw HTML (social-button rows, centered
@@ -221,13 +238,19 @@ const VERSION_TYPE_META: Record<"release" | "beta" | "alpha", { letter: string; 
 /** Hides X-ray-named content from the add-content search when the pack has
  *  antiXray enabled — matches "xray" as a substring, case-insensitive, so
  *  "yumpXray" is caught too, not just an exact "xray" name. */
+/** A search result: from Modrinth, or (`curseforge` set, projectId "cf:<id>")
+ *  a CurseForge project that isn't on Modrinth, offered as a fallback. */
+type SearchHit = ModrinthSearchHit & { curseforge?: CurseForgeSearchHit };
+
+const normTitle = (t: string) => t.toLowerCase().replace(/[^a-z0-9]/g, "");
+
 function filterAntiXray<T extends { title: string }>(hits: T[], antiXray: boolean | undefined): T[] {
   if (!antiXray) return hits;
   return hits.filter((h) => !h.title.toLowerCase().includes("xray"));
 }
 
 function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" });
+  return new Date(iso).toLocaleDateString(localeTag(), { day: "2-digit", month: "short", year: "numeric" });
 }
 
 const sweepVariants = {
@@ -255,6 +278,8 @@ interface InstalledContentRowProps {
   external: boolean;
   title: string;
   match: ModrinthMatch | undefined;
+  /** Not on Modrinth but recognised by CurseForge (only when `match` is unset). */
+  curseforge: CurseForgeMatch | undefined;
   update: ModrinthUpdate | undefined;
   busy: boolean;
   /** Titles of the installed mods that require this one, if any. */
@@ -320,7 +345,7 @@ function MissingDepsWarning({
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <Hint label="Faltan dependencias">
+      <Hint label={t("Faltan dependencias")}>
         <PopoverTrigger asChild>
           <button
             type="button"
@@ -330,7 +355,7 @@ function MissingDepsWarning({
             }}
             onPointerEnter={show}
             onPointerLeave={hideSoon}
-            aria-label="Faltan dependencias"
+            aria-label={t("Faltan dependencias")}
             className="h-5 w-5 flex items-center justify-center rounded text-yellow-400 hover:bg-yellow-400/15 shrink-0"
           >
             <AlertTriangle className="h-4 w-4" />
@@ -348,7 +373,7 @@ function MissingDepsWarning({
       >
         <p className="text-xs font-semibold mb-2 flex items-center gap-1.5">
           <AlertTriangle className="h-3.5 w-3.5 text-yellow-400" />
-          {deps.length === 1 ? "Le falta una dependencia:" : `Le faltan ${deps.length} dependencias:`}
+          {deps.length === 1 ? t("Le falta una dependencia:") : t("Le faltan {depsCount} dependencias:", { depsCount: deps.length })}
         </p>
         <div className="flex flex-col gap-1.5 mb-3">
           {deps.map((d) => (
@@ -375,7 +400,7 @@ function MissingDepsWarning({
           }}
         >
           {installing ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Download className="mr-1.5 h-3.5 w-3.5" />}
-          {deps.length === 1 ? "Instalar" : "Instalar todas"}
+          {deps.length === 1 ? t("Instalar") : t("Instalar todas")}
         </Button>
       </PopoverContent>
     </Popover>
@@ -391,10 +416,10 @@ function MissingDepsWarning({
 const SCHEMATIC_EXT = /\.(litematic|schematic|schem|nbt)$/i;
 
 const SCHEMATIC_TYPE: Record<string, string> = {
-  litematic: "Archivo .litematic",
-  schem: "Archivo .schem (Sponge)",
-  schematic: "Archivo .schematic (MCEdit)",
-  nbt: "Archivo .nbt (estructura)",
+  litematic: t("Archivo .litematic"),
+  schem: t("Archivo .schem (Sponge)"),
+  schematic: t("Archivo .schematic (MCEdit)"),
+  nbt: t("Archivo .nbt (estructura)"),
 };
 
 /** One installed schematic, laid out like a mod/shader row (InstalledContentRow):
@@ -430,17 +455,17 @@ function SchematicRow({
           <div className="flex items-center gap-1.5 min-w-0">
             <p className="text-gray-100 font-medium text-base truncate">{name}</p>
             <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[10px] font-semibold text-accent shrink-0">
-              {file.source === "worldedit" ? "WorldEdit" : "Litematica"}
+              {file.source === "worldedit" ? t("WorldEdit") : t("Litematica")}
             </span>
           </div>
           {/* Where a mod shows its file name: the schematic's file type. */}
           <p className="text-muted-foreground text-[11px] truncate" title={file.path}>
-            {ext ? SCHEMATIC_TYPE[ext] ?? `.${ext}` : "Esquema"}
+            {ext ? SCHEMATIC_TYPE[ext] ?? `.${ext}` : t("Esquema")}
           </p>
         </div>
       </div>
       <div className="flex items-center shrink-0 rounded-lg border border-white/15 bg-white/[0.03] p-0.5">
-        <Hint label="Ver en 3D">
+        <Hint label={t("Ver en 3D")}>
           <button
             type="button"
             onClick={onOpen}
@@ -450,7 +475,7 @@ function SchematicRow({
           </button>
         </Hint>
         <span className="mx-1 h-4 w-px bg-white/15" aria-hidden />
-        <Hint label="Eliminar">
+        <Hint label={t("Eliminar")}>
           <button
             type="button"
             onClick={onDelete}
@@ -473,6 +498,7 @@ const InstalledContentRow = memo(function InstalledContentRow({
   external,
   title,
   match,
+  curseforge,
   update,
   busy,
   dependentTitles,
@@ -524,7 +550,7 @@ const InstalledContentRow = memo(function InstalledContentRow({
           checked={marked}
           onCheckedChange={() => onMarkToggle(path)}
           tabIndex={showCheck ? 0 : -1}
-          aria-label={marked ? "Desmarcar" : "Marcar"}
+          aria-label={marked ? t("Desmarcar") : t("Marcar")}
           // The instance's accent (like Jugar), not the theme's orange primary.
           className="border-white/40 data-[state=checked]:bg-accent data-[state=checked]:border-accent data-[state=checked]:text-accent-foreground [&_svg]:h-3.5 [&_svg]:w-3.5"
         />
@@ -565,6 +591,15 @@ const InstalledContentRow = memo(function InstalledContentRow({
           <div className="h-11 w-11 rounded shrink-0 bg-black/30 flex items-center justify-center">
             <CategoryIcon className="h-5 w-5 text-muted-foreground" />
           </div>
+        ) : curseforge?.iconUrl ? (
+          <img
+            src={curseforge.iconUrl}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            className="h-11 w-11 rounded shrink-0 object-cover bg-black/30"
+          />
         ) : (
           <div className="h-11 w-11 rounded shrink-0 bg-black/30 flex items-center justify-center">
             <CategoryIcon className="h-5 w-5 text-muted-foreground" />
@@ -588,21 +623,46 @@ const InstalledContentRow = memo(function InstalledContentRow({
             ) : (
               <p className="text-gray-100 font-medium text-base truncate">{title}</p>
             )}
+            {curseforge && !notInstalled && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  {curseforge.pageUrl ? (
+                    <a
+                      href={curseforge.pageUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      className="rounded-full border border-[#f16436]/40 bg-[#f16436]/15 px-2 py-0.5 text-[10px] font-semibold text-[#f68a65] shrink-0 hover:bg-[#f16436]/25"
+                    >
+                      {t("CurseForge")}
+                    </a>
+                  ) : (
+                    <span className="rounded-full border border-[#f16436]/40 bg-[#f16436]/15 px-2 py-0.5 text-[10px] font-semibold text-[#f68a65] shrink-0 cursor-default">
+                      {t("CurseForge")}
+                    </span>
+                  )}
+                </TooltipTrigger>
+                <TooltipContent side="bottom" className="max-w-xs">
+                  {t("De CurseForge: {versionName}.", { versionName: curseforge.versionName })}
+                </TooltipContent>
+              </Tooltip>
+            )}
             {external && !notInstalled && (
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <span className="inline-flex shrink-0 cursor-default text-red-500" aria-label="No es de Modrinth ni de ALaunchi">
+                  <span className="inline-flex shrink-0 cursor-default text-red-500" aria-label={t("No es de Modrinth ni de ALaunchi")}>
                     <AlertTriangle className="h-4 w-4" strokeWidth={2.5} />
                   </span>
                 </TooltipTrigger>
                 <TooltipContent side="bottom" className="max-w-xs">
-                  Este archivo no es de Modrinth ni de ALaunchi: el launcher no puede darle actualizaciones ni descargarlo.
+                  {t("Este archivo no es de Modrinth ni de ALaunchi: el launcher no puede darle actualizaciones ni descargarlo.")}
                 </TooltipContent>
               </Tooltip>
             )}
             {(disabled || notInstalled) && (
               <span className="rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-medium text-muted-foreground shrink-0">
-                {notInstalled ? "No instalado" : "Desactivado"}
+                {notInstalled ? t("No instalado") : t("Desactivado")}
               </span>
             )}
             {!disabled && !notInstalled && !!missingDeps?.length && (
@@ -613,11 +673,11 @@ const InstalledContentRow = memo(function InstalledContentRow({
                 <TooltipTrigger asChild>
                   <span className="inline-flex items-center gap-1 rounded-md border border-white/15 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground shrink-0 cursor-default">
                     <CornerUpLeft className="h-3 w-3 shrink-0" />
-                    {dependentTitles!.length === 1 ? "1 mod" : `${dependentTitles!.length} mods`}
+                    {dependentTitles!.length === 1 ? t("1 mod") : t("{count} mods", { count: dependentTitles!.length })}
                   </span>
                 </TooltipTrigger>
                 <TooltipContent side="bottom" className="max-w-xs">
-                  <p className="font-semibold mb-1">Lo necesitan:</p>
+                  <p className="font-semibold mb-1">{t("Lo necesitan:")}</p>
                   <ul className="list-disc pl-4">
                     {dependentTitles!.map((t, i) => (
                       <li key={i}>{t}</li>
@@ -639,7 +699,7 @@ const InstalledContentRow = memo(function InstalledContentRow({
           <button
             onClick={() => onUpdate(category, path)}
             disabled={busy || mandatory || notInstalled || !update}
-            title={update && !mandatory && !notInstalled ? `Actualizar a v${update.versionNumber}` : "Sin actualizaciones"}
+            title={update && !mandatory && !notInstalled ? t("Actualizar a v{versionNumber}", { versionNumber: update.versionNumber }) : t("Sin actualizaciones")}
             className="relative h-7 w-7 flex items-center justify-center rounded-md text-muted-foreground hover:bg-white/10 hover:text-foreground transition-colors disabled:pointer-events-none"
           >
             {busy && update ? (
@@ -665,14 +725,14 @@ const InstalledContentRow = memo(function InstalledContentRow({
                           checked={!disabled}
                           disabled={busy || !!toggleLockedReason}
                           onCheckedChange={(on) => onToggle(path, on)}
-                          aria-label={disabled ? "Activar mod" : "Desactivar mod"}
+                          aria-label={disabled ? t("Activar mod") : t("Desactivar mod")}
                           // The instance's accent (like Jugar), not the theme's orange primary.
                           className="data-[state=checked]:bg-accent data-[state=unchecked]:bg-white/20"
                         />
                       </span>
                     </TooltipTrigger>
                     <TooltipContent side="bottom" className="max-w-xs">
-                      {toggleLockedReason ?? (disabled ? "Activar mod" : "Desactivar mod (no se carga al jugar)")}
+                      {toggleLockedReason ?? (disabled ? t("Activar mod") : t("Desactivar mod (no se carga al jugar)"))}
                     </TooltipContent>
                   </Tooltip>
                 )}
@@ -683,13 +743,13 @@ const InstalledContentRow = memo(function InstalledContentRow({
           {mandatory || notInstalled ? (
             <span
               data-tour={mandatory ? "manager-locked" : undefined}
-              title={mandatory ? "Obligatorio del modpack" : undefined}
+              title={mandatory ? t("Obligatorio del modpack") : undefined}
               className="h-7 w-7 flex items-center justify-center text-muted-foreground"
             >
               {mandatory && <Lock className="h-3.5 w-3.5 opacity-40" strokeWidth={2.75} />}
             </span>
           ) : (
-            <Hint label="Eliminar">
+            <Hint label={t("Eliminar")}>
               <button
                 onClick={() => onDelete(category, path)}
                 disabled={busy}
@@ -845,6 +905,12 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
       return next;
     });
   const [modrinthMatches, setModrinthMatches] = useState<Map<string, ModrinthMatch>>(new Map());
+  // Files Modrinth and the library don't know, identified on CurseForge by
+  // fingerprint (display only: name, icon, link — no updates/downloads yet).
+  const [curseforgeMatches, setCurseforgeMatches] = useState<Map<string, CurseForgeMatch>>(new Map());
+  // CurseForge mods installed this session: their dependencies are installed
+  // in the background and mustn't loop back into installing them again.
+  const cfInstalledRef = useRef(new Set<number>());
   const [updates, setUpdates] = useState<Map<string, ModrinthUpdate>>(new Map());
   // For each installed mod (by path), the projectIds its current version
   // requires — drives the "Requerido por…" badge, the delete warning and the
@@ -900,10 +966,29 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
     tabsElRef.current = node;
   }, []);
   const sortRowElRef = useRef<HTMLDivElement | null>(null);
+  // Contenido/Capturas don't fold with a height animation any more (it re-laid out
+  // the whole list and repainted the band's blur every frame, and the browser's
+  // scroll anchoring fought the wheel — choppy). The band sticks at
+  // `top: -sectionFold` instead: the row scrolls away with the content like any
+  // other line and the rest of the band stays pinned, with no layout change at all.
+  // sectionFold = the row's height + the band's gap-3.
+  const [sectionFold, setSectionFold] = useState(0);
+  const sectionRoRef = useRef<ResizeObserver | null>(null);
+  const sectionRowRef = useCallback((node: HTMLDivElement | null) => {
+    sectionRoRef.current?.disconnect();
+    sectionRoRef.current = null;
+    if (!node) {
+      setSectionFold(0);
+      return;
+    }
+    const ro = new ResizeObserver(() => setSectionFold(node.offsetHeight + 12));
+    ro.observe(node);
+    sectionRoRef.current = ro;
+  }, []);
 
   // The content card is fixed and scrolls inside, also embedded (the band sticks to
-  // the card's top). Scrolled down in it → Contenido/Capturas fold away and the
-  // tabs band gets shorter; back at the very top they come back.
+  // the card's top). Scrolled down in it → the sort row folds away after a while
+  // (Contenido/Capturas just scroll out, see sectionFold).
   const [contentScrolled, setContentScrolled] = useState(false);
   // Mirrors of the two states read on every scroll / pointer move: setState is
   // only called when the value actually flips, so scrolling doesn't queue a
@@ -924,10 +1009,10 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
   }, [contentScrolled]);
   // The card that scrolls — for the floating "back to top" button.
   const cardScrollRef = useRef<HTMLDivElement>(null);
-  /** Re-sorting while scrolled down: back to the list's first rows, but to 1px, not 0 —
-   *  at the very top Contenido/Capturas would come back (contentScrolled). */
+  /** Re-sorting while scrolled down: back to the list's first rows, but not to 0 —
+   *  just past Contenido/Capturas (sectionFold), so the band stays as it was. */
   const scrollListToFirst = () => {
-    if (contentScrolled) cardScrollRef.current?.scrollTo({ top: 1, behavior: "smooth" });
+    if (contentScrolled) cardScrollRef.current?.scrollTo({ top: Math.max(1, sectionFold), behavior: "smooth" });
   };
 
   // Mod detail view (opened by clicking a row's icon/name).
@@ -975,8 +1060,8 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
   const [activeCategory, setActiveCategory] = useState<Category>("mods");
   const [searchMode, setSearchMode] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState<ModrinthSearchHit[]>([]);
-  const [popularResults, setPopularResults] = useState<ModrinthSearchHit[]>([]);
+  const [searchResults, setSearchResults] = useState<SearchHit[]>([]);
+  const [popularResults, setPopularResults] = useState<SearchHit[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
   const [resultsOffset, setResultsOffset] = useState(0);
   const [hasMoreResults, setHasMoreResults] = useState(true);
@@ -992,7 +1077,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
   // so everything there is optional. Matches the jar name or the Modrinth title.
   const hasMod = (pattern: RegExp) =>
     [...(content?.mods ?? []), ...optionalContent.mods].some(
-      (f) => pattern.test(fileName(f.path)) || pattern.test(modrinthMatches.get(f.path)?.title ?? "")
+      (f) => pattern.test(fileName(f.path)) || pattern.test(modrinthMatches.get(f.path)?.title ?? curseforgeMatches.get(f.path)?.title ?? "")
     );
 
   // Emotecraft emotes — a separate, read-only tab alongside mods/shaders/resourcepacks,
@@ -1055,7 +1140,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
       if (token !== screenshotLoadRef.current) return;
       setLightboxImage({ src: `data:image/png;base64,${base64}`, title: shot.fileName });
     } catch (e: any) {
-      if (token === screenshotLoadRef.current) toast.error(e?.message || "No se pudo cargar la captura.");
+      if (token === screenshotLoadRef.current) toast.error(e?.message || t("No se pudo cargar la captura."));
     } finally {
       if (token === screenshotLoadRef.current) setLightboxLoading(false);
     }
@@ -1171,9 +1256,9 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
       const targetPath = targetPathForSchematicFile(file, selectedOnlinePost.uuid, existing);
       await downloadInstanceFile(pack.id, targetPath, file.downloadUrl);
       setSchematics((prev) => [...prev, { path: targetPath, size: file.fileSize, source: "litematica", sha1: null }]);
-      toast.success(`${file.fileName} descargado.`);
+      toast.success(t("{fileName} descargado.", { fileName: file.fileName }));
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo descargar el esquema.");
+      toast.error(e?.message || t("No se pudo descargar el esquema."));
     } finally {
       setDownloadingFileId(null);
     }
@@ -1193,7 +1278,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
         if (cancelled) return;
         setEmotes([]);
         setEmotesLoading(false);
-        toast.error(e?.message || "No se pudo leer la carpeta de emotes.");
+        toast.error(e?.message || t("No se pudo leer la carpeta de emotes."));
       });
     return () => {
       cancelled = true;
@@ -1214,7 +1299,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
         if (cancelled) return;
         setScreenshots([]);
         setScreenshotsLoading(false);
-        toast.error(e?.message || "No se pudo leer la carpeta de capturas.");
+        toast.error(e?.message || t("No se pudo leer la carpeta de capturas."));
       });
     return () => {
       cancelled = true;
@@ -1356,6 +1441,54 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
       const matches = new Map([...libraryFound, ...modrinthFound]);
       setModrinthMatches(matches);
 
+      // What neither knows: ask CurseForge, in the background (only files on
+      // disk). They join the match map as "cf:" ids, so the mod page, versions
+      // and updates work like Modrinth's.
+      setCurseforgeMatches(new Map());
+      setUpdates((prev) => new Map([...prev].filter(([, u]) => !isCurseForgeId(u.versionId))));
+      if (pack?.installed) {
+        const unknown = allFiles.filter((f) => categoryOf(f.path) && !matches.has(f.path)).map((f) => f.path);
+        if (unknown.length > 0) {
+          const optionalPaths = new Set(optionalFiles.map((f) => f.path));
+          identifyCurseForgeFiles(id, unknown).then(async (found) => {
+            if (cancelled || found.size === 0) return;
+            setCurseforgeMatches(found);
+            setModrinthMatches((prev) => {
+              const next = new Map(prev);
+              for (const [path, m] of found) {
+                if (!next.has(path)) {
+                  next.set(path, {
+                    title: m.title,
+                    iconUrl: m.iconUrl,
+                    projectId: curseForgeProjectId(m.modId),
+                    versionId: curseForgeVersionId(m.fileId),
+                    versionNumber: m.versionName,
+                  });
+                }
+              }
+              return next;
+            });
+            if (!pack) return;
+            const found2 = await Promise.all(
+              [...found]
+                .filter(([path]) => optionalPaths.has(path))
+                .map(async ([path, m]) => {
+                  const cat = categoryOf(path);
+                  if (!cat) return null;
+                  const latest = await latestCurseForgeVersion(m.modId, cat, pack.loaderType, pack.minecraftVersion);
+                  return latest && latest.url && latest.versionId !== curseForgeVersionId(m.fileId) ? ([path, latest] as const) : null;
+                })
+            );
+            if (cancelled) return;
+            setUpdates((prev) => {
+              const next = new Map(prev);
+              for (const e of found2) if (e) next.set(e[0], e[1]);
+              return next;
+            });
+          });
+        }
+      }
+
       if (pack && optionalFiles.length > 0) {
         const updateEntries = new Map<string, ModrinthUpdate>();
         await Promise.all(
@@ -1372,10 +1505,16 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
             }
           })
         );
-        if (!cancelled) setUpdates(updateEntries);
+        // Keeps the CurseForge updates, which arrive on their own.
+        if (!cancelled)
+          setUpdates((prev) => {
+            const next = new Map(updateEntries);
+            for (const [path, u] of prev) if (isCurseForgeId(u.versionId) && !next.has(path)) next.set(path, u);
+            return next;
+          });
       }
     })().catch((e) => {
-      if (!cancelled) toast.error(e?.message || "No se pudo cargar el contenido del modpack.");
+      if (!cancelled) toast.error(e?.message || t("No se pudo cargar el contenido del modpack."));
     }).finally(() => {
       if (!cancelled) setLoading(false);
     });
@@ -1399,7 +1538,13 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
     setModDetailTab("description");
     const cat = categoryOf(selectedModPath) ?? activeCategory;
     const libraryModId = libraryModIdOf(match.projectId);
-    const load: Promise<[ModrinthProjectDetail | null, ModrinthUpdate[]]> = libraryModId
+    const cfModId = curseForgeModIdOf(match.projectId);
+    const load: Promise<[ModrinthProjectDetail | null, ModrinthUpdate[]]> = cfModId
+      ? Promise.all([
+          getCurseForgeDetail(cfModId),
+          listCurseForgeVersions(cfModId, cat, pack.loaderType, pack.minecraftVersion),
+        ])
+      : libraryModId
       ? fetchLibraryMod(libraryModId)
           .catch(() => null)
           .then((mod): [ModrinthProjectDetail | null, ModrinthUpdate[]] => {
@@ -1429,7 +1574,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
     setIsModFavorited(match ? isFavorite(match.projectId) : false);
   }, [selectedModPath]);
 
-  // Auto-translates the long-form description to Spanish once it loads; falls back
+  // Auto-translates the long-form description to the app's language once it loads (not in English); falls back
   // to the original silently if translation fails (unofficial keyless endpoint).
   // HTML-aware: tags (badge images, <br>, <details>...) are left untouched, only
   // the text between them gets translated.
@@ -1440,7 +1585,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
     if (!text || !text.trim()) return;
     if (selectedModPath && isLibraryProjectId(modrinthMatches.get(selectedModPath)?.projectId)) return;
     let cancelled = false;
-    translateHtmlAwareToSpanish(text).then((translated) => {
+    translateHtmlAwareToAppLanguage(text).then((translated) => {
       if (!cancelled) setTranslatedDescription(translated);
     });
     return () => {
@@ -1459,7 +1604,10 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
     const current = modVersions.find((v) => v.versionId === currentVersionId) ?? modVersions[0];
     let cancelled = false;
     setDependenciesLoading(true);
-    getRequiredDependencies(current.dependencies).then((deps) => {
+    (current.curseforgeRequiredModIds
+      ? curseForgeDependencies(current.curseforgeRequiredModIds)
+      : getRequiredDependencies(current.dependencies)
+    ).then((deps) => {
       if (cancelled) return;
       setDependencies(deps);
       setDependenciesLoading(false);
@@ -1497,6 +1645,15 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
         else setPopularResults(hits);
         setHasMoreResults(rawHits.length === SEARCH_PAGE_SIZE);
         setSearchLoading(false);
+        // A typed search also asks CurseForge, for what Modrinth doesn't have:
+        // its results that aren't on Modrinth go right after Modrinth's first page.
+        // Not with a genre filter on: those are Modrinth's categories.
+        if (searchQuery.trim() && !genreFilter) {
+          void curseForgeExtras(searchQuery, hits).then((extra) => {
+            if (cancelled || extra.length === 0) return;
+            setSearchResults((prev) => [...prev.slice(0, hits.length), ...extra, ...prev.slice(hits.length)]);
+          });
+        }
       });
     }, delay);
     return () => {
@@ -1504,6 +1661,33 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
       clearTimeout(timer);
     };
   }, [searchMode, searchQuery, activeCategory, pack?.loaderType, pack?.minecraftVersion, sortBy, genreFilter]);
+
+  /** CurseForge results for a query that aren't on Modrinth: not among the
+   *  Modrinth hits (by name) nor a Modrinth project with the same slug. */
+  const curseForgeExtras = async (query: string, modrinthHits: ModrinthSearchHit[]): Promise<SearchHit[]> => {
+    if (!pack) return [];
+    let cf: CurseForgeSearchHit[];
+    try {
+      cf = await searchCurseForge(activeCategory, query, pack.loaderType, pack.minecraftVersion, sortBy);
+    } catch (e) {
+      console.warn("[curseforge] Búsqueda fallida:", e);
+      return [];
+    }
+    const seen = new Set(modrinthHits.map((h) => normTitle(h.title)));
+    const candidates = filterAntiXray(cf, pack.antiXray).filter((h) => !seen.has(normTitle(h.title)));
+    const onModrinth = await slugsOnModrinth(candidates.map((h) => h.slug));
+    return candidates
+      .filter((h) => !onModrinth.has(h.slug.toLowerCase()))
+      .map((h) => ({
+        projectId: `cf:${h.modId}`,
+        title: h.title,
+        description: h.description,
+        iconUrl: h.iconUrl,
+        downloads: h.downloads,
+        follows: h.follows,
+        curseforge: h,
+      }));
+  };
 
   // Fetches the next page of results and appends it — Modrinth's catalog is much
   // larger than one page, so browsing/searching keeps loading instead of capping at 20.
@@ -1603,7 +1787,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
       }
     }
     if (installedCount > 0) {
-      notify.info(`${installedCount} dependencia${installedCount > 1 ? "s" : ""} instalada${installedCount > 1 ? "s" : ""} automáticamente.`);
+      notify.info(tn(installedCount, "{n} dependencia instalada automáticamente.", "{n} dependencias instaladas automáticamente."));
     }
   };
 
@@ -1619,6 +1803,14 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
   ): Promise<boolean> => {
     if (!pack) return false;
     const isFresh = path.startsWith("search:");
+    if (!version.url) {
+      // CurseForge file whose author doesn't allow third-party downloads.
+      const page = cachedCurseForgeProject(curseForgeModIdOf(matchInfo.projectId) ?? 0)?.pageUrl;
+      toast.error(t("El autor de {title} no permite descargarlo fuera de CurseForge.", { title: matchInfo.title }), {
+        action: page ? { label: t("Abrir en CurseForge"), onClick: () => window.open(page, "_blank") } : undefined,
+      });
+      return false;
+    }
     setBusyPaths((s) => new Set(s).add(path));
     try {
       const newPath = `${c}/${version.filename}`;
@@ -1671,13 +1863,33 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
       });
       if (selectedModPath === path) setSelectedModPath(newPath);
       if (!isFresh) setRecentUpdates(recordRecentUpdate(pack.id, matchInfo.projectId));
-      if (!quiet) toast.success(isFresh ? `${matchInfo.title} instalado.` : `Cambiado a v${version.versionNumber}.`);
+      if (!quiet) toast.success(isFresh ? t("{title} instalado.", { title: matchInfo.title }) : t("Cambiado a v{versionNumber}.", { versionNumber: version.versionNumber }));
       // Fire-and-forget — the mod just installed above updates its own UI
       // immediately; any dependencies it needs install in the background.
-      if (c === "mods") void autoInstallDependencies(version, matchInfo.projectId);
+      const cfModId = curseForgeModIdOf(matchInfo.projectId);
+      if (cfModId) {
+        cfInstalledRef.current.add(cfModId);
+        const known = curseforgeMatches.get(path);
+        setCurseforgeMatches((prev) => {
+          const next = new Map(prev);
+          next.delete(path);
+          next.set(newPath, {
+            modId: cfModId,
+            fileId: Number(version.versionId.slice(3)),
+            title: matchInfo.title,
+            iconUrl: matchInfo.iconUrl,
+            versionName: version.versionNumber,
+            pageUrl: known?.pageUrl ?? cachedCurseForgeProject(cfModId)?.pageUrl ?? null,
+          });
+          return next;
+        });
+        if (c === "mods" && version.curseforgeRequiredModIds?.length) {
+          void installCurseForgeDependencies(version.curseforgeRequiredModIds, new Set([cfModId]));
+        }
+      } else if (c === "mods") void autoInstallDependencies(version, matchInfo.projectId);
       return true;
     } catch (e: any) {
-      toast.error(e?.message || "Error al instalar.");
+      toast.error(e?.message || t("Error al instalar."));
       return false;
     } finally {
       setBusyPaths((s) => {
@@ -1693,9 +1905,14 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
   const installDependencies = async (deps: { projectId: string; title: string; iconUrl: string | null }[]) => {
     if (!pack) return;
     for (const dep of deps) {
+      const cfModId = curseForgeModIdOf(dep.projectId);
+      if (cfModId) {
+        await installFromCurseForge("mods", { modId: cfModId, title: dep.title, iconUrl: dep.iconUrl }, `search:${dep.projectId}`);
+        continue;
+      }
       const version = await getLatestVersion(dep.projectId, pack.loaderType, pack.minecraftVersion, "mods");
       if (!version) {
-        toast.error(`${dep.title}: no hay versión compatible con este pack.`);
+        toast.error(t("{title}: no hay versión compatible con este pack.", { title: dep.title }));
         continue;
       }
       await handleInstallVersion("mods", `search:${dep.projectId}`, version, dep);
@@ -1715,17 +1932,83 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
     setModHistory(back); // after openMod, which resets it
   };
 
-  const handleInstallFromSearch = async (hit: ModrinthSearchHit) => {
+  /** Installs the newest compatible file of a CurseForge project (releases
+   *  first). handleInstallVersion does the rest, its required dependencies
+   *  included (from Modrinth when they're there). */
+  const installFromCurseForge = async (
+    c: Category,
+    cf: { modId: number; title: string; iconUrl: string | null },
+    busyKey: string
+  ): Promise<boolean> => {
+    if (!pack) return false;
+    setBusyPaths((s) => new Set(s).add(busyKey));
+    let version: ModrinthUpdate | null;
+    try {
+      version = await latestCurseForgeVersion(cf.modId, c, pack.loaderType, pack.minecraftVersion);
+    } finally {
+      setBusyPaths((s) => {
+        const next = new Set(s);
+        next.delete(busyKey);
+        return next;
+      });
+    }
+    if (!version) {
+      toast.error(t("{title}: no hay versión compatible con este pack.", { title: cf.title }));
+      return false;
+    }
+    return handleInstallVersion(c, busyKey, version, { title: cf.title, iconUrl: cf.iconUrl, projectId: curseForgeProjectId(cf.modId) });
+  };
+
+  /** Required dependencies of a CurseForge mod that aren't installed yet:
+   *  from Modrinth if the same project (slug) is there, else from CurseForge. */
+  const installCurseForgeDependencies = async (modIds: number[], seen: Set<number>) => {
     if (!pack) return;
+    const installedCf = new Set([...curseforgeMatches.values()].map((m) => m.modId));
+    for (const id of cfInstalledRef.current) installedCf.add(id);
+    const installedTitles = new Set([...modrinthMatches.values()].map((m) => normTitle(m.title)));
+    const installedModrinth = new Set([...modrinthMatches.values()].map((m) => m.projectId));
+    const pending = modIds.filter((id) => !seen.has(id) && !installedCf.has(id));
+    if (pending.length === 0) return;
+    let projects: Map<number, CurseForgeSearchHit>;
+    try {
+      projects = await curseForgeProjects(pending);
+    } catch {
+      toast.error(t("No se pudieron comprobar las dependencias en CurseForge."));
+      return;
+    }
+    const onModrinth = await slugsOnModrinth([...projects.values()].map((p) => p.slug));
+    for (const dep of projects.values()) {
+      if (seen.has(dep.modId) || installedTitles.has(normTitle(dep.title))) continue;
+      seen.add(dep.modId);
+      const modrinthId = onModrinth.get(dep.slug.toLowerCase());
+      if (modrinthId) {
+        if (installedModrinth.has(modrinthId)) continue;
+        const version = await getLatestVersion(modrinthId, pack.loaderType, pack.minecraftVersion, "mods").catch(() => null);
+        if (version) {
+          await handleInstallVersion("mods", `search:${modrinthId}`, version, { title: dep.title, iconUrl: dep.iconUrl, projectId: modrinthId });
+          continue;
+        }
+      }
+      if (installedCf.has(dep.modId)) continue;
+      await installFromCurseForge("mods", dep, `search:cf:${dep.modId}`);
+    }
+  };
+
+  const handleInstallFromSearch = async (hit: SearchHit) => {
+    if (!pack) return;
+    if (hit.curseforge) {
+      await installFromCurseForge(activeCategory, hit.curseforge, `search:${hit.projectId}`);
+      return;
+    }
     const version = await getLatestVersion(hit.projectId, pack.loaderType, pack.minecraftVersion, activeCategory);
     if (!version) {
-      toast.error("No hay versión compatible con este pack.");
+      toast.error(t("No hay versión compatible con este pack."));
       return;
     }
     await handleInstallVersion(activeCategory, `search:${hit.projectId}`, version, hit);
   };
 
-  const openModFromSearch = (hit: ModrinthSearchHit, installed?: { path: string; mandatory: boolean }) => {
+  const openModFromSearch = (hit: SearchHit, installed?: { path: string; mandatory: boolean }) => {
     if (installed) {
       // Already installed (mandatory or optional) — open the real row so the
       // panel's "installed"/"locked" logic (which keys off the real path) works,
@@ -1767,17 +2050,17 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
       setOptionalContent((prev) => ({ ...prev, [c]: prev[c].filter((f) => f.path !== path) }));
       setContent((prev) => (prev ? { ...prev, [c]: prev[c].filter((f) => f.path !== path) } : prev));
       if (selectedModPath === path) closeMod();
-      toast.success(`${fileName(path)} eliminado.`);
+      toast.success(t("{path} eliminado.", { path: fileName(path) }));
       if (orphans.length > 0) {
         const names = orphans.map(titleFor).join(", ");
         toast.info(
           orphans.length === 1
-            ? `${names} ya no lo necesita ningún mod.`
-            : `${names} ya no los necesita ningún mod.`,
+            ? t("{names} ya no lo necesita ningún mod.", { names })
+            : t("{names} ya no los necesita ningún mod.", { names }),
           {
             duration: 10000,
             action: {
-              label: orphans.length === 1 ? "Quitar" : `Quitar (${orphans.length})`,
+              label: orphans.length === 1 ? t("Quitar") : t("Quitar ({orphansCount})", { orphansCount: orphans.length }),
               onClick: () => {
                 for (const o of orphans) void handleDelete("mods", o, { skipDependencyCheck: true });
               },
@@ -1786,7 +2069,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
         );
       }
     } catch (e: any) {
-      toast.error(e?.message || "Error al eliminar el archivo.");
+      toast.error(e?.message || t("Error al eliminar el archivo."));
     } finally {
       setBusyPaths((s) => {
         const next = new Set(s);
@@ -1813,7 +2096,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
     const pathByVersion = new Map<string, string>();
     for (const path of modPaths) {
       const versionId = modrinthMatches.get(path)?.versionId;
-      if (versionId && !isLibraryVersionId(versionId)) pathByVersion.set(versionId, path);
+      if (versionId && !isLibraryVersionId(versionId) && !isCurseForgeId(versionId)) pathByVersion.set(versionId, path);
     }
     getVersionsByIds(Array.from(pathByVersion.keys())).then((versions) => {
       if (cancelled) return;
@@ -1911,7 +2194,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
         path,
         ids.map((id) => ({
           projectId: id,
-          title: depProjectInfo[id]?.title ?? "Dependencia desconocida",
+          title: depProjectInfo[id]?.title ?? t("Dependencia desconocida"),
           iconUrl: depProjectInfo[id]?.iconUrl ?? null,
         }))
       );
@@ -1957,9 +2240,9 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
   if (!pack) {
     return (
       <div className="min-h-full bg-background text-foreground flex flex-col items-center justify-center gap-4">
-        <p className="text-muted-foreground">Modpack no encontrado.</p>
+        <p className="text-muted-foreground">{t("Modpack no encontrado.")}</p>
         <Button variant="outline" onClick={() => setLocation(getLastViewPath())}>
-          <ArrowLeft className="mr-2 h-4 w-4" /> Volver
+          <ArrowLeft className="mr-2 h-4 w-4" /> {t("Volver")}
         </Button>
       </div>
     );
@@ -1993,7 +2276,8 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
     ),
   ];
 
-  const titleFor = (path: string) => modrinthMatches.get(path)?.title ?? guessTitle(fileName(path));
+  const titleFor = (path: string) =>
+    modrinthMatches.get(path)?.title ?? curseforgeMatches.get(path)?.title ?? guessTitle(fileName(path));
 
   const hasPendingUpdate = (r: ContentRow) => !r.mandatory && updates.has(r.path);
   const pendingUpdateCount = (c: Category) => rowsFor(c).filter(hasPendingUpdate).length;
@@ -2057,10 +2341,10 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
         installedVersion: packManifest.version,
         updateAvailable: false,
       });
-      toast.success("Contenido adicional actualizado.");
+      toast.success(t("Contenido adicional actualizado."));
       setContentReloadKey((k) => k + 1);
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo aplicar el cambio.");
+      toast.error(e?.message || t("No se pudo aplicar el cambio."));
     }
   };
 
@@ -2100,9 +2384,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
     const blocking = enabledDependentsChain(row.path).filter((d) => rows.find((r) => r.path === d)?.mandatory);
     if (blocking.length === 0) return undefined;
     const names = blocking.map(titleFor);
-    return `No se puede desactivar: lo necesita${names.length > 1 ? "n" : ""} ${names.join(", ")}, que forma${
-      names.length > 1 ? "n" : ""
-    } parte del modpack.`;
+    return tn(names.length, "No se puede desactivar: lo necesita {join}, que forma parte del modpack.", "No se puede desactivar: lo necesitan {join}, que forman parte del modpack.", { join: names.join(", ") });
   };
 
   /** Switches several mods at once (a mod plus its dependents/dependencies). */
@@ -2151,21 +2433,21 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
     try {
       await setModsEnabled([path, ...extra], enabled);
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo cambiar el mod.");
+      toast.error(e?.message || t("No se pudo cambiar el mod."));
       return;
     }
     if (extra.length === 0) return;
     const names = extra.map(titleFor).join(", ");
     if (enabled) {
-      notify.info(`${titleFor(path)} activado, junto con lo que necesita: ${names}.`, { duration: 6000 });
+      notify.info(t("{title} activado, junto con lo que necesita: {names}.", { title: titleFor(path), names }), { duration: 6000 });
     } else {
       toast.info(
-        `${titleFor(path)} desactivado. También se desactivó lo que depende de él: ${names}.`,
+        t("{path} desactivado. También se desactivó lo que depende de él: {names}.", { path: titleFor(path), names }),
         {
           duration: 8000,
           action: {
-            label: "Deshacer",
-            onClick: () => void setModsEnabled([path, ...extra], true).catch(() => toast.error("No se pudo reactivar.")),
+            label: t("Deshacer"),
+            onClick: () => void setModsEnabled([path, ...extra], true).catch(() => toast.error(t("No se pudo reactivar."))),
           },
         }
       );
@@ -2199,25 +2481,25 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
         modpackId: pack.id,
         path: diskFilePath,
       });
-      toast.success(alreadySaved ? "Ya estaba en tu biblioteca." : `${meta.displayName} guardado en la biblioteca.`);
+      toast.success(alreadySaved ? t("Ya estaba en tu biblioteca.") : t("{displayName} guardado en la biblioteca.", { displayName: meta.displayName }));
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo guardar en la biblioteca.");
+      toast.error(e?.message || t("No se pudo guardar en la biblioteca."));
     }
   };
   const saveRowToLibrary = async (c: Category, path: string) => {
-    if (notInstalled.has(path)) return void toast.error("Ese archivo no está instalado.");
+    if (notInstalled.has(path)) return void toast.error(t("Ese archivo no está instalado."));
     const match = modrinthMatches.get(path);
     await saveFileToLibrary(c, diskPath(path), fileName(path), {
       displayName: titleFor(path),
       iconUrl: match?.iconUrl ?? null,
-      modrinthProjectId: match?.projectId,
+      modrinthProjectId: isCurseForgeId(match?.projectId) ? undefined : match?.projectId,
     });
   };
   const shareRow = async (c: Category, path: string) => {
-    if (notInstalled.has(path)) return void toast.error("Ese archivo no está instalado.");
+    if (notInstalled.has(path)) return void toast.error(t("Ese archivo no está instalado."));
     const dp = diskPath(path);
     const file = (await listInstanceFiles(pack.id).catch(() => [])).find((f) => f.path === dp);
-    if (!file?.sha1) return void toast.error("No se pudo leer el archivo.");
+    if (!file?.sha1) return void toast.error(t("No se pudo leer el archivo."));
     const match = modrinthMatches.get(path);
     setShareContent({
       modpackId: pack.id,
@@ -2228,7 +2510,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
       displayName: titleFor(path),
       fileName: fileName(path),
       iconUrl: match?.iconUrl ?? null,
-      modrinthProjectId: match?.projectId,
+      modrinthProjectId: isCurseForgeId(match?.projectId) ? undefined : match?.projectId,
     });
   };
   const schematicName = (sch: SchematicFile) => fileName(sch.path).replace(SCHEMATIC_EXT, "");
@@ -2256,7 +2538,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
     } else {
       setSchematics((prev) => prev.map((s) => (s.path === renaming.path ? { ...s, path: newPath } : s)));
     }
-    toast.success("Nombre cambiado.");
+    toast.success(t("Nombre cambiado."));
   };
   const shareEmote = async (emote: EmoteFile) => {
     try {
@@ -2273,7 +2555,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
         iconUrl: emote.thumbnailBase64 ? `data:image/png;base64,${emote.thumbnailBase64}` : null,
       });
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo leer el archivo.");
+      toast.error(e?.message || t("No se pudo leer el archivo."));
     }
   };
   const shareSchematic = async (sch: SchematicFile) => {
@@ -2291,7 +2573,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
         schematicSource: sch.source,
       });
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo leer el archivo.");
+      toast.error(e?.message || t("No se pudo leer el archivo."));
     }
   };
 
@@ -2316,7 +2598,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
     } finally {
       setUpdatingAll(false);
     }
-    if (ok > 0) toast.success(ok === 1 ? "1 archivo actualizado." : `${ok} archivos actualizados.`);
+    if (ok > 0) toast.success(ok === 1 ? t("1 archivo actualizado.") : t("{ok} archivos actualizados.", { ok }));
   };
 
   /** Deletes the ticked rows at once (one toast); asked first in bulkDeleteConfirm. */
@@ -2343,8 +2625,8 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
       return next;
     });
     setMarkedPaths((prev) => new Set([...prev].filter((p) => !gone.has(p))));
-    if (done.length > 0) toast.success(done.length === 1 ? `${fileName(done[0])} eliminado.` : `${done.length} archivos eliminados.`);
-    if (failed > 0) toast.error(failed === 1 ? "No se pudo eliminar 1 archivo." : `No se pudieron eliminar ${failed} archivos.`);
+    if (done.length > 0) toast.success(done.length === 1 ? t("{fileName} eliminado.", { fileName: fileName(done[0]) }) : t("{doneCount} archivos eliminados.", { doneCount: done.length }));
+    if (failed > 0) toast.error(failed === 1 ? t("No se pudo eliminar 1 archivo.") : t("No se pudieron eliminar {failed} archivos.", { failed }));
   };
 
   /** Switches the ticked mods on/off, dragging dependents/dependencies along
@@ -2367,28 +2649,33 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
       try {
         await setModsEnabled(all, enabled);
       } catch (e: any) {
-        toast.error(e?.message || "No se pudieron cambiar los mods.");
+        toast.error(e?.message || t("No se pudieron cambiar los mods."));
         return;
       }
-      const head = `${targets.length === 1 ? titleFor(targets[0]) : `${targets.length} mods`} ${
-        enabled ? (targets.length === 1 ? "activado" : "activados") : targets.length === 1 ? "desactivado" : "desactivados"
-      }`;
+      const head =
+        targets.length === 1
+          ? enabled
+            ? t("{title} activado", { title: titleFor(targets[0]) })
+            : t("{title} desactivado", { title: titleFor(targets[0]) })
+          : enabled
+            ? t("{count} mods activados", { count: targets.length })
+            : t("{count} mods desactivados", { count: targets.length });
       const tail = extra.length
         ? enabled
-          ? `, junto con lo que necesitan: ${extra.map(titleFor).join(", ")}.`
-          : `. También se desactivó lo que depende de ellos: ${extra.map(titleFor).join(", ")}.`
+          ? t(", junto con lo que necesitan: {join}.", { join: extra.map(titleFor).join(", ") })
+          : t(". También se desactivó lo que depende de ellos: {join}.", { join: extra.map(titleFor).join(", ") })
         : ".";
       toast.info(head + tail, {
         duration: 8000,
         action: {
-          label: "Deshacer",
-          onClick: () => void setModsEnabled(all, !enabled).catch(() => toast.error("No se pudo deshacer.")),
+          label: t("Deshacer"),
+          onClick: () => void setModsEnabled(all, !enabled).catch(() => toast.error(t("No se pudo deshacer."))),
         },
       });
     }
     if (locked.length > 0) {
       toast.error(
-        `${locked.map(titleFor).join(", ")}: no se ${locked.length === 1 ? "puede" : "pueden"} desactivar, lo necesita contenido del modpack.`
+        tn(locked.length, "{names}: no se puede desactivar, lo necesita contenido del modpack.", "{names}: no se pueden desactivar, lo necesita contenido del modpack.", { names: locked.map(titleFor).join(", ") })
       );
     }
   };
@@ -2420,12 +2707,12 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
             <Checkbox
               checked={allMarked ? true : "indeterminate"}
               onCheckedChange={() => setMarkedPaths(allMarked ? new Set() : new Set(rows.map((r) => r.path)))}
-              aria-label={allMarked ? "Desmarcar todo" : "Marcar todo"}
-              title={allMarked ? "Desmarcar todo" : "Marcar todo"}
+              aria-label={allMarked ? t("Desmarcar todo") : t("Marcar todo")}
+              title={allMarked ? t("Desmarcar todo") : t("Marcar todo")}
               className="border-white/40 data-[state=checked]:bg-accent data-[state=checked]:border-accent data-[state=checked]:text-accent-foreground data-[state=indeterminate]:bg-accent data-[state=indeterminate]:border-accent data-[state=indeterminate]:text-accent-foreground [&_svg]:h-3.5 [&_svg]:w-3.5"
             />
             <span className="ml-1 mr-2 text-gray-200 whitespace-nowrap">
-              {marked.length === 1 ? "1 marcado" : `${marked.length} marcados`}
+              {marked.length === 1 ? t("1 marcado") : t("{markedCount} marcados", { markedCount: marked.length })}
             </span>
             {toggleable.length > 0 && (
               <Button
@@ -2435,7 +2722,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                 onClick={() => void handleBulkToggle(toggleable.map((r) => r.path), enableAll)}
                 className="h-7 px-2.5 text-xs hover:bg-white/10"
               >
-                {enableAll ? "Activar" : "Desactivar"}
+                {enableAll ? t("Activar") : t("Desactivar")}
               </Button>
             )}
             {deletable.length > 0 && (
@@ -2452,11 +2739,11 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                 className="h-7 px-2.5 text-xs text-destructive hover:bg-destructive/15 hover:text-destructive"
               >
                 <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-                Eliminar{deletable.length !== marked.length ? ` (${deletable.length})` : ""}
+                {(deletable.length !== marked.length ? t("Eliminar ({count})", { count: deletable.length }) : t("Eliminar"))}
               </Button>
             )}
             <span className="mx-0.5 h-4 w-px bg-white/15" aria-hidden />
-            <Hint label="Quitar marcas">
+            <Hint label={t("Quitar marcas")}>
               <button
                 type="button"
                 onClick={() => setMarkedPaths(new Set())}
@@ -2498,7 +2785,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
     } else if (!selectedRow) {
       const latest = modVersions[0];
       if (!latest) {
-        toast.error("No hay versión compatible con este pack.");
+        toast.error(t("No hay versión compatible con este pack."));
         return;
       }
       handleInstallVersion(selectedCategory, selectedModPath, latest, selectedMatch);
@@ -2540,9 +2827,9 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
       setActiveCategory(staged.category);
       setEmotesOpen(false);
       setSchematicsOpen(false);
-      toast.success(`${staged.modrinthMatch?.title ?? fileName(staged.targetPath)} añadido.`);
+      toast.success(t("{value} añadido.", { value: staged.modrinthMatch?.title ?? fileName(staged.targetPath) }));
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo añadir el archivo.");
+      toast.error(e?.message || t("No se pudo añadir el archivo."));
     }
   };
 
@@ -2558,14 +2845,14 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
     size: number
   ) => {
     if (!classification) {
-      toast.error(`${name}: tipo de archivo no soportado.`);
+      toast.error(t("{name}: tipo de archivo no soportado.", { name }));
       return;
     }
     const targetPath = contentTargetPath(classification, name);
 
     if (classification.category === "emotes") {
       if (!emotecraftInstalled) {
-        toast.error("Este modpack no tiene Emotecraft instalado; no se pueden añadir emotes.");
+        toast.error(t("Este modpack no tiene Emotecraft instalado; no se pueden añadir emotes."));
         return;
       }
       const existingPaths = new Set(emotes.map((e) => `emotes/${e.fileName}`));
@@ -2585,9 +2872,9 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
         ]);
         setEmotesOpen(true);
         setSchematicsOpen(false);
-        toast.success(`${addedName} añadido.`);
+        toast.success(t("{addedName} añadido.", { addedName }));
       } catch (e: any) {
-        toast.error(e?.message || "No se pudo añadir el emote.");
+        toast.error(e?.message || t("No se pudo añadir el emote."));
       }
       return;
     }
@@ -2608,16 +2895,16 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
         ]);
         setSchematicsOpen(true);
         setEmotesOpen(false);
-        toast.success(`${name} añadido.`);
+        toast.success(t("{name} añadido.", { name }));
       } catch (e: any) {
-        toast.error(e?.message || "No se pudo añadir el esquema.");
+        toast.error(e?.message || t("No se pudo añadir el esquema."));
       }
       return;
     }
 
     // mods / shaderpacks / resourcepacks
     if (contentLocked) {
-      toast.error("El creador de esta instancia ha bloqueado añadir mods, shaders y resource packs.");
+      toast.error(t("El creador de esta instancia ha bloqueado añadir mods, shaders y resource packs."));
       return;
     }
     const category = classification.category as Category;
@@ -2655,7 +2942,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
         const { classification, sha1 } = await classifyDroppedFile(base64, file.name);
         await processIncomingFile(file.name, sha1, classification, { fileBase64: base64 }, file.size);
       } catch (e: any) {
-        toast.error(e?.message || `No se pudo procesar ${file.name}.`);
+        toast.error(e?.message || t("No se pudo procesar {name}.", { name: file.name }));
       }
     }
   };
@@ -2794,7 +3081,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
             // Glass: translucent fill and a blur, no lighter border frame (like the cards),
             // for whatever is behind (the header card itself, or the online page's banner).
             className={`shrink-0 rounded-md border border-transparent bg-white/[0.07] backdrop-blur-md text-gray-200 hover:bg-white/[0.14] hover:text-white data-[state=open]:bg-white/[0.14] data-[state=open]:text-white ${embedded ? "h-11 w-11" : ""}`}
-            aria-label="Más opciones"
+            aria-label={t("Más opciones")}
           >
             <MoreVertical className="h-4 w-4" />
           </Button>
@@ -2808,7 +3095,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
         >
           <DropdownMenuItem onSelect={() => setTimeout(() => setSettingsOpen(true), 0)}>
             <Settings2 className="mr-2 h-4 w-4" />
-            Configuración
+            {t("Configuración")}
           </DropdownMenuItem>
           {/* A line between every option. */}
           <DropdownMenuSeparator />
@@ -2827,7 +3114,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
             }
           >
             <Stethoscope className="mr-2 h-4 w-4" />
-            Diagnosticar crasheos
+            {t("Diagnosticar crasheos")}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
@@ -2835,24 +3122,24 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
               try {
                 await openInstanceFolder(pack.id);
               } catch (e: any) {
-                toast.error(e?.message || "No se pudo abrir la carpeta.");
+                toast.error(e?.message || t("No se pudo abrir la carpeta."));
               }
             }}
           >
             <FolderOpen className="mr-2 h-4 w-4" />
-            Abrir carpeta
+            {t("Abrir carpeta")}
           </DropdownMenuItem>
           {pack.source === "custom" && (
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => setTimeout(() => setSharingInstance(true), 0)}>
                 <Share2 className="mr-2 h-4 w-4" />
-                Compartir
+                {t("Compartir")}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => setTimeout(() => setDuplicatingInstance(true), 0)}>
                 <Copy className="mr-2 h-4 w-4" />
-                Duplicar
+                {t("Duplicar")}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
@@ -2863,7 +3150,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                 }}
               >
                 <Trash2 className="mr-2 h-4 w-4" />
-                Eliminar instancia
+                {t("Eliminar instancia")}
               </DropdownMenuItem>
             </>
           )}
@@ -2905,10 +3192,10 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
           {playBusy
             ? runStateBusyLabel(playRunState)
             : playRunning
-              ? "CERRAR"
+              ? t("CERRAR")
               : pack.updateAvailable
-                ? "ACTUALIZAR Y JUGAR"
-                : "JUGAR"}
+                ? t("ACTUALIZAR Y JUGAR")
+                : t("JUGAR")}
         </Button>
         )}
         {/* On the normal page it's a badge in the header (clock); embedded there's no such header. */}
@@ -2921,11 +3208,11 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
       <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
         <AlertDialogContent className="border-transparent bg-gray-500/15 backdrop-blur-xl shadow-[0_8px_24px_rgba(0,0,0,0.35)] sm:rounded-md">
           <AlertDialogHeader>
-            <AlertDialogTitle>¿Eliminar "{pack.name}"?</AlertDialogTitle>
+            <AlertDialogTitle>{t("¿Eliminar \"{name}\"?", { name: pack.name })}</AlertDialogTitle>
             <AlertDialogDescription>
               {keepInstanceFiles
-                ? "La instancia dejará de aparecer en la app, pero sus archivos (mods, partidas guardadas, configuración) se quedarán en el equipo."
-                : "Se borrará toda la instancia (mods, partidas guardadas, configuración) de este equipo. Esta acción no se puede deshacer."}
+                ? t("La instancia dejará de aparecer en la app, pero sus archivos (mods, partidas guardadas, configuración) se quedarán en el equipo.")
+                : t("Se borrará toda la instancia (mods, partidas guardadas, configuración) de este equipo. Esta acción no se puede deshacer.")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <label className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer select-none">
@@ -2934,11 +3221,11 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
               onCheckedChange={(v) => setKeepInstanceFiles(v === true)}
               disabled={deletingInstance}
             />
-            Conservar los archivos de la instancia
+            {t("Conservar los archivos de la instancia")}
           </label>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={deletingInstance} className="border-transparent bg-white/[0.07] hover:bg-white/[0.14]">
-              Cancelar
+              {t("Cancelar")}
             </AlertDialogCancel>
             <AlertDialogAction
               disabled={deletingInstance}
@@ -2957,12 +3244,12 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                   await deleteInstanceIpc(pack.id, keepInstanceFiles);
                   toast.success(
                     keepInstanceFiles
-                      ? `${pack.name} quitada de la app (archivos conservados).`
-                      : `${pack.name} eliminada.`
+                      ? t("{name} quitada de la app (archivos conservados).", { name: pack.name })
+                      : t("{name} eliminada.", { name: pack.name })
                   );
                   setLocation("/hub");
                 } catch (err: any) {
-                  toast.error(err?.message || "No se pudo eliminar la instancia.");
+                  toast.error(err?.message || t("No se pudo eliminar la instancia."));
                 } finally {
                   setDeletingInstance(false);
                   setDeleteConfirmOpen(false);
@@ -2970,7 +3257,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
               }}
             >
               {deletingInstance && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {keepInstanceFiles ? "Quitar" : "Eliminar"}
+              {keepInstanceFiles ? t("Quitar") : t("Eliminar")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -2989,10 +3276,9 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
         <Layers className="h-5 w-5" />
       </div>
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-white truncate">Contenido adicional</p>
+        <p className="text-sm font-semibold text-white truncate">{t("Contenido adicional")}</p>
         <p className="text-[11px] text-muted-foreground truncate">
-          {extraGroups.groups.length + extraGroups.selectable.length} grupo
-          {extraGroups.groups.length + extraGroups.selectable.length === 1 ? " opcional" : "s opcionales"}
+          {tn(extraGroups.groups.length + extraGroups.selectable.length, "{n} grupo opcional", "{n} grupos opcionales")}
         </p>
       </div>
       <Button
@@ -3014,7 +3300,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
             : "bg-accent/70 text-white shadow-[0_4px_16px_hsl(var(--accent)/0.25)] hover:bg-accent/85"
         }`}
       >
-        {extrasOpen ? "Cerrar" : "Ver"}
+        {extrasOpen ? t("Cerrar") : t("Ver")}
       </Button>
     </div>
     ) : null;
@@ -3059,7 +3345,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
         <div className="fixed inset-0 z-50 pointer-events-none bg-accent/10 border-4 border-dashed border-accent/50 flex items-center justify-center">
           <div className="bg-card/90 rounded-lg px-6 py-4 flex items-center gap-3 text-white">
             <UploadCloud className="h-6 w-6 text-accent" />
-            <span className="font-semibold">Suelta el archivo para añadirlo</span>
+            <span className="font-semibold">{t("Suelta el archivo para añadirlo")}</span>
           </div>
         </div>
       )}
@@ -3086,11 +3372,11 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                 <UploadCloud className="h-4 w-4" />
               </span>
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-white">Arrastra y suelta</p>
+                <p className="text-xs font-semibold text-white">{t("Arrastra y suelta")}</p>
                 <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
                   {contentLocked
-                    ? "Puedes añadir emotes o esquemas arrastrando el archivo a esta página."
-                    : "Puedes añadir mods, shaders, resource packs, emotes o esquemas arrastrando el archivo a esta página."}
+                    ? t("Puedes añadir emotes o esquemas arrastrando el archivo a esta página.")
+                    : t("Puedes añadir mods, shaders, resource packs, emotes o esquemas arrastrando el archivo a esta página.")}
                 </p>
               </div>
             </div>
@@ -3102,7 +3388,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                     onClick={hideDropHint}
                     className="rounded-md border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:border-accent/40 hover:bg-accent/15 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
                   >
-                    No mostrar más
+                    {t("No mostrar más")}
                   </button>
                 </div>
               </div>
@@ -3145,11 +3431,11 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                 >
-                  <Hint label="Volver al pack">
+                  <Hint label={t("Volver al pack")}>
                     <button
                       onClick={closeMod}
                       className="h-8 w-8 flex items-center justify-center rounded-full text-gray-400 hover:bg-white/10 hover:text-white transition-colors shrink-0"
-                      aria-label="Volver al pack"
+                      aria-label={t("Volver al pack")}
                     >
                       <ArrowLeft className="h-4 w-4" />
                     </button>
@@ -3174,7 +3460,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                       {selectedRow && (
                         <span className="text-sm text-muted-foreground shrink-0">v{selectedMatch.versionNumber}</span>
                       )}
-                      {!isLibraryProjectId(selectedMatch.projectId) && (
+                      {!isLibraryProjectId(selectedMatch.projectId) && !isCurseForgeId(selectedMatch.projectId) && (
                       <button
                         type="button"
                         onClick={() => {
@@ -3186,7 +3472,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                           });
                           setIsModFavorited(next);
                         }}
-                        aria-label={isModFavorited ? "Quitar de favoritos" : "Añadir a favoritos"}
+                        aria-label={isModFavorited ? t("Quitar de favoritos") : t("Añadir a favoritos")}
                         className="shrink-0 text-gray-400 hover:text-accent transition-colors"
                       >
                         <Heart className={`h-4 w-4 ${isModFavorited ? "fill-accent text-accent" : ""}`} />
@@ -3198,13 +3484,30 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                     )}
                     {isLibraryProjectId(selectedMatch.projectId) ? (
                       <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                        <Library className="h-3.5 w-3.5 text-accent" /> Biblioteca de mods del grupo
+                        <Library className="h-3.5 w-3.5 text-accent" /> {t("Biblioteca de mods del grupo")}
                       </div>
                     ) : (
                     <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-                      <span>{(projectDetail?.downloads ?? 0).toLocaleString()} descargas</span>
+                      <span>{t("{toLocaleString} descargas", { toLocaleString: (projectDetail?.downloads ?? 0).toLocaleString() })}</span>
                       <span className="opacity-50">•</span>
-                      <span>{(projectDetail?.followers ?? 0).toLocaleString()} me gusta</span>
+                      <span>{t("{toLocaleString} me gusta", { toLocaleString: (projectDetail?.followers ?? 0).toLocaleString() })}</span>
+                      {isCurseForgeId(selectedMatch.projectId) && (() => {
+                        const page = cachedCurseForgeProject(curseForgeModIdOf(selectedMatch.projectId) ?? 0)?.pageUrl
+                          ?? (selectedModPath ? curseforgeMatches.get(selectedModPath)?.pageUrl : null);
+                        return (
+                          <>
+                            <span className="opacity-50">•</span>
+                            <a
+                              href={page ?? undefined}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="rounded-full border border-[#f16436]/40 bg-[#f16436]/15 px-2 py-0.5 text-[10px] font-semibold text-[#f68a65] hover:bg-[#f16436]/25"
+                            >
+                              {t("CurseForge")}
+                            </a>
+                          </>
+                        );
+                      })()}
                       {!!projectDetail?.categories?.length && (
                         <>
                           <span className="opacity-50">•</span>
@@ -3226,14 +3529,14 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                 >
-                  <Hint label="Volver al pack">
+                  <Hint label={t("Volver al pack")}>
                     <button
                       onClick={() => {
                         setSearchMode(false);
                         setSearchQuery("");
                       }}
                       className="h-8 w-8 flex items-center justify-center rounded-full text-gray-400 hover:bg-white/10 hover:text-white transition-colors shrink-0"
-                      aria-label="Volver al pack"
+                      aria-label={t("Volver al pack")}
                     >
                       <ArrowLeft className="h-4 w-4" />
                     </button>
@@ -3242,7 +3545,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                     autoFocus
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={`Buscar ${CATEGORY_META[effectiveCategory].label.toLowerCase()}`}
+                    placeholder={t("Buscar {toLowerCase}", { toLowerCase: CATEGORY_META[effectiveCategory].label.toLowerCase() })}
                     className="flex-1 bg-background/50 border-white/10 text-white h-10 text-base"
                   />
                 </motion.div>
@@ -3267,20 +3570,20 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                     <div className="h-px w-full bg-white/10" aria-hidden />
                     {!!pack.description && <p className="text-sm text-gray-300 max-w-3xl">{pack.description}</p>}
                     <div className="mt-auto flex flex-wrap gap-2">
-                      <Badge variant="secondary" className="gap-1.5" title="Versión de Minecraft">
+                      <Badge variant="secondary" className="gap-1.5" title={t("Versión de Minecraft")}>
                         <Gamepad2 className="h-3.5 w-3.5" />
                         {pack.minecraftVersion}
                       </Badge>
                       {/* The loader and its version in one badge. */}
-                      <Badge variant="secondary" className="gap-1.5" title="Modloader">
+                      <Badge variant="secondary" className="gap-1.5" title={t("Modloader")}>
                         <span className="uppercase">{pack.loaderType}</span>
                         {pack.source === "custom" && pack.loaderVersion && (
                           <span className="font-normal opacity-75">{pack.loaderVersion}</span>
                         )}
                       </Badge>
-                      {pack.totalSizeMb > 0 && <Badge variant="outline">{pack.totalSizeMb} MB</Badge>}
+                      {pack.totalSizeMb > 0 && <Badge variant="outline">{t("{totalSizeMb} MB", { totalSizeMb: pack.totalSizeMb })}</Badge>}
                       {totalPlaytimeMs > 0 && (
-                        <Badge variant="secondary" className="gap-1.5" title="Tiempo jugado">
+                        <Badge variant="secondary" className="gap-1.5" title={t("Tiempo jugado")}>
                           <Clock className="h-3.5 w-3.5" />
                           {formatPlaytimeShort(totalPlaytimeMs)}
                         </Badge>
@@ -3295,7 +3598,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                   size="icon"
                   onClick={handleHeaderInstallClick}
                   disabled={selectedBusy || !selectedActionable}
-                  aria-label={selectedLocked ? "Instalado (obligatorio)" : selectedUpToDate ? "Instalado" : selectedUpdate ? "Actualizar" : "Instalar"}
+                  aria-label={selectedLocked ? t("Instalado (obligatorio)") : selectedUpToDate ? t("Instalado") : selectedUpdate ? t("Actualizar") : t("Instalar")}
                   className={`h-10 w-10 self-center ${
                     selectedActionable
                       ? "bg-accent/15 hover:bg-accent/25 text-accent border border-accent/30"
@@ -3360,7 +3663,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
           {/* Floating "back to top", centered at the bottom of the card while scrolled down. */}
           <AnimatePresence>
             {contentScrolled && (
-              <Hint label="Volver arriba" key="back-to-top">
+              <Hint label={t("Volver arriba")} key="back-to-top">
                 <motion.button
 
                   type="button"
@@ -3369,7 +3672,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                   exit={{ opacity: 0, y: 12 }}
                   transition={{ duration: 0.18, ease: "easeOut" }}
                   onClick={() => cardScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" })}
-                  aria-label="Volver arriba"
+                  aria-label={t("Volver arriba")}
                   className={`absolute bottom-8 ${logoCard ? "left-[calc(50%+71px)] min-[1056px]:left-[calc(50%+57px)] min-[1120px]:left-[calc(50%+47px)] min-[1280px]:left-1/2" : "left-1/2"} z-30 -ml-5 h-10 w-10 flex items-center justify-center rounded-full bg-accent text-accent-foreground shadow-lg shadow-black/40 hover:brightness-110 transition-[filter]`}
                 >
                   <ArrowUp className="h-5 w-5" strokeWidth={2.75} />
@@ -3432,16 +3735,16 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                 <div className="flex items-center justify-between gap-2">
                   <TabsList className="bg-card/50 border border-white/5">
                     <TabsTrigger value="description" className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground gap-1.5">
-                      <FileText className="h-3.5 w-3.5" /> Descripción
+                      <FileText className="h-3.5 w-3.5" /> {t("Descripción")}
                     </TabsTrigger>
                     <TabsTrigger value="gallery" className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground gap-1.5">
-                      <ImageIcon className="h-3.5 w-3.5" /> Imágenes
+                      <ImageIcon className="h-3.5 w-3.5" /> {t("Imágenes")}
                     </TabsTrigger>
                     <TabsTrigger value="versions" className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground gap-1.5">
-                      <List className="h-3.5 w-3.5" /> Versiones
+                      <List className="h-3.5 w-3.5" /> {t("Versiones")}
                     </TabsTrigger>
                     <TabsTrigger value="dependencies" className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground gap-1.5">
-                      <Package className="h-3.5 w-3.5" /> Dependencias
+                      <Package className="h-3.5 w-3.5" /> {t("Dependencias")}
                     </TabsTrigger>
                   </TabsList>
                   <AnimatePresence>
@@ -3454,7 +3757,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                         onClick={() => setShowOriginalDescription((v) => !v)}
                         className="text-xs font-medium text-sky-400/90 hover:text-sky-300 transition-colors shrink-0"
                       >
-                        {showOriginalDescription ? "Mostrar traducción" : "Mostrar original"}
+                        {showOriginalDescription ? t("Mostrar traducción") : t("Mostrar original")}
                       </motion.button>
                     )}
                   </AnimatePresence>
@@ -3463,7 +3766,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                 <TabsContent value="description" className="mt-4">
                   {modDetailLoading ? (
                     <div className="flex items-center justify-center py-16 text-muted-foreground">
-                      <Loader2 className="h-5 w-5 animate-spin mr-2" /> Cargando...
+                      <Loader2 className="h-5 w-5 animate-spin mr-2" /> {t("Cargando...")}
                     </div>
                   ) : projectDetail?.body ? (
                     <div className="prose prose-sm prose-invert max-w-none prose-img:rounded-md prose-a:text-accent select-text">
@@ -3475,19 +3778,19 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                       </ReactMarkdown>
                     </div>
                   ) : (
-                    <p className="text-sm text-gray-300">Sin descripción.</p>
+                    <p className="text-sm text-gray-300">{t("Sin descripción.")}</p>
                   )}
                 </TabsContent>
 
                 <TabsContent value="gallery" className="mt-4">
                   {modDetailLoading ? (
                     <div className="flex items-center justify-center py-16 text-muted-foreground">
-                      <Loader2 className="h-5 w-5 animate-spin mr-2" /> Cargando...
+                      <Loader2 className="h-5 w-5 animate-spin mr-2" /> {t("Cargando...")}
                     </div>
                   ) : !projectDetail?.gallery.length ? (
                     <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-2">
                       <ImageIcon className="h-6 w-6" />
-                      <p className="text-sm">No hay imágenes.</p>
+                      <p className="text-sm">{t("No hay imágenes.")}</p>
                     </div>
                   ) : (
                     <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -3515,23 +3818,23 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                 <TabsContent value="versions" className="mt-4">
                   {modDetailLoading ? (
                     <div className="flex items-center justify-center py-16 text-muted-foreground">
-                      <Loader2 className="h-5 w-5 animate-spin mr-2" /> Cargando...
+                      <Loader2 className="h-5 w-5 animate-spin mr-2" /> {t("Cargando...")}
                     </div>
                   ) : modVersions.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-2">
                       <FileQuestion className="h-6 w-6" />
-                      <p className="text-sm">No hay versiones compatibles.</p>
+                      <p className="text-sm">{t("No hay versiones compatibles.")}</p>
                     </div>
                   ) : (
                     <div className="space-y-2">
                       <p className="text-xs text-muted-foreground">
-                        Elige qué versión instalar. El color del estado indica su estabilidad: verde es la más estable, rojo la menos.
+                        {t("Elige qué versión instalar. El color del estado indica su estabilidad: verde es la más estable, rojo la menos.")}
                       </p>
                       <div className="flex items-center gap-3 px-3 text-[10px] uppercase tracking-wide text-muted-foreground font-semibold">
-                        <span className="w-6 text-center shrink-0">Estado</span>
-                        <span className="flex-1">Nombre</span>
-                        <span className="w-24 shrink-0">Fecha</span>
-                        <span className="w-16 shrink-0">Descargas</span>
+                        <span className="w-6 text-center shrink-0">{t("Estado")}</span>
+                        <span className="flex-1">{t("Nombre")}</span>
+                        <span className="w-24 shrink-0">{t("Fecha")}</span>
+                        <span className="w-16 shrink-0">{t("Descargas")}</span>
                         <span className="w-7 shrink-0" />
                       </div>
                       <div className="flex flex-col gap-1.5">
@@ -3569,7 +3872,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                                       handleInstallVersion(selectedCategory!, selectedModPath!, v, selectedMatch)
                                     }
                                     disabled={busy}
-                                    title={selectedRow ? `Cambiar a v${v.versionNumber}` : `Instalar v${v.versionNumber}`}
+                                    title={selectedRow ? t("Cambiar a v{versionNumber}", { versionNumber: v.versionNumber }) : t("Instalar v{versionNumber}", { versionNumber: v.versionNumber })}
                                     className="h-7 w-7 flex items-center justify-center rounded-full text-white hover:bg-white/10 transition-colors disabled:opacity-50"
                                   >
                                     {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowDown className="h-4 w-4" />}
@@ -3587,12 +3890,12 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                 <TabsContent value="dependencies" className="mt-4">
                   {dependenciesLoading ? (
                     <div className="flex items-center justify-center py-16 text-muted-foreground">
-                      <Loader2 className="h-5 w-5 animate-spin mr-2" /> Cargando...
+                      <Loader2 className="h-5 w-5 animate-spin mr-2" /> {t("Cargando...")}
                     </div>
                   ) : dependencies.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-2">
                       <Package className="h-6 w-6" />
-                      <p className="text-sm">Este contenido no necesita otros mods para funcionar.</p>
+                      <p className="text-sm">{t("Este contenido no necesita otros mods para funcionar.")}</p>
                     </div>
                   ) : (
                     <div className="flex flex-col gap-1.5">
@@ -3621,10 +3924,10 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                               </div>
                             )}
                             <p className="text-gray-100 font-medium text-sm truncate flex-1 min-w-0">{dep.title}</p>
-                            <Badge variant="outline" className="text-[10px] shrink-0">Obligatoria</Badge>
+                            <Badge variant="outline" className="text-[10px] shrink-0">{t("Obligatoria")}</Badge>
                             {installed ? (
                               <span className="inline-flex items-center gap-1 text-[11px] text-accent shrink-0">
-                                <Check className="h-3.5 w-3.5" /> Instalada
+                                <Check className="h-3.5 w-3.5" /> {t("Instalada")}
                               </span>
                             ) : pack.installed && !contentLocked ? (
                               <Button
@@ -3641,7 +3944,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                                 ) : (
                                   <Download className="mr-1 h-3.5 w-3.5" />
                                 )}
-                                Instalar
+                                {t("Instalar")}
                               </Button>
                             ) : null}
                           </div>
@@ -3663,12 +3966,12 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
               />
             ) : loading ? (
               <div className="flex items-center justify-center py-16 text-muted-foreground">
-                <Loader2 className="h-5 w-5 animate-spin mr-2" /> Cargando contenido...
+                <Loader2 className="h-5 w-5 animate-spin mr-2" /> {t("Cargando contenido...")}
               </div>
             ) : categories.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-2">
                 <FileQuestion className="h-6 w-6" />
-                <p className="text-sm">Sin manifiesto publicado todavía.</p>
+                <p className="text-sm">{t("Sin manifiesto publicado todavía.")}</p>
               </div>
             ) : (
               <Tabs
@@ -3692,27 +3995,24 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                     // card's rounded clip rounds its top corners. px 15 (+1px border) = 16px in, like the
                     // header card's p-4: its content and this band's start and end at the same x. The sort row lives inside
                     // it too, so tabs + filters are one block with one line under it.
-                    className="sticky top-0 z-20 flex flex-col gap-3 border pt-3 -mx-4 -mt-4 px-[15px] pb-2 mb-0 rounded-none bg-gray-500/10 backdrop-blur-xl border-transparent border-b-white/10"
+                    // Sticks with Contenido/Capturas above the card's edge (only in
+                    // Contenido; the other sections keep them), see sectionFold.
+                    style={{ top: otherSectionOpen ? 0 : -sectionFold }}
+                    className="sticky z-20 flex flex-col gap-3 border pt-3 -mx-4 -mt-4 px-[15px] pb-2 mb-0 rounded-none bg-gray-500/10 backdrop-blur-xl border-transparent border-b-white/10"
                   >
                     {/* Top level: the instance's content vs. its screenshots —
                         screenshots used to sit among the content tabs. */}
-                    <AnimatePresence initial={false}>
-                    {pack.installed && !(contentScrolled && !otherSectionOpen) && (
-                      <motion.div
-                        key="section-row"
-                        // marginBottom: -12 cancels the band's gap-3 while it folds.
-                        initial={{ opacity: 0, height: 0, marginBottom: -12 }}
-                        animate={{ opacity: 1, height: "auto", marginBottom: 0 }}
-                        exit={{ opacity: 0, height: 0, marginBottom: -12 }}
-                        transition={{ duration: 0.2, ease: "easeOut" }}
-                        className="overflow-hidden flex items-center justify-between gap-3"
+                    {pack.installed && (
+                      <div
+                        ref={sectionRowRef}
+                        className="flex items-center justify-between gap-3"
                       >
                         <div className="flex items-center gap-1 p-1 rounded-md bg-gray-500/10 backdrop-blur-md border border-transparent">
                           {([
-                            { id: "content", label: "Contenido", icon: Package },
-                            ...(pack.modrinthProjectId ? ([{ id: "summary", label: "Resumen", icon: FileText }] as const) : []),
-                            { id: "screenshots", label: "Capturas", icon: Camera },
-                            ...(pack.modrinthProjectId ? ([{ id: "versions", label: "Versiones", icon: History }] as const) : []),
+                            { id: "content", label: t("Contenido"), icon: Package },
+                            ...(pack.modrinthProjectId ? ([{ id: "summary", label: t("Resumen"), icon: FileText }] as const) : []),
+                            { id: "screenshots", label: t("Capturas"), icon: Camera },
+                            ...(pack.modrinthProjectId ? ([{ id: "versions", label: t("Versiones"), icon: History }] as const) : []),
                           ] as const).map(({ id: sectionId, label, icon: SectionIcon }) => {
                             const active =
                               sectionId === "screenshots"
@@ -3756,9 +4056,8 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                         </div>
                         {/* ModrinthSummary portals its translation toggle here. */}
                         {summaryOpen && <div ref={setSummaryActionsEl} className="shrink-0" />}
-                      </motion.div>
+                      </div>
                     )}
-                    </AnimatePresence>
                     <AnimatePresence initial={false}>
                     {!otherSectionOpen && (
                     <motion.div
@@ -3817,7 +4116,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                             />
                           )}
                           <Smile className="relative h-3.5 w-3.5" />
-                          <span className="relative">Emotes</span>
+                          <span className="relative">{t("Emotes")}</span>
                         </button>
                       )}
                       {(litematicaInstalled || schematics.length > 0) && (
@@ -3840,7 +4139,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                             />
                           )}
                           <Box className="relative h-3.5 w-3.5" />
-                          <span className="relative">Esquemas</span>
+                          <span className="relative">{t("Esquemas")}</span>
                         </button>
                       )}
                     </TabsList>
@@ -3850,10 +4149,10 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                           <span
                             data-tour="manager-locked-badge"
                             className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-white/10 bg-white/5 text-xs font-semibold text-muted-foreground"
-                            title="El creador de esta instancia no permite añadir mods, shaders ni resource packs."
+                            title={t("El creador de esta instancia no permite añadir mods, shaders ni resource packs.")}
                           >
                             <Lock className="h-3.5 w-3.5" />
-                            Contenido bloqueado
+                            {t("Contenido bloqueado")}
                           </span>
                         )}
                         {!emotesOpen && !schematicsOpen && !otherSectionOpen && !contentLocked && (
@@ -3864,8 +4163,8 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                             data-tour="manager-install"
                             className="border-accent/50 bg-transparent text-accent hover:bg-accent/10 hover:text-accent font-semibold gap-1.5"
                           >
-                            <SiModrinth className="h-3.5 w-3.5" />
-                            {`Instalar ${CATEGORY_META[effectiveCategory].label}`}
+                            <Download className="h-3.5 w-3.5" />
+                            {t("Instalar {label}", { label: CATEGORY_META[effectiveCategory].label })}
                           </Button>
                         )}
                         {/* Emotes: the Redlance store lives where "Instalar …" is for the other tabs. */}
@@ -3874,11 +4173,11 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                             size="sm"
                             variant="outline"
                             onClick={openEmoteStore}
-                            title="Abre RedlanceEmotes en tu navegador"
+                            title={t("Abre RedlanceEmotes en tu navegador")}
                             className="border-accent/50 bg-transparent text-accent hover:bg-accent/10 hover:text-accent font-semibold gap-1.5"
                           >
                             <Store className="h-3.5 w-3.5" />
-                            Tienda de emotes
+                            {t("Tienda de emotes")}
                           </Button>
                         )}
                         {/* Esquemas: its online search lives where "Instalar …" is for the other tabs. */}
@@ -3890,7 +4189,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                             className="border-accent/50 bg-transparent text-accent hover:bg-accent/10 hover:text-accent font-semibold gap-1.5"
                           >
                             {schematicOnlineMode ? <ArrowLeft className="h-3.5 w-3.5" /> : <Globe className="h-3.5 w-3.5" />}
-                            {schematicOnlineMode ? "Ver instalados" : "Buscar online"}
+                            {schematicOnlineMode ? t("Ver instalados") : t("Buscar online")}
                           </Button>
                         )}
                         {!emotesOpen && !schematicsOpen && !otherSectionOpen && !contentLocked && effectiveCategory === "mods" && (
@@ -3898,11 +4197,11 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                             size="sm"
                             variant="outline"
                             onClick={() => setLibraryOpen(true)}
-                            title="Biblioteca de mods del grupo"
+                            title={t("Biblioteca de mods del grupo")}
                             className="gap-1.5 font-semibold"
                           >
                             <Library className="h-3.5 w-3.5" />
-                            Biblioteca
+                            {t("Biblioteca")}
                           </Button>
                         )}
                       </div>
@@ -3936,7 +4235,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                             }}
                             className="h-7 flex items-center gap-1.5 px-3 text-[11px] font-semibold rounded-md border border-transparent text-muted-foreground hover:text-white transition-colors"
                           >
-                            Nombre
+                            {t("Nombre")}
                             <ArrowUpDown className="h-3 w-3" />
                           </button>
                           {effectiveCategory === "mods" && (
@@ -3947,10 +4246,10 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                               }}
                               title={
                                 dependencySort === "off"
-                                  ? "Llevar las dependencias arriba"
+                                  ? t("Llevar las dependencias arriba")
                                   : dependencySort === "first"
-                                  ? "Llevar las dependencias abajo"
-                                  : "Quitar orden por dependencias"
+                                  ? t("Llevar las dependencias abajo")
+                                  : t("Quitar orden por dependencias")
                               }
                               className={`h-7 flex items-center gap-1.5 px-3 text-[11px] font-semibold rounded-md border transition-colors ${
                                 dependencySort !== "off"
@@ -3959,7 +4258,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                               }`}
                             >
                               <Link2 className="h-3 w-3" />
-                              Dependencias
+                              {t("Dependencias")}
                               <span className="w-3 flex justify-center">
                                 {dependencySort === "first" ? (
                                   <ArrowUp className="h-3 w-3" />
@@ -3974,7 +4273,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                               setUpdatesSort((v) => !v);
                               scrollListToFirst();
                             }}
-                            title="Pendientes de actualizar primero; las actualizadas recientemente, al final"
+                            title={t("Pendientes de actualizar primero; las actualizadas recientemente, al final")}
                             className={`h-7 flex items-center gap-1.5 px-3 text-[11px] font-semibold rounded-md border transition-colors ${
                               updatesSort
                                 ? "bg-accent/15 text-accent border-accent/30"
@@ -3982,7 +4281,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                             }`}
                           >
                             <RefreshCw className="h-3 w-3" />
-                            Actualizaciones
+                            {t("Actualizaciones")}
                             {pendingUpdateCount(effectiveCategory) > 0 && (
                               <span className="rounded-full bg-accent text-accent-foreground px-1.5 text-[10px] leading-4">
                                 {pendingUpdateCount(effectiveCategory)}
@@ -3999,7 +4298,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                             className="h-6 shrink-0 gap-1 px-2 text-[11px] font-semibold text-muted-foreground hover:text-foreground mr-1"
                           >
                             {updatingAll ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" strokeWidth={2.75} />}
-                            Actualizar todo ({pendingUpdateCount(effectiveCategory)})
+                            {t("Actualizar todo ({effectiveCategory})", { effectiveCategory: pendingUpdateCount(effectiveCategory) })}
                           </Button>
                         )}
                       </div>
@@ -4021,10 +4320,10 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="downloads">Más descargas</SelectItem>
-                          <SelectItem value="follows">Más me gusta</SelectItem>
-                          <SelectItem value="relevance">Relevancia</SelectItem>
-                          <SelectItem value="newest">Más reciente</SelectItem>
+                          <SelectItem value="downloads">{t("Más descargas")}</SelectItem>
+                          <SelectItem value="follows">{t("Más me gusta")}</SelectItem>
+                          <SelectItem value="relevance">{t("Relevancia")}</SelectItem>
+                          <SelectItem value="newest">{t("Más reciente")}</SelectItem>
                         </SelectContent>
                       </Select>
                       {availableGenres.length > 0 && (
@@ -4038,7 +4337,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                                 : "bg-white/5 text-muted-foreground border-white/10 hover:bg-white/10"
                             }`}
                           >
-                            Todas
+                            {t("Todas")}
                           </button>
                           {availableGenres.map((genre) => (
                             <button
@@ -4059,12 +4358,12 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                     </div>
                     {searchLoading ? (
                       <div className="flex items-center justify-center py-16 text-muted-foreground">
-                        <Loader2 className="h-5 w-5 animate-spin mr-2" /> Buscando...
+                        <Loader2 className="h-5 w-5 animate-spin mr-2" /> {t("Buscando...")}
                       </div>
                     ) : results.length === 0 ? (
                       <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-2">
                         <FileQuestion className="h-6 w-6" />
-                        <p className="text-sm">Sin resultados.</p>
+                        <p className="text-sm">{t("Sin resultados.")}</p>
                       </div>
                     ) : (
                       <div className="flex flex-col gap-2">
@@ -4096,7 +4395,17 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                                     </div>
                                   )}
                                   <div className="min-w-0 flex-1">
-                                    <p className="text-gray-100 font-semibold text-lg truncate">{hit.title}</p>
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <p className="text-gray-100 font-semibold text-lg truncate">{hit.title}</p>
+                                      {hit.curseforge && (
+                                        <span
+                                          title={t("No está en Modrinth: se descarga de CurseForge")}
+                                          className="rounded-full border border-[#f16436]/40 bg-[#f16436]/15 px-2 py-0.5 text-[10px] font-semibold text-[#f68a65] shrink-0"
+                                        >
+                                          {t("CurseForge")}
+                                        </span>
+                                      )}
+                                    </div>
                                     <p className="text-muted-foreground text-sm">{hit.description}</p>
                                   </div>
                                 </div>
@@ -4123,13 +4432,13 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                                       {busy ? (
                                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
                                       ) : locked ? (
-                                        <><Lock className="h-3.5 w-3.5 mr-1" />Instalado</>
+                                        <><Lock className="h-3.5 w-3.5 mr-1" />{t("Instalado")}</>
                                       ) : upToDate ? (
-                                        <><Check className="h-3.5 w-3.5 mr-1" />Instalado</>
+                                        <><Check className="h-3.5 w-3.5 mr-1" />{t("Instalado")}</>
                                       ) : update ? (
-                                        <><RefreshCw className="h-3.5 w-3.5 mr-1" />Actualizar</>
+                                        <><RefreshCw className="h-3.5 w-3.5 mr-1" />{t("Actualizar")}</>
                                       ) : (
-                                        <><Download className="h-3.5 w-3.5 mr-1" />Instalar</>
+                                        <><Download className="h-3.5 w-3.5 mr-1" />{t("Instalar")}</>
                                       )}
                                     </Button>
                                     <span className="text-[10px] text-muted-foreground whitespace-nowrap flex items-center gap-0.5">
@@ -4162,12 +4471,12 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                 {emotesOpen ? (
                   emotesLoading ? (
                     <div className="flex items-center justify-center py-16 text-muted-foreground">
-                      <Loader2 className="h-5 w-5 animate-spin mr-2" /> Cargando emotes...
+                      <Loader2 className="h-5 w-5 animate-spin mr-2" /> {t("Cargando emotes...")}
                     </div>
                   ) : emotes.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-2">
                       <Smile className="h-6 w-6" />
-                      <p className="text-sm">No hay emotes en la carpeta "emotes" de esta instancia.</p>
+                      <p className="text-sm">{t("No hay emotes en la carpeta \"emotes\" de esta instancia.")}</p>
                     </div>
                   ) : (
                     <div className="grid grid-cols-4 gap-3 pt-4">
@@ -4220,7 +4529,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                       schematics.length === 0 ? (
                         <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-2">
                           <Box className="h-6 w-6" />
-                          <p className="text-sm">No hay esquemas en esta instancia.</p>
+                          <p className="text-sm">{t("No hay esquemas en esta instancia.")}</p>
                         </div>
                       ) : (
                         <div className="flex flex-col gap-2 pt-4">
@@ -4245,9 +4554,9 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                                 try {
                                   await deleteInstanceFile(pack.id, sch.path);
                                   setSchematics((prev) => prev.filter((x) => x.path !== sch.path));
-                                  toast.success(`${fileName(sch.path)} eliminado.`);
+                                  toast.success(t("{path} eliminado.", { path: fileName(sch.path) }));
                                 } catch (e: any) {
-                                  toast.error(e?.message || "No se pudo eliminar el esquema.");
+                                  toast.error(e?.message || t("No se pudo eliminar el esquema."));
                                 } finally {
                                   setBusyPaths((prev) => {
                                     const next = new Set(prev);
@@ -4265,22 +4574,22 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                         <Input
                           value={schematicQuery}
                           onChange={(e) => setSchematicQuery(e.target.value)}
-                          placeholder="Buscar esquemas online..."
+                          placeholder={t("Buscar esquemas online...")}
                           className="h-8 bg-white/[0.07] border-transparent text-xs"
                         />
                         {schematicSearchLoading ? (
                           <div className="flex items-center justify-center py-16 text-muted-foreground">
-                            <Loader2 className="h-5 w-5 animate-spin mr-2" /> Buscando...
+                            <Loader2 className="h-5 w-5 animate-spin mr-2" /> {t("Buscando...")}
                           </div>
                         ) : schematicBackendDown ? (
                           <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-2">
                             <WifiOff className="h-6 w-6" />
-                            <p className="text-sm">No se pudo conectar con el buscador de esquemas online.</p>
+                            <p className="text-sm">{t("No se pudo conectar con el buscador de esquemas online.")}</p>
                           </div>
                         ) : schematicResults.length === 0 ? (
                           <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-2">
                             <FileQuestion className="h-6 w-6" />
-                            <p className="text-sm">Sin resultados.</p>
+                            <p className="text-sm">{t("Sin resultados.")}</p>
                           </div>
                         ) : (
                           <div className="flex flex-col gap-2">
@@ -4343,25 +4652,25 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                 ) : screenshotsOpen ? (
                   screenshotsLoading ? (
                     <div className="flex items-center justify-center py-16 text-muted-foreground">
-                      <Loader2 className="h-5 w-5 animate-spin mr-2" /> Cargando...
+                      <Loader2 className="h-5 w-5 animate-spin mr-2" /> {t("Cargando...")}
                     </div>
                   ) : screenshots.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-2">
                       <Camera className="h-6 w-6" />
-                      <p className="text-sm">No hay capturas en la carpeta "screenshots" de esta instancia.</p>
+                      <p className="text-sm">{t("No hay capturas en la carpeta \"screenshots\" de esta instancia.")}</p>
                     </div>
                   ) : (
                     <div className="grid grid-cols-4 gap-3">
                       {screenshots.map((shot) => (
                         <div key={shot.fileName} className="group relative [content-visibility:auto] [contain-intrinsic-height:auto_160px]">
                         <DropdownMenu>
-                          <Hint label="Opciones de la captura">
+                          <Hint label={t("Opciones de la captura")}>
                             <DropdownMenuTrigger asChild>
                               <button
                                 type="button"
                                 onClick={(e) => e.stopPropagation()}
                                 className="absolute top-3 right-3 z-10 h-7 w-7 flex items-center justify-center rounded-md bg-black/60 text-white opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100 hover:bg-black/80 transition-opacity"
-                                aria-label="Opciones de la captura"
+                                aria-label={t("Opciones de la captura")}
                               >
                                 <MoreVertical className="h-4 w-4" />
                               </button>
@@ -4369,7 +4678,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                           </Hint>
                           <DropdownMenuContent align="end">
                             <DropdownMenuItem onClick={() => void showInstanceFile(id!, `screenshots/${shot.fileName}`)}>
-                              <FolderOpen className="mr-2 h-4 w-4" /> Abrir carpeta
+                              <FolderOpen className="mr-2 h-4 w-4" /> {t("Abrir carpeta")}
                             </DropdownMenuItem>
                             <DropdownMenuItem
                               disabled={!shot.sha1}
@@ -4383,7 +4692,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                                 })
                               }
                             >
-                              <Send className="mr-2 h-4 w-4" /> Compartir imagen
+                              <Send className="mr-2 h-4 w-4" /> {t("Compartir imagen")}
                             </DropdownMenuItem>
                             <DropdownMenuItem
                               onClick={async () => {
@@ -4393,13 +4702,13 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                                     shot.fileName,
                                     { kind: "instance", name: pack.name }
                                   );
-                                  toast.success(alreadySaved ? "Ya estaba en tu galería." : "Añadida a tu galería.");
+                                  toast.success(alreadySaved ? t("Ya estaba en tu galería.") : t("Añadida a tu galería."));
                                 } catch (e: any) {
-                                  toast.error(e?.message || "No se pudo añadir a la galería.");
+                                  toast.error(e?.message || t("No se pudo añadir a la galería."));
                                 }
                               }}
                             >
-                              <ImageIcon className="mr-2 h-4 w-4" /> Agregar a la galería
+                              <ImageIcon className="mr-2 h-4 w-4" /> {t("Agregar a la galería")}
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
@@ -4455,6 +4764,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                               external={!loading && !modrinthMatches.has(row.path)}
                               title={title}
                               match={modrinthMatches.get(row.path)}
+                              curseforge={isCurseForgeId(modrinthMatches.get(row.path)?.projectId) ? curseforgeMatches.get(row.path) : undefined}
                               update={contentLocked ? undefined : updates.get(row.path)}
                               busy={busyPaths.has(row.path)}
                               dependentTitles={c === "mods" ? dependentTitlesByPath.get(row.path) : undefined}
@@ -4544,26 +4854,26 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              ¿Quitar {depDeleteConfirm ? titleFor(depDeleteConfirm.path) : ""}?
+              {t("¿Quitar {value}?", { value: depDeleteConfirm ? titleFor(depDeleteConfirm.path) : "" })}
             </AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div className="space-y-2">
                 <p>
                   {depDeleteConfirm && depDeleteConfirm.dependents.length === 1
-                    ? "Este mod lo necesita:"
-                    : "Este mod lo necesitan:"}
+                    ? t("Este mod lo necesita:")
+                    : t("Este mod lo necesitan:")}
                 </p>
                 <ul className="list-disc pl-5 text-foreground">
                   {depDeleteConfirm?.dependents.map((d) => (
                     <li key={d}>{titleFor(d)}</li>
                   ))}
                 </ul>
-                <p>Si lo quitas, probablemente el juego no arranque.</p>
+                <p>{t("Si lo quitas, probablemente el juego no arranque.")}</p>
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogCancel>{t("Cancelar")}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={() => {
@@ -4573,7 +4883,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                 void handleDelete(c, path, { skipDependencyCheck: true });
               }}
             >
-              Quitar igualmente
+              {t("Quitar igualmente")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -4584,28 +4894,28 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
           <AlertDialogHeader>
             <AlertDialogTitle>
               {bulkDeleteConfirm?.paths.length === 1
-                ? `¿Eliminar ${titleFor(bulkDeleteConfirm.paths[0])}?`
-                : `¿Eliminar ${bulkDeleteConfirm?.paths.length ?? 0} archivos?`}
+                ? t("¿Eliminar {titleFor}?", { titleFor: titleFor(bulkDeleteConfirm.paths[0]) })
+                : t("¿Eliminar {value} archivos?", { value: bulkDeleteConfirm?.paths.length ?? 0 })}
             </AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div className="space-y-2">
-                <p>Se borrarán de la instancia. Esta acción no se puede deshacer.</p>
+                <p>{t("Se borrarán de la instancia. Esta acción no se puede deshacer.")}</p>
                 {!!bulkDeleteConfirm?.neededBy.length && (
                   <>
-                    <p>Otros mods que no has marcado los necesitan:</p>
+                    <p>{t("Otros mods que no has marcado los necesitan:")}</p>
                     <ul className="list-disc pl-5 text-foreground">
                       {bulkDeleteConfirm.neededBy.map((d) => (
                         <li key={d}>{titleFor(d)}</li>
                       ))}
                     </ul>
-                    <p>Si los quitas, probablemente el juego no arranque.</p>
+                    <p>{t("Si los quitas, probablemente el juego no arranque.")}</p>
                   </>
                 )}
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogCancel>{t("Cancelar")}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={() => {
@@ -4615,7 +4925,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                 void handleBulkDelete(c, paths);
               }}
             >
-              Eliminar
+              {t("Eliminar")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -4624,24 +4934,20 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
       <AlertDialog open={emoteStoreNoticeOpen} onOpenChange={setEmoteStoreNoticeOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Tienda de emotes</AlertDialogTitle>
+            <AlertDialogTitle>{t("Tienda de emotes")}</AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div className="space-y-2">
                 <p>
-                  Los emotes se descargan desde <span className="font-semibold text-foreground">RedlanceEmotes</span>{" "}
-                  (emotes.redlance.org), una página externa a ALaunchi. Se abrirá en tu navegador, y para descargar
-                  puede pedirte iniciar sesión allí.
+                  {t("Los emotes se descargan desde")} <span className="font-semibold text-foreground">{t("RedlanceEmotes")}</span>{t("(emotes.redlance.org), una página externa a ALaunchi. Se abrirá en tu navegador, y para descargar puede pedirte iniciar sesión allí.")}
                 </p>
                 <p>
-                  Después tienes que <span className="font-semibold text-foreground">importarlos</span> a la instancia:
-                  arrastra el archivo <span className="font-mono text-foreground">.emotecraft</span> descargado a esta
-                  ventana, en la pestaña Emotes.
+                  {t("Después tienes que")} <span className="font-semibold text-foreground">{t("importarlos")}</span> {t("a la instancia: arrastra el archivo")} <span className="font-mono text-foreground">{t(".emotecraft")}</span> {t("descargado a esta ventana, en la pestaña Emotes.")}
                 </p>
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogCancel>{t("Cancelar")}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
                 try {
@@ -4652,7 +4958,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                 window.open(EMOTE_STORE_URL, "_blank");
               }}
             >
-              Abrir la página
+              {t("Abrir la página")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -4687,15 +4993,15 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                     <div className="mt-1 flex items-center gap-1.5 min-w-0">
                       {selectedSchematic && (
                         <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[10px] font-semibold text-accent shrink-0">
-                          {selectedSchematic.source === "worldedit" ? "WorldEdit" : "Litematica"}
+                          {selectedSchematic.source === "worldedit" ? t("WorldEdit") : t("Litematica")}
                         </span>
                       )}
                       <span className="text-[11px] text-muted-foreground truncate">
-                        {ext ? SCHEMATIC_TYPE[ext] ?? `.${ext}` : "Esquema"}
+                        {ext ? SCHEMATIC_TYPE[ext] ?? `.${ext}` : t("Esquema")}
                         {selectedSchematicStructure &&
-                          ` · ${selectedSchematicStructure.getSize().join(" × ")} · ${selectedSchematicStructure
+                          t(" · {join} · {toLocaleString} bloques", { join: selectedSchematicStructure.getSize().join(" × "), toLocaleString: selectedSchematicStructure
                             .getBlocks()
-                            .length.toLocaleString("es-ES")} bloques`}
+                            .length.toLocaleString(localeTag()) })}
                       </span>
                     </div>
                   </div>
@@ -4711,7 +5017,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
               <div className="flex flex-col items-center justify-center gap-2 text-center px-6">
                 <AlertTriangle className="h-7 w-7 text-amber-400" />
                 <p className="max-w-sm text-sm text-gray-200">{selectedSchematicError}</p>
-                <p className="text-xs text-muted-foreground">Puedes abrirlo igualmente en Minecraft con Litematica o WorldEdit.</p>
+                <p className="text-xs text-muted-foreground">{t("Puedes abrirlo igualmente en Minecraft con Litematica o WorldEdit.")}</p>
               </div>
             ) : schematicResourcesError ? (
               <div className="flex flex-col items-center justify-center gap-2 text-center px-6">
@@ -4732,11 +5038,11 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                 <span className="text-xs">
                   {!schematicResources
                     ? schematicProgress?.stage === "downloading_client"
-                      ? `Descargando recursos de Minecraft ${pack?.minecraftVersion}… ${schematicProgress.progress}%`
+                      ? t("Descargando recursos de Minecraft {version}… {progress}%", { version: pack?.minecraftVersion, progress: schematicProgress.progress })
                       : schematicProgress?.stage === "extracting"
                       ? `Extrayendo modelos y texturas… ${schematicProgress.progress}%`
-                      : "Preparando modelos y texturas…"
-                    : "Cargando esquema…"}
+                      : t("Preparando modelos y texturas…")
+                    : t("Cargando esquema…")}
                 </span>
               </div>
             )}
@@ -4754,7 +5060,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                 {action}
               </span>
             ))}
-            <span className="text-muted-foreground/70">Los bloques de mods pueden no mostrarse.</span>
+            <span className="text-muted-foreground/70">{t("Los bloques de mods pueden no mostrarse.")}</span>
           </div>
         </DialogContent>
       </Dialog>
@@ -4798,14 +5104,14 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
           </DialogHeader>
           {onlineDetailLoading ? (
             <div className="flex items-center justify-center py-16 text-muted-foreground">
-              <Loader2 className="h-5 w-5 animate-spin mr-2" /> Cargando...
+              <Loader2 className="h-5 w-5 animate-spin mr-2" /> {t("Cargando...")}
             </div>
           ) : (
             <div className="flex flex-col gap-4">
               {onlinePostDetail && (
                 <>
                   <p className="text-xs text-muted-foreground">
-                    Por {onlinePostDetail.author}
+                    {t("Por {author}", { author: onlinePostDetail.author })}
                     {onlinePostDetail.tags.length > 0 && (
                       <span className="ml-2">
                         {onlinePostDetail.tags.map((tag) => (
@@ -4831,7 +5137,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
 
               <div className="flex flex-col gap-2">
                 {onlinePostFiles.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">Este esquema no tiene archivos descargables.</p>
+                  <p className="text-sm text-muted-foreground">{t("Este esquema no tiene archivos descargables.")}</p>
                 ) : (
                   onlinePostFiles.map((file) => (
                     <div
@@ -4846,7 +5152,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                       <Button
                         size="sm"
                         disabled={!file.supported || downloadingFileId === file.id}
-                        title={file.supported ? undefined : "Formato no compatible con el visor"}
+                        title={file.supported ? undefined : t("Formato no compatible con el visor")}
                         onClick={() => handleDownloadSchematicFile(file)}
                         className="bg-accent hover:bg-accent/90 text-accent-foreground gap-1.5 shrink-0"
                       >
@@ -4855,7 +5161,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                         ) : (
                           <Download className="h-3.5 w-3.5" />
                         )}
-                        Descargar
+                        {t("Descargar")}
                       </Button>
                     </div>
                   ))
@@ -4869,13 +5175,12 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
       <Dialog open={!!versionChoice} onOpenChange={(open) => !open && setVersionChoice(null)}>
         <DialogContent className="bg-card border-white/10 text-foreground sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="text-white">¿Con cuál versión te quedas?</DialogTitle>
+            <DialogTitle className="text-white">{t("¿Con cuál versión te quedas?")}</DialogTitle>
           </DialogHeader>
           {versionChoice && (
             <div className="flex flex-col gap-4">
               <p className="text-sm text-muted-foreground">
-                Ya tienes instalado <span className="text-white font-medium">{versionChoice.existingLabel}</span>. El
-                archivo que has añadido es una versión distinta.
+                {t("Ya tienes instalado")} <span className="text-white font-medium">{versionChoice.existingLabel}</span>{t(". El archivo que has añadido es una versión distinta.")}
               </p>
               <div className="flex flex-col gap-2">
                 <Button
@@ -4883,13 +5188,13 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                   className="border-white/10 justify-start"
                   onClick={() => handleVersionChoice("keep-existing")}
                 >
-                  Mantener el que ya tengo
+                  {t("Mantener el que ya tengo")}
                 </Button>
                 <Button
                   className="bg-accent hover:bg-accent/90 text-accent-foreground justify-start"
                   onClick={() => handleVersionChoice("use-new")}
                 >
-                  Usar el nuevo
+                  {t("Usar el nuevo")}
                 </Button>
               </div>
             </div>

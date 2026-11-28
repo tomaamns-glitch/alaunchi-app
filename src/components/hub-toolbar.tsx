@@ -12,23 +12,24 @@ import {
 import { Hint } from "@/components/hint";
 import { cn } from "@/lib/utils";
 
+import { t } from "@/i18n";
 export type HubSort = "custom" | "recent" | "name" | "played";
 export type HubStatus = "all" | "running" | "downloaded" | "created" | "unplayed";
 export type HubLayout = "grid" | "list";
 
 export const SORT_OPTIONS: { id: HubSort; label: string }[] = [
-  { id: "custom", label: "Personalizado" },
-  { id: "recent", label: "Recientes" },
-  { id: "name", label: "Nombre" },
-  { id: "played", label: "Más jugadas" },
+  { id: "custom", label: t("Personalizado") },
+  { id: "recent", label: t("Recientes") },
+  { id: "name", label: t("Nombre") },
+  { id: "played", label: t("Más jugadas") },
 ];
 
 export const STATUS_OPTIONS: { id: HubStatus; label: string }[] = [
-  { id: "all", label: "Todas" },
-  { id: "running", label: "En ejecución" },
-  { id: "downloaded", label: "Descargadas" },
-  { id: "created", label: "Creadas por mí" },
-  { id: "unplayed", label: "Sin jugar" },
+  { id: "all", label: t("Todas") },
+  { id: "running", label: t("En ejecución") },
+  { id: "downloaded", label: t("Descargadas") },
+  { id: "created", label: t("Creadas por mí") },
+  { id: "unplayed", label: t("Sin jugar") },
 ];
 
 /** The glass capsule the toolbar's buttons sit in (like the grid/list toggle):
@@ -127,10 +128,10 @@ function ToolbarSearch({ value, onChange }: { value: string; onChange: (v: strin
 
   return (
     <div className="flex items-center">
-      <Hint label={expanded ? "Cerrar búsqueda" : "Buscar instancia"}>
+      <Hint label={expanded ? t("Cerrar búsqueda") : t("Buscar instancia")}>
         <button
           type="button"
-          aria-label={expanded ? "Cerrar búsqueda" : "Buscar instancia"}
+          aria-label={expanded ? t("Cerrar búsqueda") : t("Buscar instancia")}
           aria-expanded={expanded}
           onClick={() => {
             if (expanded) {
@@ -167,8 +168,8 @@ function ToolbarSearch({ value, onChange }: { value: string; onChange: (v: strin
                     setOpen(false);
                   }
                 }}
-                placeholder="Buscar instancia..."
-                aria-label="Buscar instancia"
+                placeholder={t("Buscar instancia...")}
+                aria-label={t("Buscar instancia")}
                 className="h-8 w-full rounded border border-transparent bg-white/[0.06] pl-3 pr-8 text-sm text-gray-100 placeholder:text-gray-400 outline-none focus:border-accent/50 transition-colors"
               />
               {value && (
@@ -180,7 +181,7 @@ function ToolbarSearch({ value, onChange }: { value: string; onChange: (v: strin
                     onChange("");
                     inputRef.current?.focus();
                   }}
-                  aria-label="Borrar búsqueda"
+                  aria-label={t("Borrar búsqueda")}
                   className="absolute right-1.5 top-1/2 -translate-y-1/2 h-6 w-6 flex items-center justify-center rounded text-gray-400 hover:text-white hover:bg-white/10"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -238,17 +239,17 @@ export function HubToolbar({
       <div className={PILL}>
       <ToolbarSearch value={search} onChange={onSearchChange} />
       <PillDivider />
-      <ToolbarMenu icon={ArrowUpDown} title="Ordenar" value={sort} onChange={(v) => onSortChange(v as HubSort)} options={SORT_OPTIONS} />
+      <ToolbarMenu icon={ArrowUpDown} title={t("Ordenar")} value={sort} onChange={(v) => onSortChange(v as HubSort)} options={SORT_OPTIONS} />
       <PillDivider />
       <ToolbarMenu
         icon={Gamepad2}
-        title="Versión"
+        title={t("Versión")}
         value={version}
         onChange={onVersionChange}
-        options={[{ id: "all", label: "Todas" }, ...versions.map((v) => ({ id: v, label: v }))]}
+        options={[{ id: "all", label: t("Todas") }, ...versions.map((v) => ({ id: v, label: v }))]}
       />
-      <ToolbarMenu icon={Layers} title="Loader" value={loader} onChange={onLoaderChange} options={[{ id: "all", label: "Todos" }, ...loaders]} />
-      <ToolbarMenu icon={CircleDot} title="Estado" value={status} onChange={(v) => onStatusChange(v as HubStatus)} options={STATUS_OPTIONS} />
+      <ToolbarMenu icon={Layers} title={t("Loader")} value={loader} onChange={onLoaderChange} options={[{ id: "all", label: t("Todos") }, ...loaders]} />
+      <ToolbarMenu icon={CircleDot} title={t("Estado")} value={status} onChange={(v) => onStatusChange(v as HubStatus)} options={STATUS_OPTIONS} />
       </div>
 
       {/* Tile size | grid/list, in another capsule on the right. */}
@@ -261,7 +262,7 @@ export function HubToolbar({
         )}
           {(["grid", "list"] as HubLayout[]).map((l) => {
             const Icon = l === "grid" ? LayoutGrid : List;
-            const label = l === "grid" ? "Cuadrícula" : "Lista";
+            const label = l === "grid" ? t("Cuadrícula") : "Lista";
             return (
               <Hint key={l} label={label}>
                 <button

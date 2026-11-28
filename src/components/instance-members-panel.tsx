@@ -11,6 +11,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { subscribeAllActivity, type UserActivity } from "@/services/user-activity";
 import { cn } from "@/lib/utils";
 
+import { t } from "@/i18n";
 /**
  * "Participantes" panel on the online instance page (left column, above
  * Novedades; a footer popover when the window is narrow): everyone who has
@@ -54,13 +55,13 @@ export function InstanceMembersPanel({
     <aside className={cn("flex flex-col rounded-md border border-transparent bg-gray-500/10 backdrop-blur-md overflow-hidden", className)}>
       <div className={cn("shrink-0 flex items-center gap-2 px-4 py-3", !collapsed && "border-b border-white/5")}>
         <Users className="h-4 w-4 text-accent" />
-        <h3 className="text-sm font-semibold text-white">Participantes</h3>
+        <h3 className="text-sm font-semibold text-white">{t("Participantes")}</h3>
         {members && (
           <span className="ml-auto text-[11px] text-muted-foreground">{roster.length}</span>
         )}
         {onMoveBack && <MoveBackButton onClick={onMoveBack} className={!members ? "ml-auto" : undefined} />}
         {onToggleCollapsed && (
-          <Hint label={collapsed ? "Desplegar" : "Minimizar"}>
+          <Hint label={collapsed ? t("Desplegar") : t("Minimizar")}>
             <button
               type="button"
               onClick={onToggleCollapsed}
@@ -82,7 +83,7 @@ export function InstanceMembersPanel({
             <Loader2 className="h-5 w-5 animate-spin text-accent" />
           </div>
         ) : roster.length === 0 ? (
-          <p className="text-xs text-muted-foreground text-center py-6 px-2">Todavía nadie ha jugado a esta instancia.</p>
+          <p className="text-xs text-muted-foreground text-center py-6 px-2">{t("Todavía nadie ha jugado a esta instancia.")}</p>
         ) : (
           roster.map(([uuid, e]) => {
             const name = nicknames[uuid] || e.username;
@@ -96,7 +97,7 @@ export function InstanceMembersPanel({
                 <div className="relative shrink-0">
                   <Head uuid={uuid} username={e.username} className="h-8 w-8 border border-white/10" />
                   <span
-                    title={away ? "Ausente" : connected ? "Conectado" : "Desconectado"}
+                    title={away ? t("Ausente") : connected ? t("Conectado") : t("Desconectado")}
                     className={`absolute z-[4] -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-card ${
                       away ? "bg-amber-400" : connected ? "bg-green-500" : "bg-gray-500"
                     }`}
@@ -105,22 +106,22 @@ export function InstanceMembersPanel({
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-medium text-white truncate drop-shadow">
                     {name}
-                    {uuid === myUuid && <span className="font-normal text-gray-300"> (tú)</span>}
+                    {uuid === myUuid && <span className="font-normal text-gray-300"> {t("(tú)")}</span>}
                   </div>
                   <div className="text-[11px] text-gray-300 truncate drop-shadow">
-                    {e.playtimeMs ? formatPlaytime(e.playtimeMs) : "Sin partidas registradas"}
+                    {e.playtimeMs ? formatPlaytime(e.playtimeMs) : t("Sin partidas registradas")}
                   </div>
                 </div>
                 {/* Playing this instance now, or how long since they last did. */}
                 {/* "Ausente" never reads as activity, even inside the instance. */}
                 {e.online && away ? (
-                  <span className="shrink-0 text-[11px] font-medium text-amber-300 drop-shadow">Ausente</span>
+                  <span className="shrink-0 text-[11px] font-medium text-amber-300 drop-shadow">{t("Ausente")}</span>
                 ) : e.online ? (
-                  <span className="shrink-0 text-[11px] font-medium text-green-400 drop-shadow">Jugando</span>
+                  <span className="shrink-0 text-[11px] font-medium text-green-400 drop-shadow">{t("Jugando")}</span>
                 ) : (
                   ago && (
-                    <span className="shrink-0 text-[10px] text-gray-200 drop-shadow" title="Última vez que jugó a esta instancia">
-                      {ago === "ahora" ? "ahora" : `hace ${ago}`}
+                    <span className="shrink-0 text-[10px] text-gray-200 drop-shadow" title={t("Última vez que jugó a esta instancia")}>
+                      {ago === "ahora" ? "ahora" : t("hace {ago}", { ago })}
                     </span>
                   )
                 )}

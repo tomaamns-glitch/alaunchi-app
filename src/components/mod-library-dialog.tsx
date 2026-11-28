@@ -19,6 +19,7 @@ import {
   type LibraryMod,
 } from "@/services/mod-library";
 
+import { t } from "@/i18n";
 interface ModLibraryDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -69,7 +70,7 @@ export function ModLibraryDialog({
     }
     return subscribeLibraryMods(setMods, () => {
       setMods([]);
-      toast.error("No se pudo cargar la biblioteca de mods.");
+      toast.error(t("No se pudo cargar la biblioteca de mods."));
     });
   }, [open]);
 
@@ -105,9 +106,9 @@ export function ModLibraryDialog({
     setBusyIds((s) => new Set(s).add(mod.id));
     try {
       await onInstall(mod, build, status.kind === "update" ? status.oldPath : undefined);
-      toast.success(status.kind === "update" ? `${mod.name} actualizado.` : `${mod.name} ${verbs.done}.`);
+      toast.success(status.kind === "update" ? t("{name} actualizado.", { name: mod.name }) : `${mod.name} ${verbs.done}.`);
     } catch (err: any) {
-      toast.error(err?.message || `No se pudo añadir ${mod.name}.`);
+      toast.error(err?.message || t("No se pudo añadir {name}.", { name: mod.name }));
     } finally {
       setBusyIds((s) => {
         const next = new Set(s);
@@ -125,7 +126,7 @@ export function ModLibraryDialog({
     const status = statusOf(mod, build);
     const busy = busyIds.has(mod.id);
     if (status.kind === "unavailable") {
-      return <span className="text-[11px] text-muted-foreground shrink-0">No disponible</span>;
+      return <span className="text-[11px] text-muted-foreground shrink-0">{t("No disponible")}</span>;
     }
     if (status.kind === "installed") {
       return (
@@ -135,7 +136,7 @@ export function ModLibraryDialog({
       );
     }
     if (status.kind === "locked") {
-      return <span className="text-[11px] text-muted-foreground shrink-0">Incluido en el modpack</span>;
+      return <span className="text-[11px] text-muted-foreground shrink-0">{t("Incluido en el modpack")}</span>;
     }
     return (
       <Button
@@ -154,7 +155,7 @@ export function ModLibraryDialog({
         ) : (
           <Download className="mr-1.5 h-3.5 w-3.5" />
         )}
-        {status.kind === "update" ? "Actualizar" : verbs.install}
+        {status.kind === "update" ? t("Actualizar") : verbs.install}
       </Button>
     );
   };
@@ -173,10 +174,10 @@ export function ModLibraryDialog({
       <DialogContent className="sm:max-w-2xl h-[80vh] flex flex-col gap-4">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Library className="h-5 w-5 text-accent" /> Biblioteca de mods
+            <Library className="h-5 w-5 text-accent" /> {t("Biblioteca de mods")}
           </DialogTitle>
           <DialogDescription className="flex items-center gap-1.5">
-            {subtitle ?? `Mods del grupo para ${pack.name}`} · {pack.minecraftVersion}
+            {subtitle ?? t("Mods del grupo para {name}", { name: pack.name })} · {pack.minecraftVersion}
             <LoaderIcon loader={pack.loaderType} className="h-3.5 w-3.5" />
             {loaderLabel}
           </DialogDescription>
@@ -189,25 +190,25 @@ export function ModLibraryDialog({
               onClick={() => setSelectedId(null)}
               className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
             >
-              <ArrowLeft className="h-3.5 w-3.5" /> Volver a la biblioteca
+              <ArrowLeft className="h-3.5 w-3.5" /> {t("Volver a la biblioteca")}
             </button>
             <div className="flex items-center gap-4">
               {icon(selected.mod, "h-16 w-16")}
               <div className="min-w-0 flex-1">
                 <h2 className="text-lg font-bold truncate">{selected.mod.name}</h2>
                 {selected.mod.description && <p className="text-sm text-muted-foreground">{selected.mod.description}</p>}
-                {selected.mod.author && <p className="text-[11px] text-muted-foreground mt-0.5">Por {selected.mod.author}</p>}
+                {selected.mod.author && <p className="text-[11px] text-muted-foreground mt-0.5">{t("Por {author}", { author: selected.mod.author })}</p>}
               </div>
               {actionButton(selected.mod, selected.build, "default")}
             </div>
             {selected.build ? (
               <p className="text-xs text-muted-foreground">
-                Para esta instancia: <span className="font-mono">{selected.build.fileName}</span>
+                {t("Para esta instancia:")} <span className="font-mono">{selected.build.fileName}</span>
                 {selected.build.modVersion && ` · v${selected.build.modVersion}`} · {formatBytes(selected.build.size)}
               </p>
             ) : (
               <p className="text-xs text-yellow-400">
-                No hay versión para Minecraft {pack.minecraftVersion} con {loaderLabel}.
+                {t("No hay versión para Minecraft {minecraftVersion} con {loaderLabel}.", { minecraftVersion: pack.minecraftVersion, loaderLabel })}
               </p>
             )}
             {selected.mod.details && (
@@ -218,7 +219,7 @@ export function ModLibraryDialog({
               </div>
             )}
             <div>
-              <p className="text-xs font-semibold mb-2">Versiones disponibles</p>
+              <p className="text-xs font-semibold mb-2">{t("Versiones disponibles")}</p>
               <div className="flex flex-wrap gap-1.5">
                 {Object.values(selected.mod.builds)
                   .sort((a, b) => b.mcVersion.localeCompare(a.mcVersion, undefined, { numeric: true }))
@@ -242,19 +243,19 @@ export function ModLibraryDialog({
               <Input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Buscar en la biblioteca…"
+                placeholder={t("Buscar en la biblioteca…")}
                 className="h-9 pl-8 text-sm"
               />
             </div>
             <div className="flex-1 min-h-0 overflow-y-auto pr-1">
               {mods === null ? (
                 <div className="flex items-center justify-center py-16 text-muted-foreground">
-                  <Loader2 className="h-5 w-5 animate-spin mr-2" /> Cargando biblioteca…
+                  <Loader2 className="h-5 w-5 animate-spin mr-2" /> {t("Cargando biblioteca…")}
                 </div>
               ) : visible.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-2">
                   <Library className="h-6 w-6" />
-                  <p className="text-sm">{query.trim() ? "Sin resultados." : "La biblioteca está vacía."}</p>
+                  <p className="text-sm">{query.trim() ? t("Sin resultados.") : t("La biblioteca está vacía.")}</p>
                 </div>
               ) : (
                 <div className="flex flex-col gap-2">
@@ -278,7 +279,7 @@ export function ModLibraryDialog({
                             ? build.modVersion
                               ? `v${build.modVersion}`
                               : build.fileName
-                            : `Sin versión para ${pack.minecraftVersion} · ${loaderLabel}`}
+                            : t("Sin versión para {minecraftVersion} · {loaderLabel}", { minecraftVersion: pack.minecraftVersion, loaderLabel })}
                         </p>
                       </div>
                       {actionButton(mod, build)}

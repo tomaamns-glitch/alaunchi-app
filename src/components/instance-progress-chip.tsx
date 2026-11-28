@@ -5,11 +5,12 @@ import type { InstanceProgress } from "@/hooks/use-instance-progress";
 import type { InstanceRunState } from "@/hooks/use-instance-run-state";
 import { cn } from "@/lib/utils";
 
+import { t } from "@/i18n";
 const LAUNCH_DETAIL: Record<string, string> = {
   preparing: "Preparando",
   downloading_client: "Juego",
   downloading_assets: "Recursos",
-  downloading_libraries: "Librerías",
+  downloading_libraries: t("Librerías"),
   installing_loader: "Modloader",
   extracting_natives: "Nativos",
   installing_java: "Java",
@@ -33,7 +34,7 @@ function splitLabel(label: string, phaseProgress: number | null | undefined) {
 }
 
 function describe(entry: InstanceProgress | undefined, runState: InstanceRunState, installed: boolean, online: boolean) {
-  if (runState === "stopping") return { icon: <Square className="fill-current" />, name: "Cerrando", argument: "Minecraft", progress: null };
+  if (runState === "stopping") return { icon: <Square className="fill-current" />, name: t("Cerrando"), argument: "Minecraft", progress: null };
   if (entry?.label && entry.stage !== "error") {
     const icon = entry.kind === "launch" ? <Play className="fill-current" /> : installed ? <RefreshCw /> : <Download />;
     return { icon, ...splitLabel(entry.label, entry.phaseProgress), progress: entry.progress };
@@ -41,23 +42,23 @@ function describe(entry: InstanceProgress | undefined, runState: InstanceRunStat
   if (entry?.kind === "install") {
     // The percentage only for an online instance's download/update.
     const pct = online && entry.progress !== null ? `${Math.round(entry.progress * 100)}%` : "";
-    if (entry.stage === "extracting") return { icon: <Download />, name: "Extrayendo", argument: pct, progress: entry.progress };
+    if (entry.stage === "extracting") return { icon: <Download />, name: t("Extrayendo"), argument: pct, progress: entry.progress };
     return installed
-      ? { icon: <RefreshCw />, name: "Actualizando", argument: pct, progress: entry.progress }
-      : { icon: <Download />, name: "Descargando", argument: pct, progress: entry.progress };
+      ? { icon: <RefreshCw />, name: t("Actualizando"), argument: pct, progress: entry.progress }
+      : { icon: <Download />, name: t("Descargando"), argument: pct, progress: entry.progress };
   }
   if (entry?.kind === "launch") {
-    if (entry.stage === "error") return { icon: <Play className="fill-current" />, name: "Error", argument: entry.error ?? "", progress: entry.progress };
+    if (entry.stage === "error") return { icon: <Play className="fill-current" />, name: t("Error"), argument: entry.error ?? "", progress: entry.progress };
     return {
       icon: <Play className="fill-current" />,
-      name: "Abriendo",
+      name: t("Abriendo"),
       argument: LAUNCH_DETAIL[entry.stage] ?? "",
       progress: entry.progress,
     };
   }
-  if (runState === "starting") return { icon: <Play className="fill-current" />, name: "Abriendo", argument: "Minecraft", progress: 0.97 };
-  if (runState === "installing") return { icon: installed ? <RefreshCw /> : <Download />, name: installed ? "Actualizando" : "Descargando", argument: "", progress: null };
-  return { icon: <Play className="fill-current" />, name: "Preparando", argument: "", progress: null };
+  if (runState === "starting") return { icon: <Play className="fill-current" />, name: t("Abriendo"), argument: "Minecraft", progress: 0.97 };
+  if (runState === "installing") return { icon: installed ? <RefreshCw /> : <Download />, name: installed ? t("Actualizando") : t("Descargando"), argument: "", progress: null };
+  return { icon: <Play className="fill-current" />, name: t("Preparando"), argument: "", progress: null };
 }
 
 /**

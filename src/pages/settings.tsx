@@ -32,6 +32,7 @@ import {
   Joystick,
   Trash2,
   Lightbulb,
+  Languages,
   type LucideIcon,
 } from "lucide-react";
 import { useTour } from "@/components/onboarding-tour";
@@ -53,13 +54,14 @@ import { cn } from "@/lib/utils";
 import { DeleteMyDataDialog } from "@/components/delete-my-data-dialog";
 import { curiositiesDisabled, setCuriositiesDisabled } from "@/components/curiosities-card";
 
+import { t, getLanguage, setLanguage, LANGUAGES, localeTag } from "@/i18n";
 type SectionId = "storage" | "personalization" | "developer" | "account";
 
 const SECTIONS: { id: SectionId; label: string; description: string; icon: LucideIcon }[] = [
-  { id: "storage", label: "Archivos y RAM", description: "Dónde se guarda todo y cuánta memoria usa Minecraft", icon: HardDrive },
-  { id: "personalization", label: "Personalización", description: "Apariencia, sonidos y avisos", icon: Palette },
-  { id: "developer", label: "Modo desarrollador", description: "Tu repositorio para publicar instancias online", icon: Code2 },
-  { id: "account", label: "Mi cuenta", description: "Tu cuenta de Minecraft y de Microsoft", icon: UserCircle2 },
+  { id: "storage", label: t("Archivos y RAM"), description: t("Dónde se guarda todo y cuánta memoria usa Minecraft"), icon: HardDrive },
+  { id: "personalization", label: t("Personalización"), description: t("Apariencia, sonidos y avisos"), icon: Palette },
+  { id: "developer", label: t("Modo desarrollador"), description: t("Tu repositorio para publicar instancias online"), icon: Code2 },
+  { id: "account", label: t("Mi cuenta"), description: t("Tu cuenta de Minecraft y de Microsoft"), icon: UserCircle2 },
 ];
 
 const GLASS = "rounded-md border border-transparent bg-gray-500/10 backdrop-blur-md";
@@ -92,8 +94,8 @@ export default function Settings() {
           {/* "Volver" lives in the titlebar, same as every other page. */}
           <div className="relative flex items-center gap-3">
             <div className="min-w-0">
-              <h1 className="text-xl font-bold leading-tight">Ajustes</h1>
-              <p className="text-xs text-muted-foreground">Configura ALaunchi a tu gusto</p>
+              <h1 className="text-xl font-bold leading-tight">{t("Ajustes")}</h1>
+              <p className="text-xs text-muted-foreground">{t("Configura ALaunchi a tu gusto")}</p>
             </div>
           </div>
         </div>
@@ -178,7 +180,7 @@ function StorageSection() {
   const handleSavePerformance = async () => {
     const current = await readSettings();
     await writeSettings({ ...current, maxMemoryMb });
-    toast.success(`RAM guardada: ${maxMemoryMb} MB`);
+    toast.success(t("RAM guardada: {maxMemoryMb} MB", { maxMemoryMb }));
   };
 
   const handleChangeDataDir = async () => {
@@ -188,53 +190,52 @@ function StorageSection() {
       if (result.canceled) return;
       setDataDir(result.path || dataDir);
       setDataDirCustom(true);
-      notify.success("Carpeta actualizada. Reinicia ALaunchi para aplicar el cambio.");
+      notify.success(t("Carpeta actualizada. Reinicia ALaunchi para aplicar el cambio."));
     } finally {
       setChangingDataDir(false);
     }
   };
 
   if (!isElectron) {
-    return <p className="text-sm text-muted-foreground px-1">Solo disponible en la app de escritorio.</p>;
+    return <p className="text-sm text-muted-foreground px-1">{t("Solo disponible en la app de escritorio.")}</p>;
   }
 
   return (
     <>
-      <Panel icon={Cpu} title="Rendimiento" description="Memoria RAM asignada a Minecraft. Recomendado: 2–4 GB para modpacks grandes.">
+      <Panel icon={Cpu} title={t("Rendimiento")} description={t("Memoria RAM asignada a Minecraft. Recomendado: 2–4 GB para modpacks grandes.")}>
         <div className="space-y-3">
           <div className="flex justify-between items-center">
-            <Label>Memoria máxima</Label>
+            <Label>{t("Memoria máxima")}</Label>
             <span className="text-accent font-bold text-sm tabular-nums">
               {maxMemoryMb >= 1024 ? `${(maxMemoryMb / 1024).toFixed(1)} GB` : `${maxMemoryMb} MB`}
             </span>
           </div>
           <Slider min={512} max={16384} step={512} value={[maxMemoryMb]} onValueChange={([v]) => setMaxMemoryMb(v)} />
           <div className="flex justify-between text-xs text-muted-foreground">
-            <span>512 MB</span>
-            <span>16 GB</span>
+            <span>{t("512 MB")}</span>
+            <span>{t("16 GB")}</span>
           </div>
         </div>
         <Button onClick={handleSavePerformance} className="bg-accent hover:bg-accent/90 text-accent-foreground font-bold">
-          <Save className="mr-2 h-4 w-4" /> Guardar
+          <Save className="mr-2 h-4 w-4" /> {t("Guardar")}
         </Button>
       </Panel>
 
-      <Panel icon={FolderCog} title="Ubicación de datos" description="Carpeta raíz donde ALaunchi guarda instancias, caché, Java y objetos descargados.">
+      <Panel icon={FolderCog} title={t("Ubicación de datos")} description={t("Carpeta raíz donde ALaunchi guarda instancias, caché, Java y objetos descargados.")}>
         <div className="bg-background/50 border border-white/10 rounded-lg px-3 py-2.5 font-mono text-xs text-gray-300 break-all select-text">
-          {dataDir || "Cargando..."}
+          {dataDir || t("Cargando...")}
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" className="border-white/10" onClick={() => openDataDir()}>
-            <FolderOpen className="mr-2 h-3.5 w-3.5" /> Abrir carpeta
+            <FolderOpen className="mr-2 h-3.5 w-3.5" /> {t("Abrir carpeta")}
           </Button>
           <Button variant="outline" size="sm" className="border-white/10" onClick={handleChangeDataDir} disabled={changingDataDir}>
-            {changingDataDir ? "Eligiendo..." : "Cambiar carpeta..."}
+            {changingDataDir ? t("Eligiendo...") : t("Cambiar carpeta...")}
           </Button>
         </div>
         {dataDirCustom && (
           <p className="text-xs text-muted-foreground">
-            Los datos ya existentes no se mueven automáticamente — solo cambia dónde se guardan las cosas nuevas a partir
-            del próximo reinicio.
+            {t("Los datos ya existentes no se mueven automáticamente — solo cambia dónde se guardan las cosas nuevas a partir del próximo reinicio.")}
           </p>
         )}
       </Panel>
@@ -245,12 +246,49 @@ function StorageSection() {
 function PersonalizationSection() {
   return (
     <>
+    <LanguagePanel />
     <BackgroundPanel />
     <DiscordPanel />
     <IngameOverlayPanel />
     <TourPanel />
     <CuriositiesPanel />
     </>
+  );
+}
+
+/** Español / English. Saved in settings.json (`language`, also used by main's
+ *  own texts); the window reloads to draw everything again in it (src/i18n). */
+function LanguagePanel() {
+  const current = getLanguage();
+  const [changing, setChanging] = useState(false);
+  return (
+    <Panel icon={Languages} title={t("Idioma")} description={t("El idioma de ALaunchi. Al cambiarlo, la ventana se recarga en unos segundos.")}>
+      <div className="flex flex-wrap gap-2">
+        {LANGUAGES.map((lang) => (
+          <Button
+            key={lang.id}
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={changing}
+            className={cn("border-white/10", current === lang.id && "border-accent/60 bg-accent/10 text-accent hover:bg-accent/15")}
+            onClick={async () => {
+              if (lang.id === current) return;
+              setChanging(true);
+              try {
+                await setLanguage(lang.id);
+              } catch {
+                setChanging(false);
+                toast.error(t("No se pudo cambiar el idioma."));
+              }
+            }}
+          >
+            {current === lang.id && <Check className="mr-1.5 h-3.5 w-3.5" />}
+            {lang.label}
+          </Button>
+        ))}
+      </div>
+    </Panel>
   );
 }
 
@@ -261,12 +299,12 @@ function CuriositiesPanel() {
   return (
     <Panel
       icon={Lightbulb}
-      title="Curiosidades"
-      description="Consejos sobre ALaunchi que salen de vez en cuando en la esquina de Mis instancias y de las instancias online."
+      title={t("Curiosidades")}
+      description={t("Consejos sobre ALaunchi que salen de vez en cuando en la esquina de Mis instancias y de las instancias online.")}
     >
       <div className="flex items-center justify-between gap-3">
         <Label htmlFor="curiosities" className="text-sm text-gray-100">
-          Mostrar curiosidades
+          {t("Mostrar curiosidades")}
         </Label>
         <Switch
           id="curiosities"
@@ -286,8 +324,8 @@ function TourPanel() {
   return (
     <Panel
       icon={Compass}
-      title="Tutorial"
-      description="El recorrido rápido por ALaunchi que sale la primera vez que inicias sesión: instancias, tu menú, el personaje y las instancias online."
+      title={t("Tutorial")}
+      description={t("El recorrido rápido por ALaunchi que sale la primera vez que inicias sesión: instancias, tu menú, el personaje y las instancias online.")}
     >
       <div className="flex flex-wrap gap-2">
         <Button
@@ -299,7 +337,7 @@ function TourPanel() {
             setLocation("/hub");
           }}
         >
-          Ver el tutorial de nuevo
+          {t("Ver el tutorial de nuevo")}
         </Button>
         <Button
           type="button"
@@ -310,7 +348,7 @@ function TourPanel() {
             setLocation("/");
           }}
         >
-          Instancias online
+          {t("Instancias online")}
         </Button>
         <Button
           type="button"
@@ -323,7 +361,7 @@ function TourPanel() {
             })
           }
         >
-          Gestor de instancias privadas
+          {t("Gestor de instancias privadas")}
         </Button>
         <Button
           type="button"
@@ -333,7 +371,7 @@ function TourPanel() {
             startManagerTour("online", setLocation, async () => useModpacks.getState().modpacks.find((m) => m.installed)?.id)
           }
         >
-          Contenido de instancias online
+          {t("Contenido de instancias online")}
         </Button>
       </div>
     </Panel>
@@ -359,23 +397,23 @@ function BackgroundPanel() {
       await writeSettings({ ...current, closeToTray: on });
     } catch {
       setCloseToTray(!on);
-      toast.error("No se pudo guardar el ajuste.");
+      toast.error(t("No se pudo guardar el ajuste."));
     }
   };
 
   return (
     <Panel
       icon={MonitorDown}
-      title="Al cerrar la ventana"
+      title={t("Al cerrar la ventana")}
       description={
         closeToTray
-          ? "ALaunchi sigue en segundo plano (icono junto al reloj): el chat, los avisos y el tiempo jugado siguen funcionando. Para salir del todo: clic derecho en el icono → Cerrar."
-          : "Cerrar la ventana cierra ALaunchi del todo. Si cierras mientras juegas, esa partida no sumará tiempo jugado y no te llegarán mensajes ni avisos."
+          ? t("ALaunchi sigue en segundo plano (icono junto al reloj): el chat, los avisos y el tiempo jugado siguen funcionando. Para salir del todo: clic derecho en el icono → Cerrar.")
+          : t("Cerrar la ventana cierra ALaunchi del todo. Si cierras mientras juegas, esa partida no sumará tiempo jugado y no te llegarán mensajes ni avisos.")
       }
     >
       <div className="flex items-center justify-between gap-3">
         <Label htmlFor="close-to-tray" className="text-sm text-gray-100">
-          Seguir en segundo plano
+          {t("Seguir en segundo plano")}
         </Label>
         <Switch id="close-to-tray" checked={closeToTray} disabled={!loaded || !isElectron} onCheckedChange={handleChange} />
       </div>
@@ -402,19 +440,19 @@ function DiscordPanel() {
       await writeSettings({ ...current, discordPresence: on });
     } catch {
       setEnabled(!on);
-      toast.error("No se pudo guardar el ajuste.");
+      toast.error(t("No se pudo guardar el ajuste."));
     }
   };
 
   return (
     <Panel
       icon={Gamepad2}
-      title="Actividad en Discord"
-      description="Muestra en tu perfil de Discord que tienes ALaunchi abierto y, mientras juegas, la instancia a la que juegas. Necesita la app de Discord abierta en este equipo."
+      title={t("Actividad en Discord")}
+      description={t("Muestra en tu perfil de Discord que tienes ALaunchi abierto y, mientras juegas, la instancia a la que juegas. Necesita la app de Discord abierta en este equipo.")}
     >
       <div className="flex items-center justify-between gap-3">
         <Label htmlFor="discord-presence" className="text-sm text-gray-100">
-          Mostrar en Discord
+          {t("Mostrar en Discord")}
         </Label>
         <Switch id="discord-presence" checked={enabled} disabled={!loaded || !isElectron} onCheckedChange={handleChange} />
       </div>
@@ -468,7 +506,7 @@ function IngameOverlayPanel() {
       await save({ ingameOverlay: on });
     } catch {
       setEnabled(!on);
-      toast.error("No se pudo guardar el ajuste.");
+      toast.error(t("No se pudo guardar el ajuste."));
     }
   };
 
@@ -480,12 +518,12 @@ function IngameOverlayPanel() {
     setRecording(false);
     if (accel === shortcut) return;
     if (/(^|\+)F12$/.test(accel)) {
-      toast.error("Windows reserva F12 para depuradores: elige otra tecla.");
+      toast.error(t("Windows reserva F12 para depuradores: elige otra tecla."));
       return;
     }
     const check = await checkOverlayShortcut(accel);
     if (!check.ok) {
-      toast.error(check.reason === "taken" ? `${accel} ya lo usa otra aplicación.` : `${accel} no se puede usar como atajo.`);
+      toast.error(check.reason === "taken" ? t("{accel} ya lo usa otra aplicación.", { accel }) : t("{accel} no se puede usar como atajo.", { accel }));
       return;
     }
     const previous = shortcut;
@@ -494,27 +532,27 @@ function IngameOverlayPanel() {
       await save({ ingameOverlayShortcut: accel });
     } catch {
       setShortcut(previous);
-      toast.error("No se pudo guardar el atajo.");
+      toast.error(t("No se pudo guardar el atajo."));
     }
   };
 
   return (
     <Panel
       icon={Joystick}
-      title="ALaunchi dentro del juego"
-      description="Al abrir Minecraft aparece un aviso en la esquina, y con el atajo se abre una ventana de ALaunchi encima del juego. Funciona en modo ventana o pantalla completa sin bordes."
+      title={t("ALaunchi dentro del juego")}
+      description={t("Al abrir Minecraft aparece un aviso en la esquina, y con el atajo se abre una ventana de ALaunchi encima del juego. Funciona en modo ventana o pantalla completa sin bordes.")}
     >
       <div className="flex items-center justify-between gap-3">
         <Label htmlFor="ingame-overlay" className="text-sm text-gray-100">
-          Activar en el juego
+          {t("Activar en el juego")}
         </Label>
         <Switch id="ingame-overlay" checked={enabled} disabled={!loaded || !isElectron} onCheckedChange={handleToggle} />
       </div>
       <div className={cn("flex items-center justify-between gap-3", !enabled && "opacity-50")}>
         <div className="min-w-0">
-          <p className="text-sm text-gray-100">Atajo</p>
+          <p className="text-sm text-gray-100">{t("Atajo")}</p>
           <p className="text-xs text-muted-foreground">
-            {recording ? "Pulsa la combinación (Esc para cancelar)" : "Combina Ctrl, Alt o Shift con una tecla, o usa F1–F12."}
+            {recording ? t("Pulsa la combinación (Esc para cancelar)") : t("Combina Ctrl, Alt o Shift con una tecla, o usa F1–F12.")}
           </p>
         </div>
         <button
@@ -546,7 +584,7 @@ function AccountSection() {
   };
 
   if (!isAuthenticated || !username || !uuid) {
-    return <p className="text-sm text-muted-foreground px-1">No has iniciado sesión.</p>;
+    return <p className="text-sm text-muted-foreground px-1">{t("No has iniciado sesión.")}</p>;
   }
 
   return (
@@ -556,23 +594,23 @@ function AccountSection() {
         <div className="flex items-center gap-4">
           <Head uuid={uuid} username={username} className="h-16 w-16 rounded-lg shadow-lg" />
           <div className="min-w-0">
-            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Minecraft</p>
+            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">{t("Minecraft")}</p>
             <p className="text-xl font-bold text-white truncate">{username}</p>
             <p className="text-[10px] text-muted-foreground font-mono truncate select-text">{uuid}</p>
           </div>
         </div>
 
         <div className="grid sm:grid-cols-2 gap-2">
-          <InfoTile label="Cuenta de Microsoft" value={gamertag ?? "—"} hint={gamertag ? "Gamertag de Xbox" : "Se mostrará al renovarse la sesión"} />
-          <InfoTile label="Correo electrónico" value={email ?? "—"} selectable />
+          <InfoTile label={t("Cuenta de Microsoft")} value={gamertag ?? "—"} hint={gamertag ? t("Gamertag de Xbox") : t("Se mostrará al renovarse la sesión")} />
+          <InfoTile label={t("Correo electrónico")} value={email ?? "—"} selectable />
           <InfoTile
-            label="Último inicio de sesión"
+            label={t("Último inicio de sesión")}
             value={
               signedInAt
-                ? new Date(signedInAt).toLocaleString(undefined, { dateStyle: "long", timeStyle: "short" })
-                : "Antes de la versión 1.9.11"
+                ? new Date(signedInAt).toLocaleString(localeTag(), { dateStyle: "long", timeStyle: "short" })
+                : t("Antes de la versión 1.9.11")
             }
-            hint={signedInAt ? undefined : "Se registra a partir del próximo inicio de sesión"}
+            hint={signedInAt ? undefined : t("Se registra a partir del próximo inicio de sesión")}
           />
         </div>
 
@@ -582,15 +620,15 @@ function AccountSection() {
             onClick={handleLogout}
             className="mt-4 bg-destructive/10 text-destructive hover:bg-destructive/20 border border-destructive/20"
           >
-            <LogOut className="mr-2 h-4 w-4" /> Cerrar sesión
+            <LogOut className="mr-2 h-4 w-4" /> {t("Cerrar sesión")}
           </Button>
         </div>
 
         <div className="pt-4 border-t border-white/5 flex items-center justify-between gap-4">
           <div className="min-w-0">
-            <p className="text-sm font-medium text-gray-100">Borrar mis datos</p>
+            <p className="text-sm font-medium text-gray-100">{t("Borrar mis datos")}</p>
             <p className="text-xs text-muted-foreground">
-              Elimina de los servidores de ALaunchi tu perfil, amigos, chats y accesos. No se puede deshacer.
+              {t("Elimina de los servidores de ALaunchi tu perfil, amigos, chats y accesos. No se puede deshacer.")}
             </p>
           </div>
           <Button
@@ -598,7 +636,7 @@ function AccountSection() {
             onClick={() => setDeleteOpen(true)}
             className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
           >
-            <Trash2 className="mr-2 h-4 w-4" /> Borrar datos
+            <Trash2 className="mr-2 h-4 w-4" /> {t("Borrar datos")}
           </Button>
         </div>
       </div>

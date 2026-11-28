@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 const eAPI = (window as any).electronAPI;
 
 export interface MojangSkin {
@@ -31,7 +32,7 @@ export interface LibrarySkin {
 }
 
 function requireElectron() {
-  if (!eAPI) throw new Error("El gestor de skins solo está disponible en la app de escritorio.");
+  if (!eAPI) throw new Error(t("El gestor de skins solo está disponible en la app de escritorio."));
 }
 
 /** Current skin/cape state of the signed-in Mojang account. */
@@ -140,7 +141,7 @@ function loadImageElement(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("No se pudo decodificar la textura de skin."));
+    img.onerror = () => reject(new Error(t("No se pudo decodificar la textura de skin.")));
     img.src = src;
   });
 }
@@ -154,7 +155,7 @@ export async function renderHeadIcon(skinDataUrl: string, size = 64): Promise<st
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Canvas 2D no disponible.");
+  if (!ctx) throw new Error(t("Canvas 2D no disponible."));
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(img, 8, 8, 8, 8, 0, 0, size, size);
   ctx.drawImage(img, 40, 8, 8, 8, 0, 0, size, size);
@@ -218,7 +219,7 @@ export async function renderCapeIcon(capeDataUrl: string, scale = 5): Promise<st
   canvas.width = 10 * scale;
   canvas.height = 16 * scale;
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Canvas 2D no disponible.");
+  if (!ctx) throw new Error(t("Canvas 2D no disponible."));
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(img, 1 * k, 1 * k, 10 * k, 16 * k, 0, 0, canvas.width, canvas.height);
   return canvas.toDataURL("image/png");

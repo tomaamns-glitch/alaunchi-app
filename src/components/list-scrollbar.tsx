@@ -81,6 +81,10 @@ export function ListScrollbar({
   }
   const onScroll = useCallback(() => {
     cancelAnimationFrame(scrollFrame.current);
+    // Near the top a band with a negative sticky `top` is still scrolling into
+    // place (its bottom moves): re-measure there so the track follows it.
+    const el = scrollRef.current;
+    if (el && el.scrollTop < 160) schedule();
     scrollFrame.current = requestAnimationFrame(placeThumb);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scrollRef]);

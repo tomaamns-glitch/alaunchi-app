@@ -42,12 +42,13 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { BannerMedia } from "@/components/banner-media";
 
+import { t, tn } from "@/i18n";
 type Tab = "online" | "private" | "favorites";
 
 const TABS: { id: Tab; label: string }[] = [
-  { id: "online", label: "Online" },
-  { id: "private", label: "Privadas" },
-  { id: "favorites", label: "Favoritas" },
+  { id: "online", label: t("Online") },
+  { id: "private", label: t("Privadas") },
+  { id: "favorites", label: t("Favoritas") },
 ];
 
 const FAV_PATH: Record<FavoriteCategory, string> = {
@@ -113,7 +114,7 @@ export function UserProfileMenuView({ targetUuid, myUuid, myUsername, backButton
       await sendFriendRequest(myUuid, myUsername, targetUuid, profile.username);
       setSentRequest(true);
     } catch {
-      toast.error("No se pudo enviar la solicitud.");
+      toast.error(t("No se pudo enviar la solicitud."));
     } finally {
       setSending(false);
     }
@@ -123,14 +124,14 @@ export function UserProfileMenuView({ targetUuid, myUuid, myUsername, backButton
     try {
       await removeFriend(myUuid, targetUuid);
     } catch {
-      toast.error("No se pudo eliminar el amigo.");
+      toast.error(t("No se pudo eliminar el amigo."));
     }
   };
 
   if (blockedMe) {
     return (
       <div className="flex h-[340px] w-[40rem] flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
-        <p>Este jugador no está disponible.</p>
+        <p>{t("Este jugador no está disponible.")}</p>
         {backButton}
       </div>
     );
@@ -159,7 +160,7 @@ export function UserProfileMenuView({ targetUuid, myUuid, myUsername, backButton
           </div>
         ) : profile === null ? (
           <div className="h-full flex items-center justify-center text-center px-6">
-            <p className="text-sm text-muted-foreground">Este jugador todavía no tiene un perfil que mostrar.</p>
+            <p className="text-sm text-muted-foreground">{t("Este jugador todavía no tiene un perfil que mostrar.")}</p>
           </div>
         ) : (
           <UserProfileBody
@@ -233,25 +234,25 @@ function UserProfileBody({
 
           <div className="absolute top-2 right-2 z-10 flex items-center gap-1">
             {friendState === "friends" ? (
-              <HeaderButton onClick={onOpenChat} title="Abrir chat">
+              <HeaderButton onClick={onOpenChat} title={t("Abrir chat")}>
                 <MessageSquare className="h-3.5 w-3.5" />
               </HeaderButton>
             ) : (
               <HeaderButton
                 onClick={onAddFriend}
                 disabled={friendState === "sent" || sending}
-                title={friendState === "sent" ? "Solicitud enviada" : "Añadir amigo"}
+                title={friendState === "sent" ? t("Solicitud enviada") : t("Añadir amigo")}
               >
                 {sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserPlus className="h-3.5 w-3.5" />}
               </HeaderButton>
             )}
             <DropdownMenu modal={false}>
-              <Hint label="Opciones del perfil">
+              <Hint label={t("Opciones del perfil")}>
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
                     className="flex h-7 w-7 items-center justify-center rounded-md bg-black/50 backdrop-blur-sm text-gray-200 hover:bg-black/70 hover:text-white transition-colors"
-                    aria-label="Opciones del perfil"
+                    aria-label={t("Opciones del perfil")}
                   >
                     <MoreVertical className="h-3.5 w-3.5" />
                   </button>
@@ -260,16 +261,16 @@ function UserProfileBody({
               <DropdownMenuContent align="end" className="z-[60]">
                 <DropdownMenuItem onClick={onOpenFullPage}>
                   <ExternalLink className="mr-2 h-4 w-4" />
-                  Ver perfil completo
+                  {t("Ver perfil completo")}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={onReport}>
                   <Flag className="mr-2 h-4 w-4" />
-                  Reportar
+                  {t("Reportar")}
                 </DropdownMenuItem>
                 {friendState === "friends" && (
                   <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={onRemoveFriend}>
                     <UserMinus className="mr-2 h-4 w-4" />
-                    Eliminar amigo
+                    {t("Eliminar amigo")}
                   </DropdownMenuItem>
                 )}
               </DropdownMenuContent>
@@ -280,14 +281,14 @@ function UserProfileBody({
             <div className="pr-16 min-w-0">
               <h2 className="text-lg font-bold leading-tight truncate">{profile.username}</h2>
               <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1 min-h-[1rem]">
-                {profile.bio || (friendState === "sent" ? "Solicitud de amistad enviada" : "")}
+                {profile.bio || (friendState === "sent" ? t("Solicitud de amistad enviada") : "")}
               </p>
             </div>
             <div className="mt-2 flex items-center gap-3.5 text-[11px] text-gray-300">
-              <MiniStat icon={Clock} value={formatPlaytime(profile.totalPlaytimeMs)} title="Tiempo jugado" />
-              {!profile.hideInstances && <MiniStat icon={Gamepad2} value={String(totalInstances)} title="Instancias" />}
+              <MiniStat icon={Clock} value={formatPlaytime(profile.totalPlaytimeMs)} title={t("Tiempo jugado")} />
+              {!profile.hideInstances && <MiniStat icon={Gamepad2} value={String(totalInstances)} title={t("Instancias")} />}
               {!profile.hideFavorites && (
-                <MiniStat icon={Heart} value={String(profile.favorites?.length ?? 0)} title="Favoritas" />
+                <MiniStat icon={Heart} value={String(profile.favorites?.length ?? 0)} title={t("Favoritas")} />
               )}
             </div>
           </div>
@@ -298,7 +299,7 @@ function UserProfileBody({
         <div className="flex-1 flex flex-col items-center justify-center gap-2 rounded-md border border-transparent bg-gray-500/10 text-center px-6">
           <Lock className="h-5 w-5 text-muted-foreground" />
           <p className="text-xs text-muted-foreground">
-            {profile.username} solo comparte sus instancias y favoritos con sus amigos.
+            {t("{username} solo comparte sus instancias y favoritos con sus amigos.", { username: profile.username })}
           </p>
         </div>
       ) : (
@@ -320,12 +321,12 @@ function UserProfileBody({
 
           <div className="flex-1 min-h-0 overflow-y-auto space-y-1 pr-1">
             {tab !== "favorites" && profile.hideInstances ? (
-              <Empty text={`${profile.username} ha ocultado sus instancias.`} />
+              <Empty text={t("{username} ha ocultado sus instancias.", { username: profile.username })} />
             ) : tab === "favorites" && profile.hideFavorites ? (
-              <Empty text={`${profile.username} ha ocultado sus favoritos.`} />
+              <Empty text={t("{username} ha ocultado sus favoritos.", { username: profile.username })} />
             ) : tab === "online" ? (
               onlinePacks.length === 0 ? (
-                <Empty text="No tiene ninguna instancia online que puedas ver." />
+                <Empty text={t("No tiene ninguna instancia online que puedas ver.")} />
               ) : (
                 onlinePacks.map((pack) =>
                   pack.installed ? (
@@ -337,12 +338,12 @@ function UserProfileBody({
               )
             ) : tab === "private" ? (
               profile.privateInstances.length === 0 ? (
-                <Empty text="No tiene ninguna instancia privada destacada." />
+                <Empty text={t("No tiene ninguna instancia privada destacada.")} />
               ) : (
                 profile.privateInstances.map((i) => <PrivateInstanceRow key={i.id} instance={i} />)
               )
             ) : !profile.favorites || profile.favorites.length === 0 ? (
-              <Empty text="Aún no ha marcado ningún favorito." />
+              <Empty text={t("Aún no ha marcado ningún favorito.")} />
             ) : (
               profile.favorites.map((f) => (
                 <RowShell key={f.projectId}>
@@ -355,7 +356,7 @@ function UserProfileBody({
                     <Thumb url={f.iconUrl} fallback={f.title} />
                     <span className="flex-1 min-w-0 truncate text-xs font-semibold text-gray-100">{f.title}</span>
                   </a>
-                  <RowAction title={`Instalar ${f.title}`} onClick={() => setInstallFavorite(f)} variant="outline">
+                  <RowAction title={t("Instalar {title}", { title: f.title })} onClick={() => setInstallFavorite(f)} variant="outline">
                     <Download className="h-3.5 w-3.5" />
                   </RowAction>
                 </RowShell>
@@ -482,7 +483,7 @@ function OnlinePackInfo({ name, playtimeMs, extra }: { name: string; playtimeMs:
       <div className="text-xs font-semibold text-gray-100 truncate">{name}</div>
       <div className="flex items-center gap-1 text-[10px] text-muted-foreground truncate">
         <Clock className="h-2.5 w-2.5 shrink-0 text-accent" />
-        {playtimeMs ? formatPlaytime(playtimeMs) : "Sin partidas todavía"}
+        {playtimeMs ? formatPlaytime(playtimeMs) : t("Sin partidas todavía")}
         {extra && ` · ${extra}`}
       </div>
     </div>
@@ -513,9 +514,9 @@ function UninstalledOnlineRow({ pack, playerUuid }: { pack: Modpack; playerUuid:
     try {
       if (!(await installOnlineInstance(pack))) return; // cancelled in the groups picker
       setDone(true);
-      notify.success(`${pack.name} instalado correctamente.`);
+      notify.success(t("{name} instalado correctamente.", { name: pack.name }));
     } catch (e: any) {
-      toast.error(e?.message || "Error al instalar.");
+      toast.error(e?.message || t("Error al instalar."));
     } finally {
       setInstalling(false);
     }
@@ -524,8 +525,8 @@ function UninstalledOnlineRow({ pack, playerUuid }: { pack: Modpack; playerUuid:
   return (
     <RowShell>
       <Thumb url={pack.imageUrl} fallback={pack.name} />
-      <OnlinePackInfo name={pack.name} playtimeMs={playtimeMs} extra={done ? "Instalado" : undefined} />
-      <RowAction title="Instalar" onClick={handleInstall} disabled={installing || done} variant="outline">
+      <OnlinePackInfo name={pack.name} playtimeMs={playtimeMs} extra={done ? t("Instalado") : undefined} />
+      <RowAction title={t("Instalar")} onClick={handleInstall} disabled={installing || done} variant="outline">
         {installing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
       </RowAction>
     </RowShell>
@@ -542,10 +543,10 @@ function PrivateInstanceRow({ instance }: { instance: PublicInstanceSummary }) {
     try {
       const r = await installFromRecipe(instance.name, instance);
       setState("done");
-      notify.success(`${instance.name} creada — ${r.installedCount} de ${contentCount} elementos instalados.`);
+      notify.success(t("{name} creada — {installedCount} de {contentCount} elementos instalados.", { name: instance.name, installedCount: r.installedCount, contentCount }));
     } catch (e: any) {
       setState("idle");
-      toast.error(e?.message || "No se pudo crear la instancia.");
+      toast.error(e?.message || t("No se pudo crear la instancia."));
     }
   };
 
@@ -556,9 +557,9 @@ function PrivateInstanceRow({ instance }: { instance: PublicInstanceSummary }) {
         name={instance.name}
         minecraftVersion={instance.minecraftVersion}
         loaderType={instance.loaderType}
-        extra={state === "done" ? "Creada" : `${contentCount} elemento${contentCount === 1 ? "" : "s"}`}
+        extra={state === "done" ? t("Creada") : tn(contentCount, "{n} elemento", "{n} elementos")}
       />
-      <RowAction title="Descargar" onClick={handleDownload} disabled={state !== "idle"} variant="outline">
+      <RowAction title={t("Descargar")} onClick={handleDownload} disabled={state !== "idle"} variant="outline">
         {state === "installing" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
       </RowAction>
     </RowShell>

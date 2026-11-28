@@ -1,6 +1,7 @@
 import { parseRepo } from "@/services/github";
 import { SECRET_KEYS, getSecret, setSecret } from "@/lib/secure-store";
 
+import { t } from "@/i18n";
 /**
  * "Sources" = the GitHub repos online instances come from. There's no default
  * repo baked into the app: every creator configures their own in Ajustes
@@ -83,7 +84,7 @@ export function getGrantedSources(): GrantedSource[] {
 export function addGrantedSource(source: GrantedSource): void {
   const url = canonicalRepoUrl(source.repoUrl);
   const key = url && repoKey(url);
-  if (!url || !key) throw new Error("Repositorio no válido.");
+  if (!url || !key) throw new Error(t("Repositorio no válido."));
   const all = readGranted();
   const codes = Array.from(new Set([...(all[key]?.codes ?? []), ...(source.codes ?? [])]));
   all[key] = {

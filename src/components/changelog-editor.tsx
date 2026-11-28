@@ -6,6 +6,7 @@ import Image from "@tiptap/extension-image";
 import { Bold, Italic, Underline as UnderlineIcon, Heading2, List, ListOrdered, ImagePlus } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+import { t } from "@/i18n";
 interface ChangelogEditorProps {
   value: string;
   onChange: (html: string) => void;
@@ -75,46 +76,46 @@ export function ChangelogEditor({ value, onChange, disabled }: ChangelogEditorPr
           active={editor.isActive("bold")}
           onClick={() => editor.chain().focus().toggleBold().run()}
           icon={<Bold className="h-3.5 w-3.5" />}
-          label="Negrita"
+          label={t("Negrita")}
         />
         <ToolbarButton
           active={editor.isActive("italic")}
           onClick={() => editor.chain().focus().toggleItalic().run()}
           icon={<Italic className="h-3.5 w-3.5" />}
-          label="Cursiva"
+          label={t("Cursiva")}
         />
         <ToolbarButton
           active={editor.isActive("underline")}
           onClick={() => editor.chain().focus().toggleUnderline().run()}
           icon={<UnderlineIcon className="h-3.5 w-3.5" />}
-          label="Subrayado"
+          label={t("Subrayado")}
         />
         <ToolbarButton
           active={editor.isActive("heading", { level: 2 })}
           onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
           icon={<Heading2 className="h-3.5 w-3.5" />}
-          label="Título"
+          label={t("Título")}
         />
         <ToolbarButton
           active={editor.isActive("bulletList")}
           onClick={() => editor.chain().focus().toggleBulletList().run()}
           icon={<List className="h-3.5 w-3.5" />}
-          label="Lista"
+          label={t("Lista")}
         />
         <ToolbarButton
           active={editor.isActive("orderedList")}
           onClick={() => editor.chain().focus().toggleOrderedList().run()}
           icon={<ListOrdered className="h-3.5 w-3.5" />}
-          label="Lista numerada"
+          label={t("Lista numerada")}
         />
         <ToolbarButton
           active={false}
           onClick={() => {
-            const url = window.prompt("URL de la imagen");
+            const url = window.prompt(t("URL de la imagen"));
             if (url) editor.chain().focus().setImage({ src: url }).run();
           }}
           icon={<ImagePlus className="h-3.5 w-3.5" />}
-          label="Insertar imagen"
+          label={t("Insertar imagen")}
         />
       </div>
       <EditorContent editor={editor} />

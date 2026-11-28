@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 // Modrinth for the Explorar page (pages/explore.tsx): search across every
 // project type, a project's full page, its team, and creator profiles (users
 // and organizations). Public API, no key — same as services/modrinth.ts.
@@ -75,7 +76,7 @@ export async function exploreSearch(s: {
     limit: String(EXPLORE_PAGE_SIZE),
   });
   const res = await fetch(`${API}/search?${params}`);
-  if (!res.ok) throw new Error(`Modrinth respondió ${res.status}`);
+  if (!res.ok) throw new Error(t("Modrinth respondió {status}", { status: res.status }));
   const data = await res.json();
   return { total: data.total_hits ?? 0, hits: (data.hits ?? []).map(mapHit) };
 }
@@ -138,12 +139,12 @@ export async function exploreProject(idOrSlug: string): Promise<ExploreProject> 
   const hit = projectCache.get(idOrSlug);
   if (hit) return hit;
   const res = await fetch(`${API}/project/${encodeURIComponent(idOrSlug)}`);
-  if (!res.ok) throw new Error(res.status === 404 ? "Ese proyecto ya no existe en Modrinth." : `Modrinth respondió ${res.status}`);
+  if (!res.ok) throw new Error(res.status === 404 ? t("Ese proyecto ya no existe en Modrinth.") : t("Modrinth respondió {status}", { status: res.status }));
   const p = await res.json();
   const links: { label: string; url: string }[] = [];
   const add = (label: string, url?: string | null) => url && links.push({ label, url });
-  add("Web del proyecto", `https://modrinth.com/${p.project_type}/${p.slug}`);
-  add("Código fuente", p.source_url);
+  add(t("Web del proyecto"), `https://modrinth.com/${p.project_type}/${p.slug}`);
+  add(t("Código fuente"), p.source_url);
   add("Incidencias", p.issues_url);
   add("Wiki", p.wiki_url);
   add("Discord", p.discord_url);
@@ -342,4 +343,57 @@ export function formatCount(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1)} M`;
   if (n >= 1_000) return `${(n / 1_000).toFixed(n >= 10_000 ? 0 : 1)} k`;
   return String(n);
+}
+
+/**
+ * What's new for Explorar → Inicio: projects created in the last `days` days,
+ * the most followed first (plain "newest" is mostly empty test projects).
+ * Falls back to the newest ones if that comes back short.
+ */
+export async function exploreNew(type: ExploreType, limit: number, days = 60): Promise<ExploreHit[]> {
+  const since = Math.floor(Date.now() / 1000) - days * 86400;
+  const run = async (facets: string[][], index: ExploreSort) => {
+    const params = new URLSearchParams({ facets: JSON.stringify(facets), index, limit: String(limit) });
+    const res = await fetch(`${API}/search?${params}`);
+    if (!res.ok) throw new Error(t("Modrinth respondió {status}", { status: res.status }));
+    const data = await res.json();
+    return ((data.hits ?? []) as any[]).map(mapHit);
+  };
+  let hits: ExploreHit[] = [];
+  try {
+    hits = await run([[`project_type:${type}`], [`created_timestamp>=${since}`]], "follows");
+  } catch {
+    /* fall back below */
+  }
+  if (hits.length < Math.min(limit, 4)) hits = await run([[`project_type:${type}`]], "newest");
+  return hits;
+}
+
+/** The lists of Explorar → Inicio. */
+export type ExploreListKind =
+  /** Created in the last 60 days, most followed first. */
+  | "rising"
+  /** Most downloaded of all time. */
+  | "top"
+  /** Popular projects (50k+ downloads) with the most recent updates first. */
+  | "updated";
+
+export async function exploreList(
+  type: ExploreType,
+  kind: ExploreListKind,
+  limit: number,
+  filter?: { gameVersion?: string | null; loader?: string | null }
+): Promise<ExploreHit[]> {
+  if (kind === "rising" && !filter?.gameVersion && !filter?.loader) return exploreNew(type, limit);
+  const facets: string[][] = [[`project_type:${type}`]];
+  if (filter?.gameVersion) facets.push([`versions:${filter.gameVersion}`]);
+  if (filter?.loader && (type === "mod" || type === "modpack")) facets.push([`categories:${filter.loader}`]);
+  if (kind === "updated") facets.push(["downloads>=50000"]);
+  if (kind === "rising") facets.push([`created_timestamp>=${Math.floor(Date.now() / 1000) - 60 * 86400}`]);
+  const index: ExploreSort = kind === "top" ? "downloads" : kind === "updated" ? "updated" : "follows";
+  const params = new URLSearchParams({ facets: JSON.stringify(facets), index, limit: String(limit) });
+  const res = await fetch(`${API}/search?${params}`);
+  if (!res.ok) throw new Error(t("Modrinth respondió {status}", { status: res.status }));
+  const data = await res.json();
+  return ((data.hits ?? []) as any[]).map(mapHit);
 }

@@ -28,6 +28,7 @@ import { useHeaderOverlay } from "@/hooks/use-chat-heads";
 import { usePlayerHeadUrl } from "@/hooks/use-player-head";
 import { PlayerDecoratedIcon } from "@/components/icon-decoration";
 
+import { t, tr } from "@/i18n";
 // First-login walkthrough of the Hub, in chapters: private instances, your
 // character, chat & friends, and online instances (how they unlock). Steps
 // point at elements tagged data-tour="…"; things that may not be on screen
@@ -108,20 +109,20 @@ function ChatButtonSample() {
             2
           </span>
         </div>
-        <span className="text-[11px] text-muted-foreground">← el número rojo son mensajes sin leer</span>
+        <span className="text-[11px] text-muted-foreground">{t("← el número rojo son mensajes sin leer")}</span>
       </div>
     </SampleFrame>
   );
 }
 
 const SHARE_CATEGORIES: { icon: LucideIcon; label: string }[] = [
-  { icon: Package, label: "Mods" },
-  { icon: Sparkles, label: "Shaders" },
-  { icon: ImageIcon, label: "Texturas" },
-  { icon: Smile, label: "Emotes" },
-  { icon: Box, label: "Esquemas" },
-  { icon: Shirt, label: "Skins" },
-  { icon: Camera, label: "Capturas" },
+  { icon: Package, label: t("Mods") },
+  { icon: Sparkles, label: t("Shaders") },
+  { icon: ImageIcon, label: t("Texturas") },
+  { icon: Smile, label: t("Emotes") },
+  { icon: Box, label: t("Esquemas") },
+  { icon: Shirt, label: t("Skins") },
+  { icon: Camera, label: t("Capturas") },
 ];
 
 function ShareBarSample() {
@@ -143,7 +144,7 @@ function ShareBarSample() {
           <ServerIcon className="h-4 w-4" />
         </span>
         <span className="flex-1 h-8 rounded-md border border-white/10 bg-background/50 px-2 flex items-center text-xs text-muted-foreground">
-          Escribe un mensaje...
+          {t("Escribe un mensaje...")}
         </span>
         <span className="h-8 w-8 shrink-0 rounded-md bg-accent text-accent-foreground flex items-center justify-center">
           <Send className="h-4 w-4" />
@@ -163,7 +164,7 @@ function InviteSample() {
           <InstanceLogo invite={SAMPLE_INVITE} className="h-full w-full rounded-md" />
           <span className="absolute -top-1 -right-1 h-3 w-3 rounded-full bg-red-500 border-2 border-card" />
         </div>
-        <span className="text-[11px] text-muted-foreground">← la burbuja aparece junto al botón de chat</span>
+        <span className="text-[11px] text-muted-foreground">{t("← la burbuja aparece junto al botón de chat")}</span>
       </div>
       <div className="rounded-xl bg-card/95 border border-white/10 p-3">
         <div className="flex items-start gap-3">
@@ -175,10 +176,10 @@ function InviteSample() {
           </div>
           <div className="min-w-0">
             <p className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-              <Globe className="h-3 w-3" /> Invitación a instancia online
+              <Globe className="h-3 w-3" /> {t("Invitación a instancia online")}
             </p>
             <p className="mt-1 text-xs text-gray-200 leading-snug">
-              <span className="font-semibold text-white">Alex</span> te ha invitado a su instancia online{" "}
+              <span className="font-semibold text-white">{t("Alex")}</span> {t("te ha invitado a su instancia online")}
               <span className="font-bold" style={{ color: SAMPLE_INVITE.color }}>
                 {SAMPLE_INVITE.modpackName}
               </span>
@@ -187,10 +188,10 @@ function InviteSample() {
         </div>
         <div className="mt-3 flex gap-2">
           <span className="flex-1 h-7 rounded-lg border border-white/15 text-xs font-semibold text-gray-200 flex items-center justify-center">
-            Rechazar
+            {t("Rechazar")}
           </span>
           <span className="flex-1 h-7 rounded-lg bg-accent text-accent-foreground text-xs font-bold flex items-center justify-center gap-1">
-            <Check className="h-3.5 w-3.5" /> Aceptar
+            <Check className="h-3.5 w-3.5" /> {t("Aceptar")}
           </span>
         </div>
       </div>
@@ -212,7 +213,7 @@ function WelcomeSample() {
       </PlayerDecoratedIcon>
       <div className="min-w-0">
         <p className="text-sm font-semibold text-white truncate">{username}</p>
-        <p className="text-[11px] text-muted-foreground">Sesión iniciada con tu cuenta de Minecraft</p>
+        <p className="text-[11px] text-muted-foreground">{t("Sesión iniciada con tu cuenta de Minecraft")}</p>
       </div>
     </div>
   );
@@ -227,11 +228,11 @@ export interface Chapter {
   intro?: boolean;
 }
 
-export const CH_START: Chapter = { label: "Bienvenida", icon: Sparkles, intro: true };
-const CH_INSTANCES: Chapter = { label: "Tus instancias", icon: LayoutGrid };
-const CH_CHARACTER: Chapter = { label: "Tu personaje", icon: Shirt };
-const CH_CHAT: Chapter = { label: "Chat y amigos", icon: MessagesSquare };
-const CH_ONLINE: Chapter = { label: "Instancias online", icon: Globe };
+export const CH_START: Chapter = { label: t("Bienvenida"), icon: Sparkles, intro: true };
+const CH_INSTANCES: Chapter = { label: t("Tus instancias"), icon: LayoutGrid };
+const CH_CHARACTER: Chapter = { label: t("Tu personaje"), icon: Shirt };
+const CH_CHAT: Chapter = { label: t("Chat y amigos"), icon: MessagesSquare };
+const CH_ONLINE: Chapter = { label: t("Instancias online"), icon: Globe };
 
 export interface TourStep {
   chapter: Chapter;
@@ -255,26 +256,25 @@ export const b = (text: string) => <b className="text-white font-semibold">{text
 const STEPS: TourStep[] = [
   {
     chapter: CH_START,
-    title: "¡Bienvenido a ALaunchi!",
-    body: "Te enseñamos lo básico en un par de minutos para que no te pierdas: tus instancias, tu personaje, el chat con tus amigos y las instancias online.",
+    title: t("¡Bienvenido a ALaunchi!"),
+    body: t("Te enseñamos lo básico en un par de minutos para que no te pierdas: tus instancias, tu personaje, el chat con tus amigos y las instancias online."),
     sample: <WelcomeSample />,
     enter: closeMenu,
   },
   {
     chapter: CH_INSTANCES,
     target: "hub-instances",
-    title: "Tus instancias privadas",
-    body: "Aquí aparecen las instancias que creas tú. Cada una tiene su versión de Minecraft, sus mods y su propia Java. Solo las ves tú.",
+    title: t("Tus instancias privadas"),
+    body: t("Aquí aparecen las instancias que creas tú. Cada una tiene su versión de Minecraft, sus mods y su propia Java. Solo las ves tú."),
     enter: closeMenu,
   },
   {
     chapter: CH_INSTANCES,
     target: "hub-new-instance",
-    title: "Crea tu primera instancia",
+    title: t("Crea tu primera instancia"),
     body: (
       <>
-        Con {b("Nueva instancia")} eliges la versión y el modloader (Forge, NeoForge o Fabric). Con los botones de al lado
-        también puedes traer modpacks de Modrinth o importarlos de CurseForge.
+        {tr("Con {b} eliges la versión y el modloader (Forge, NeoForge o Fabric). Con los botones de al lado también puedes traer modpacks de Modrinth o importarlos de CurseForge.", { b: b(t("Nueva instancia")) })}
       </>
     ),
     enter: closeMenu,
@@ -282,18 +282,17 @@ const STEPS: TourStep[] = [
   {
     chapter: CH_CHARACTER,
     target: "account-button",
-    title: "Tu menú",
-    body: "Pulsando en tu nombre se abre tu menú: perfil, amigos, instancias online, servers, biblioteca y configuración.",
+    title: t("Tu menú"),
+    body: t("Pulsando en tu nombre se abre tu menú: perfil, amigos, instancias online, servers, biblioteca y configuración."),
     enter: closeMenu,
   },
   {
     chapter: CH_CHARACTER,
     target: "account-customize",
-    title: "Personaliza tu personaje",
+    title: t("Personaliza tu personaje"),
     body: (
       <>
-        En {b("Personalizar")} cambias tu skin y tu capa (se aplican a tu cuenta de Minecraft de verdad) y guardas skins
-        en tu biblioteca. En {b("Perfil")} puedes poner banner, biografía y decoraciones.
+        {tr("En {b} cambias tu skin y tu capa (se aplican a tu cuenta de Minecraft de verdad) y guardas skins en tu biblioteca. En {b2} puedes poner banner, biografía y decoraciones.", { b: b("Personalizar"), b2: b("Perfil") })}
       </>
     ),
     enter: openMenu,
@@ -301,12 +300,10 @@ const STEPS: TourStep[] = [
   {
     chapter: CH_CHAT,
     target: "presence-button",
-    title: "Actividad",
+    title: t("Actividad"),
     body: (
       <>
-        Aquí tienes tus notificaciones (solicitudes de amistad, invitaciones a instancias, instancias que fallan) y qué
-        están haciendo tus amigos. {b("Pulsa el nombre de un amigo")} para abrir su chat. También puedes hacerlo desde
-        tu menú → Amigos.
+        {tr("Aquí tienes tus notificaciones (solicitudes de amistad, invitaciones a instancias, instancias que fallan) y qué están haciendo tus amigos. {b} para abrir su chat. También puedes hacerlo desde tu menú → Amigos.", { b: b(t("Pulsa el nombre de un amigo")) })}
       </>
     ),
     enter: closeMenu,
@@ -314,19 +311,17 @@ const STEPS: TourStep[] = [
   {
     chapter: CH_CHAT,
     target: "presence-button",
-    title: "Todos tus chats, en un botón",
-    body: "El botón de chat está en esta barra, a la izquierda junto a tu nombre. Dentro tienes todas tus conversaciones y un buscador para empezar una nueva.",
+    title: t("Todos tus chats, en un botón"),
+    body: t("El botón de chat está en esta barra, a la izquierda junto a tu nombre. Dentro tienes todas tus conversaciones y un buscador para empezar una nueva."),
     sample: <ChatButtonSample />,
     enter: closeMenu,
   },
   {
     chapter: CH_CHAT,
-    title: "Comparte contenido",
+    title: t("Comparte contenido"),
     body: (
       <>
-        Dentro de un chat, el {b("clip")} envía mods, shaders, texturas, skins, capturas y más; tu amigo lo instala con un
-        botón. El {b("icono de server")} comparte uno de tus servers. Las instancias se comparten desde su menú en Mis
-        instancias.
+        {tr("Dentro de un chat, el {b} envía mods, shaders, texturas, skins, capturas y más; tu amigo lo instala con un botón. El {b2} comparte uno de tus servers. Las instancias se comparten desde su menú en Mis instancias.", { b: b("clip"), b2: b(t("icono de server")) })}
       </>
     ),
     sample: <ShareBarSample />,
@@ -335,22 +330,21 @@ const STEPS: TourStep[] = [
   {
     chapter: CH_ONLINE,
     target: "account-online",
-    title: "Instancias online",
+    title: t("Instancias online"),
     body: (
       <>
-        Son los modpacks que publica un admin para jugar todos juntos. Están {b("bloqueadas")} hasta que te den acceso:
-        canjea un código en {b("Instancias online → Canjear código")}, o acepta una invitación.
+        {tr("Son los modpacks que publica un admin para jugar todos juntos. Están {b} hasta que te den acceso: canjea un código en {b2}, o acepta una invitación.", { b: b("bloqueadas"), b2: b(t("Instancias online → Canjear código")) })}
       </>
     ),
     enter: openMenu,
   },
   {
     chapter: CH_ONLINE,
-    title: "Así llega una invitación",
+    title: t("Así llega una invitación"),
     body: (
       <>
-        Cuando un amigo te invita a una instancia online, te aparece una burbuja junto al botón de chat. Ábrela y pulsa{" "}
-        {b("Aceptar")}: la instancia se desbloquea al momento.
+        {t("Cuando un amigo te invita a una instancia online, te aparece una burbuja junto al botón de chat. Ábrela y pulsa")}
+        {tr("{b}: la instancia se desbloquea al momento.", { b: b("Aceptar") })}
       </>
     ),
     sample: <InviteSample />,
@@ -359,14 +353,14 @@ const STEPS: TourStep[] = [
   {
     chapter: CH_ONLINE,
     target: "titlebar-carousel",
-    title: "Se desbloquea el carrusel",
-    body: "En cuanto tengas tu primera instancia online, aquí arriba aparecerá el botón para ir al carrusel, donde las instalas y juegas con un clic.",
+    title: t("Se desbloquea el carrusel"),
+    body: t("En cuanto tengas tu primera instancia online, aquí arriba aparecerá el botón para ir al carrusel, donde las instalas y juegas con un clic."),
     enter: closeMenu,
   },
   {
     chapter: CH_START,
-    title: "¡Listo!",
-    body: "Ya sabes lo básico. Si en algún momento quieres repasarlo, tienes este tour en Configuración → Personalización → Tutorial.",
+    title: t("¡Listo!"),
+    body: t("Ya sabes lo básico. Si en algún momento quieres repasarlo, tienes este tour en Configuración → Personalización → Tutorial."),
     enter: closeMenu,
   },
 ];
@@ -561,23 +555,23 @@ export function TourRunner({
             ) : (
               !isLast && skippable && (
                 <button type="button" onClick={finish} className="text-xs text-muted-foreground hover:text-white transition-colors">
-                  Saltar tutorial
+                  {t("Saltar tutorial")}
                 </button>
               )
             )}
             <div className="ml-auto flex gap-2">
               {currentChapterIndex >= 0 && skippable && (
                 <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-white" onClick={finish}>
-                  Saltar
+                  {t("Saltar")}
                 </Button>
               )}
               {step > 0 && !isLast && (
                 <Button variant="outline" size="sm" className="border-white/10" onClick={back}>
-                  Atrás
+                  {t("Atrás")}
                 </Button>
               )}
               <Button size="sm" onClick={next}>
-                {step === 0 ? "Empezar" : isLast ? "Terminar" : "Siguiente"}
+                {step === 0 ? t("Empezar") : isLast ? t("Terminar") : t("Siguiente")}
               </Button>
             </div>
           </div>

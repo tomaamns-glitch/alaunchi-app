@@ -1,6 +1,7 @@
 import { ref, get, update, onValue, off, type Unsubscribe } from "firebase/database";
 import { rtdb } from "@/lib/firebase";
 
+import { t } from "@/i18n";
 /**
  * Blocking another player (chat header → ⋮ → Bloquear).
  *
@@ -17,7 +18,7 @@ import { rtdb } from "@/lib/firebase";
 
 export class BlockedChatError extends Error {
   constructor() {
-    super("No podéis enviaros mensajes: hay un bloqueo entre vosotros.");
+    super(t("No podéis enviaros mensajes: hay un bloqueo entre vosotros."));
     this.name = "BlockedChatError";
   }
 }

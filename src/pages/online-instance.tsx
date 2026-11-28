@@ -23,6 +23,7 @@ import type { ChatMode } from "@/lib/instance-context";
 import { FooterPanelButton } from "@/components/footer-panel-button";
 import { useOnlinePanels, useWideLayout } from "@/lib/online-panels";
 
+import { t } from "@/i18n";
 /**
  * An online instance opened from Inicio's drawer view (/online/:id): a header
  * card (banner as background, Play on the right) and below it Participantes +
@@ -99,7 +100,7 @@ export default function OnlineInstance() {
   if (!pack) {
     return (
       <div className="h-full flex items-center justify-center text-sm text-muted-foreground">
-        Esta instancia ya no está disponible.
+        {t("Esta instancia ya no está disponible.")}
       </div>
     );
   }
@@ -180,20 +181,20 @@ export default function OnlineInstance() {
                     {pack.loaderType !== "vanilla" && <LoaderIcon loader={pack.loaderType} className="h-3.5 w-3.5" />}
                     {pack.loaderType}
                   </Badge>
-                  {pack.fileCount > 0 && <Badge variant="outline">{pack.fileCount} archivos</Badge>}
-                  {pack.totalSizeMb > 0 && <Badge variant="outline">{pack.totalSizeMb} MB</Badge>}
+                  {pack.fileCount > 0 && <Badge variant="outline">{t("{fileCount} archivos", { fileCount: pack.fileCount })}</Badge>}
+                  {pack.totalSizeMb > 0 && <Badge variant="outline">{t("{totalSizeMb} MB", { totalSizeMb: pack.totalSizeMb })}</Badge>}
                   {pack.outOfNetwork ? (
                     <Badge variant="outline" className="gap-1 bg-destructive/15 text-destructive border-destructive/30">
-                      <AlertTriangle className="h-3 w-3" /> Fuera de red
+                      <AlertTriangle className="h-3 w-3" /> {t("Fuera de red")}
                     </Badge>
                   ) : pack.updateAvailable ? (
                     <Badge variant="outline" className="gap-1 bg-amber-500/15 text-amber-400 border-amber-500/30">
-                      <ArrowUpCircle className="h-3 w-3" /> Actualización disponible
+                      <ArrowUpCircle className="h-3 w-3" /> {t("Actualización disponible")}
                     </Badge>
                   ) : (
                     pack.installed && (
                       <Badge variant="outline" className="bg-accent/15 text-accent border-accent/30">
-                        Instalada{pack.installedVersion ? ` · ${pack.installedVersion}v` : ""}
+                        {(pack.installedVersion ? t("Instalada · {version}v", { version: pack.installedVersion }) : t("Instalada"))}
                       </Badge>
                     )
                   )}
@@ -247,7 +248,7 @@ export default function OnlineInstance() {
                 />
               ) : (
                 <aside className="h-full flex items-center justify-center rounded-md border border-transparent bg-gray-500/10 backdrop-blur-md p-6 text-center text-xs text-muted-foreground">
-                  Esta instancia ya no tiene chat de grupo.
+                  {t("Esta instancia ya no tiene chat de grupo.")}
                 </aside>
               )}
             </div>
@@ -279,10 +280,10 @@ export default function OnlineInstance() {
           {/* Narrow window: the side columns are hidden, they open from here. */}
           {!wide && (
             <>
-              <FooterPanelButton icon={Sparkles} label="Novedades" iconOnly>
+              <FooterPanelButton icon={Sparkles} label={t("Novedades")} iconOnly>
                 {changelogPanel("min-h-0")}
               </FooterPanelButton>
-              <FooterPanelButton icon={Users} label="Participantes" iconOnly>
+              <FooterPanelButton icon={Users} label={t("Participantes")} iconOnly>
                 {membersPanel("min-h-0")}
               </FooterPanelButton>
             </>

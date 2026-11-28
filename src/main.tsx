@@ -1,19 +1,6 @@
-import { createRoot } from "react-dom/client";
-import App from "./App";
-import "./index.css";
-import { initErrorReporter } from "./services/error-reporter";
-import { initPresenceSync } from "./services/presence-sync";
-import { initSecureStore } from "./lib/secure-store";
-import { initTheme } from "./lib/theme";
-import { initGlass } from "./lib/glass";
+import { initI18n } from "./i18n";
 
-initTheme();
-initGlass();
-initErrorReporter();
-initPresenceSync();
-
-// Tokens (GitHub sources) are read synchronously all over the app — load the
-// encrypted store before the first render so nothing sees them as missing.
-initSecureStore().finally(() => {
-  createRoot(document.getElementById("root")!).render(<App />);
-});
+// The language goes first: every module of the app may call t() as soon as it's
+// imported (module-level labels included), so the dictionary has to be loaded
+// before any of them is. See src/i18n/index.ts.
+initI18n().finally(() => import("./bootstrap"));
