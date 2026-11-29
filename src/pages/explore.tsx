@@ -4,26 +4,44 @@ import { motion } from "framer-motion";
 import { formatDistanceToNow, format } from "date-fns";
 import { toast, notify } from "@/lib/toast";
 import {
+  ArrowDownWideNarrow,
   Building2,
   Calendar,
   Compass,
   Check,
   Download,
   ExternalLink,
-  Heart,
   FileText,
+  Gamepad2,
   History,
   Image as ImageIcon,
   Layers,
   Loader2,
   Search,
+  Tag,
   User,
   Users,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { BackButton, CurseForgeBrandLogo, ExploreTabBar, FilterSelect, ModrinthLogo, SideBlock } from "@/components/explore-ui";
+import {
+  BackButton,
+  CurseForgeBrandLogo,
+  ExploreTabBar,
+  FilterDivider,
+  FilterSelect,
+  ModrinthLogo,
+  ResetFilters,
+  ExploreCard,
+  ResultCount,
+  ResultsLayout,
+  SideBlock,
+  ViewToggle,
+  useExploreView,
+} from "@/components/explore-ui";
+import { LoaderIcon } from "@/components/loader-icon";
+import { InstallToInstanceDialog } from "@/components/install-to-instance-dialog";
+import { categoryIcon, categoryLabel, sortCategoriesByLabel } from "@/lib/content-categories";
 import { CfProjectView, CurseForgeExplore } from "@/components/explore-curseforge";
 import { ExploreHome } from "@/components/explore-home";
 import { AllSearchView } from "@/components/explore-all";
@@ -32,8 +50,6 @@ import { ProjectIcon } from "@/components/admin-modrinth-browser";
 import { ModpackDetail, FilterSelect as VersionFilterSelect, LOADER_LABEL, compareMcVersionsDesc } from "@/components/modrinth-modpacks-dialog";
 import { ModrinthSummary } from "@/components/modrinth-summary";
 import { ImageLightbox, listNav } from "@/components/image-lightbox";
-import { useCustomInstances } from "@/hooks/use-custom-instances";
-import { useModpacks } from "@/hooks/use-modpacks";
 import { downloadInstanceFile, listInstanceFiles } from "@/services/electron";
 import { identifyModrinthFiles, getProjectDetail, type ModrinthProjectDetail } from "@/services/modrinth";
 import type { Modpack } from "@/services/github";
@@ -57,7 +73,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useTranslatedText } from "@/hooks/use-translated-text";
 
-import { t, tn, dateLocale } from "@/i18n";
+import { t, tn, tr, dateLocale, localeTag } from "@/i18n";
 /**
  * Explorar (Hub → Explorar), in two branches picked at the top: Modrinth and
  * CurseForge. Modrinth: modpacks, mods, shaders, resource packs and data packs
@@ -326,6 +342,7 @@ function SearchView({
   onOpenProject: (hit: ExploreHit) => void;
   onOpenCreator: (handle: string, prefer: "user" | "organization") => void;
 }) {
+  const [view, setView] = useExploreView();
   const [sort, setSort] = useState<ExploreSort>("downloads");
   const [gameVersion, setGameVersion] = useState<string>("any");
   const [loader, setLoader] = useState<string>("any");
@@ -387,22 +404,61 @@ function SearchView({
         <ExploreTabBar tabs={TABS} value={tab} onChange={onTab} />
         {tab !== "creators" && (
           <div className="flex items-center gap-2 flex-wrap">
-            <FilterSelect value={sort} onChange={(v) => setSort(v as ExploreSort)} options={SORTS.map((s) => ({ id: s.id, label: s.label }))} />
             <FilterSelect
+              icon={ArrowDownWideNarrow}
+              label={t("Orden")}
+              anyId={null}
+              value={sort}
+              onChange={(v) => setSort(v as ExploreSort)}
+              options={SORTS.map((s) => ({ id: s.id, label: s.label }))}
+            />
+            <FilterDivider />
+            <FilterSelect
+              icon={Gamepad2}
+              label={t("Versión")}
               value={gameVersion}
               onChange={setGameVersion}
               options={[{ id: "any", label: t("Cualquier versión") }, ...versions.slice(0, 60).map((v) => ({ id: v, label: v }))]}
             />
-            {(tab === "mod" || tab === "modpack") && <FilterSelect value={loader} onChange={setLoader} options={LOADERS} />}
-            {categories.length > 0 && (
+            {(tab === "mod" || tab === "modpack") && (
               <FilterSelect
-                value={category}
-                onChange={setCategory}
-                options={[{ id: "any", label: t("Todas las categorías") }, ...categories.map((c) => ({ id: c, label: c }))]}
-                capitalize
+                icon={Layers}
+                label={t("Loader")}
+                value={loader}
+                onChange={setLoader}
+                options={LOADERS}
+                optionIcon={(id) => <LoaderIcon loader={id} className="h-3.5 w-3.5" />}
               />
             )}
-            {total > 0 && <span className="ml-auto text-[11px] text-muted-foreground">{t("{total} resultados", { total: formatCount(total) })}</span>}
+            {categories.length > 0 && (
+              <FilterSelect
+                icon={Tag}
+                label={t("Categoría")}
+                value={category}
+                onChange={setCategory}
+                options={[
+                  { id: "any", label: t("Todas las categorías") },
+                  ...sortCategoriesByLabel(categories, localeTag()).map((c) => ({ id: c, label: categoryLabel(c) })),
+                ]}
+                optionIcon={(id) => {
+                  const Icon = categoryIcon(id);
+                  return <Icon className="h-3.5 w-3.5 text-accent" />;
+                }}
+              />
+            )}
+            {(gameVersion !== "any" || loader !== "any" || category !== "any") && (
+              <ResetFilters
+                onReset={() => {
+                  setGameVersion("any");
+                  setLoader("any");
+                  setCategory("any");
+                }}
+              />
+            )}
+            <div className="ml-auto flex items-center gap-2">
+              {total > 0 && <ResultCount total={formatCount(total)} />}
+              <ViewToggle value={view} onChange={setView} />
+            </div>
           </div>
         )}
       </div>
@@ -419,11 +475,11 @@ function SearchView({
         <p className="p-8 text-center text-sm text-muted-foreground">{t("Nada coincide con esa búsqueda.")}</p>
       ) : (
         <div className="p-4">
-          <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))" }}>
+          <ResultsLayout view={view}>
             {hits.map((h) => (
               <HitCard key={h.projectId} hit={h} onOpen={() => onOpenProject(h)} onOpenCreator={() => onOpenCreator(h.author, "user")} />
             ))}
-          </div>
+          </ResultsLayout>
           {hits.length < total && (
             <div className="flex justify-center pt-4">
               <Button variant="ghost" size="sm" disabled={loading} onClick={() => load(hits.length)} className="gap-1.5">
@@ -439,39 +495,35 @@ function SearchView({
 
 function HitCard({ hit, onOpen, onOpenCreator }: { hit: ExploreHit; onOpen: () => void; onOpenCreator: () => void }) {
   const description = useTranslatedText(hit.description);
+  const [view] = useExploreView();
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={onOpen}
-      onKeyDown={(e) => e.key === "Enter" && onOpen()}
-      className="group flex gap-3 rounded-md bg-white/[0.04] p-3 text-left hover:bg-white/[0.08] transition-colors cursor-pointer"
-    >
-      <ProjectIcon url={hit.iconUrl} title={hit.title} className="h-16 w-16 rounded-md shrink-0" />
-      <div className="min-w-0 flex-1">
-        <p className="font-semibold text-sm text-white truncate group-hover:text-accent transition-colors">{hit.title}</p>
+    <ExploreCard
+      view={view}
+      onOpen={onOpen}
+      iconUrl={hit.iconUrl}
+      title={hit.title}
+      description={description}
+      loaders={hit.loaders}
+      downloads={hit.downloads}
+      author={
         <button
           type="button"
           onClick={(e) => {
             e.stopPropagation();
             onOpenCreator();
           }}
-          className="text-[11px] text-muted-foreground hover:text-accent hover:underline truncate max-w-full text-left"
+          className="group/author truncate max-w-full text-left"
         >
-          {t("de {author}", { author: hit.author })}
+          {tr("de {author}", {
+            author: (
+              <span className="text-gray-300 underline decoration-accent/60 underline-offset-2 group-hover/author:text-accent group-hover/author:decoration-accent transition-colors">
+                {hit.author}
+              </span>
+            ),
+          })}
         </button>
-        <p className="mt-1 text-xs text-gray-300 line-clamp-2">{description}</p>
-        <div className="mt-1.5 flex items-center gap-3 text-[11px] text-muted-foreground">
-          <span className="flex items-center gap-1">
-            <Download className="h-3 w-3" /> {formatCount(hit.downloads)}
-          </span>
-          <span className="flex items-center gap-1">
-            <Heart className="h-3 w-3" /> {formatCount(hit.follows)}
-          </span>
-          {hit.loaders.length > 0 && <span className="capitalize truncate">{hit.loaders.join(", ")}</span>}
-        </div>
-      </div>
-    </div>
+      }
+    />
   );
 }
 
@@ -723,34 +775,13 @@ function ContentProjectView({
   }, [filteredVersions, versionId]);
   const chosen = versions?.find((v) => v.versionId === versionId) ?? null;
 
-  // Installed instances where this could go. With a version chosen, it has to fit
-  // that version; mods need a matching loader; locked instances are left out.
-  const custom = useCustomInstances((s) => s.instances);
-  const loadInstances = useCustomInstances((s) => s.loadInstances);
-  const online = useModpacks((s) => s.modpacks);
-  useEffect(() => {
-    if (custom.length === 0) loadInstances();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const candidates = useMemo(() => {
-    const loaders = chosen ? chosen.loaders : project.loaders;
-    const games = chosen ? chosen.gameVersions : project.gameVersions;
-    const all: Modpack[] = [...custom, ...online.filter((p) => p.installed && !p.lockContent)];
-    return all.filter((p) => {
-      if (isMod && (!p.loaderType || p.loaderType === "vanilla" || !loaders.includes(p.loaderType))) return false;
-      return games.length === 0 || games.includes(p.minecraftVersion);
-    });
-  }, [custom, online, project, chosen, isMod]);
-  const [target, setTarget] = useState("");
-  useEffect(() => {
-    if (!candidates.some((c) => c.id === target)) setTarget(candidates[0]?.id ?? "");
-  }, [candidates, target]);
-  const [busy, setBusy] = useState(false);
+  // Instalar (top right) opens the list of instances; with a version chosen in Versiones,
+  // that one is what fits (and gets installed).
+  const [installOpen, setInstallOpen] = useState(false);
 
-  const install = async () => {
-    const inst = candidates.find((c) => c.id === target);
-    if (!inst || !folder) return;
-    setBusy(true);
+  /** Installs into one instance; true when it's there afterwards. */
+  const install = async (inst: Modpack): Promise<boolean> => {
+    if (!folder) return false;
     try {
       const loader = isMod ? inst.loaderType : null;
       const main = chosen ?? (await exploreVersions(project.id, { loader, gameVersion: inst.minecraftVersion }))[0];
@@ -761,7 +792,7 @@ function ContentProjectView({
       const present = new Set([...matches.values()].map((m) => m.projectId));
       if (present.has(project.id)) {
         notify.info(t("{title} ya está instalado en {name}.", { title: project.title, name: inst.name }));
-        return;
+        return true;
       }
       await downloadInstanceFile(inst.id, `${folder}/${main.filename}`, main.url, main.sha1 || undefined);
       let deps = 0;
@@ -776,10 +807,10 @@ function ContentProjectView({
         }
       }
       notify.success((deps ? tn(deps, "{title} instalado en {name} (+{n} dependencia).", "{title} instalado en {name} (+{n} dependencias).", { title: project.title, name: inst.name }) : t("{title} instalado en {name}.", { title: project.title, name: inst.name })));
+      return true;
     } catch (e: any) {
       toast.error(e?.message || t("No se pudo instalar."));
-    } finally {
-      setBusy(false);
+      return false;
     }
   };
 
@@ -829,6 +860,20 @@ function ContentProjectView({
               {project.loaders.length > 0 && <span className="text-[10px] text-muted-foreground capitalize">{project.loaders.join(" · ")}</span>}
             </div>
           </div>
+          {folder ? (
+            <Button onClick={() => setInstallOpen(true)} className="shrink-0 h-10 px-5 gap-2 bg-accent hover:bg-accent/90 text-accent-foreground font-bold shadow-lg">
+              <Download className="h-4 w-4" />
+              {t("Instalar")}
+            </Button>
+          ) : (
+            // Data packs go inside each world: no instance to install them into.
+            <Button asChild variant="outline" className="shrink-0 h-10 gap-2 border-white/15 bg-white/[0.04]" title={t("Los data packs se instalan dentro de cada mundo.")}>
+              <a href={`https://modrinth.com/${project.projectType}/${project.slug}`} target="_blank" rel="noreferrer">
+                <ExternalLink className="h-4 w-4" />
+                {t("Descárgalo en Modrinth")}
+              </a>
+            </Button>
+          )}
         </div>
       </div>
 
@@ -1004,55 +1049,30 @@ function ContentProjectView({
           ))}
       </div>
 
-      {/* Install bar. */}
-      <div className="px-5 py-3 border-t border-white/5 flex items-center gap-3 shrink-0">
-        {!folder ? (
-          <p className="text-xs text-muted-foreground">
-            {t("Los data packs se instalan dentro de cada mundo.")}
-            <a href={`https://modrinth.com/${project.projectType}/${project.slug}`} target="_blank" rel="noreferrer" className="text-accent hover:underline">
-              {t("Descárgalo en Modrinth")}
-            </a>
-            .
-          </p>
-        ) : (
-          <>
-            <p className="min-w-0 flex-1 text-xs text-muted-foreground truncate">
-              {candidates.length === 0
-                ? isMod
-                  ? t("Ninguna de tus instancias tiene un loader y una versión compatibles.")
-                  : t("Ninguna de tus instancias tiene una versión compatible.")
-                : chosen
-                  ? t("Versión {versionNumber}", { versionNumber: chosen.versionNumber })
-                  : t("Se instala la última versión compatible")}
-              {chosen && (
+      {folder && (
+        <InstallToInstanceDialog
+          open={installOpen}
+          onOpenChange={setInstallOpen}
+          title={project.title}
+          iconUrl={project.iconUrl}
+          isMod={isMod}
+          loaders={chosen ? chosen.loaders : project.loaders}
+          gameVersions={chosen ? chosen.gameVersions : project.gameVersions}
+          note={
+            chosen ? (
+              <>
+                {t("Versión {versionNumber}", { versionNumber: chosen.versionNumber })}
                 <button type="button" onClick={() => setVersionId(null)} className="ml-2 text-accent hover:underline">
                   {t("Quitar")}
                 </button>
-              )}
-            </p>
-            {candidates.length > 0 && (
-              <>
-                <Select value={target} onValueChange={setTarget}>
-                  <SelectTrigger className="h-9 w-56 border-transparent bg-white/[0.06] text-xs focus:ring-0">
-                    <SelectValue placeholder={t("Elige una instancia")} />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-72">
-                    {candidates.map((c) => (
-                      <SelectItem key={c.id} value={c.id} className="text-xs">
-                        {c.name} · {c.minecraftVersion}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Button onClick={install} disabled={busy || !target} className="bg-accent hover:bg-accent/90 text-accent-foreground font-bold">
-                  {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
-                  {busy ? t("Instalando...") : t("Instalar")}
-                </Button>
               </>
-            )}
-          </>
-        )}
-      </div>
+            ) : (
+              t("Se instala la última versión compatible con cada instancia.")
+            )
+          }
+          onInstall={install}
+        />
+      )}
       <ImageLightbox
         image={lightboxImage}
         nav={listNav(
@@ -1079,6 +1099,7 @@ function CreatorView({
   onBack: () => void;
   onOpenProject: (hit: ExploreHit) => void;
 }) {
+  const [view] = useExploreView();
   const [creator, setCreator] = useState<ExploreCreator | null | undefined>(undefined);
   const [filter, setFilter] = useState<ExploreType | "all">("all");
   useEffect(() => {
@@ -1154,11 +1175,11 @@ function CreatorView({
             ))}
           </div>
         )}
-        <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))" }}>
+        <ResultsLayout view={view}>
           {shown.map((p) => (
             <HitCard key={p.projectId} hit={{ ...p, author: creator.name }} onOpen={() => onOpenProject(p)} onOpenCreator={() => {}} />
           ))}
-        </div>
+        </ResultsLayout>
         {shown.length === 0 && <p className="text-sm text-muted-foreground">{t("Sin proyectos públicos.")}</p>}
       </div>
     </div>

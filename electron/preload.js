@@ -42,6 +42,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
   // Diagnóstico de crasheos (electron/crash-diagnosis.js)
   diagnoseCrash: (args) => ipcRenderer.invoke("crash:diagnose", args),
   applyCrashFix: (args) => ipcRenderer.invoke("crash:apply-fix", args),
+  getDeclaredModDeps: (args) => ipcRenderer.invoke("mods:declared-deps", args),
+  translateGoogle: (args) => ipcRenderer.invoke("translate:google", args),
   onCrashDiagnoseProgress: (callback) => {
     const handler = (_, data) => callback(data);
     ipcRenderer.on("crash:diagnose-progress", handler);

@@ -44,6 +44,13 @@ const ENVIRONMENT: Record<string, { side: Side; label: string; detail: string }>
     label: t("Cliente o servidor"),
     detail: t("Funciona en tu juego, en el servidor o en los dos."),
   },
+  // CurseForge only tags a file "Client" and/or "Server": with both, it runs on either side,
+  // without saying whether multiplayer needs it on both.
+  cf_client_and_server: {
+    side: "both",
+    label: t("Cliente y servidor"),
+    detail: t("Va en tu juego y en el servidor."),
+  },
   singleplayer_only: {
     side: "singleplayer",
     label: t("Solo un jugador"),
@@ -88,8 +95,8 @@ const SIDE_ICON: Record<Side, typeof Monitor> = {
   either: Network,
 };
 
-/** Small chip: where the mod runs. Nothing when Modrinth doesn't know. */
-export function ModSideBadge({ environment }: { environment: string[] }) {
+/** Small chip: where the mod runs. Nothing when Modrinth (or CurseForge) doesn't know. */
+export function ModSideBadge({ environment, source = "modrinth" }: { environment: string[]; source?: "modrinth" | "curseforge" }) {
   const known = Array.from(new Set(environment)).filter((e) => ENVIRONMENT[e]);
   if (known.length === 0) return null;
   // Several values (one per group of versions): one icon if they all run on
@@ -120,7 +127,9 @@ export function ModSideBadge({ environment }: { environment: string[] }) {
       ) : (
         <>
           {main.detail}
-          <p className="mt-1.5 text-[11px] text-gray-500">{t("Lo indica el autor en Modrinth.")}</p>
+          <p className="mt-1.5 text-[11px] text-gray-500">
+            {source === "curseforge" ? t("Lo indica el autor en CurseForge.") : t("Lo indica el autor en Modrinth.")}
+          </p>
         </>
       )}
     </InfoTip>

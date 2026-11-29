@@ -128,7 +128,20 @@ function parseLooseJson(text) {
   }
 }
 
-/** Minimal TOML for mods.toml: [[mods]] and [[dependencies.<id>]] tables of key = value. */
+/** The `key = 'value'` pairs of a TOML inline table ("{ modId = 'x', version = '1' }"). */
+function parseInlineTable(body) {
+  const out = {};
+  for (const m of body.matchAll(/([A-Za-z0-9_-]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|([^,}\s]+))/g)) {
+    out[m[1]] = m[2] ?? m[3] ?? m[4];
+  }
+  return out;
+}
+
+/**
+ * Minimal TOML for mods.toml: [[mods]] and [[dependencies.<id>]] tables of key = value, plus the
+ * inline form Modrinth writes in datapacks packaged as mods ("mods = [ { modId = 'x', … }, ]",
+ * "dependencies.x = [ { … } ]").
+ */
 function parseModsToml(text) {
   const mods = [];
   const deps = [];
@@ -137,6 +150,17 @@ function parseModsToml(text) {
   for (let i = 0; i < lines.length; i++) {
     let line = lines[i].trim();
     if (!line || line.startsWith("#")) continue;
+    const inlineArray = /^(mods|dependencies\.["']?([A-Za-z0-9_-]+)["']?)\s*=\s*\[(.*)$/.exec(line);
+    if (inlineArray && !current) {
+      let body = inlineArray[3];
+      while (!/\]\s*(#.*)?$/.test(body.trim()) && i + 1 < lines.length) body += ` ${lines[++i].trim()}`;
+      for (const t of body.matchAll(/\{([^}]*)\}/g)) {
+        const entry = parseInlineTable(t[1]);
+        if (inlineArray[1] === "mods") mods.push(entry);
+        else deps.push({ owner: inlineArray[2], ...entry });
+      }
+      continue;
+    }
     const table = /^\[\[\s*([^\]]+?)\s*\]\]/.exec(line);
     if (table) {
       const name = table[1];
@@ -208,11 +232,14 @@ async function readJarInfo(zip, depth = 0) {
       const toList = (obj) => Object.entries(obj && typeof obj === "object" ? obj : {}).map(([id, range]) => ({ id, range }));
       const depends = toList(j.depends);
       info.mods.push({
+        kind: "fabric",
         id: j.id,
         name: j.name || j.id,
         version: String(j.version ?? ""),
         minecraft: depends.find((d) => d.id === "minecraft")?.range ?? null,
         minecraftFormat: "fabric",
+        // Fabric Loader version this mod asks for (checked against the instance's pinned loader).
+        loaderRange: depends.find((d) => d.id === "fabricloader")?.range ?? null,
         depends: depends.filter((d) => !LOADER_BUILTIN_IDS.has(d.id)),
         breaks: toList(j.breaks).filter((d) => !LOADER_BUILTIN_IDS.has(d.id)),
         environment: j.environment || "*",
@@ -233,24 +260,30 @@ async function readJarInfo(zip, depth = 0) {
       info.kinds.add("quilt");
       info.providedIds.add(ql.id);
       if (!info.mods.some((m) => m.id === ql.id)) {
-        info.mods.push({ id: ql.id, name: ql.metadata?.name || ql.id, version: String(ql.version ?? ""), minecraft: null, depends: [], breaks: [] });
+        info.mods.push({ kind: "quilt", id: ql.id, name: ql.metadata?.name || ql.id, version: String(ql.version ?? ""), minecraft: null, depends: [], breaks: [] });
       }
     }
   }
   for (const [file, kind] of [["META-INF/neoforge.mods.toml", "neoforge"], ["META-INF/mods.toml", "forge"]]) {
     const raw = await zip.read(file).catch(() => null);
     if (!raw) continue;
-    const { mods, deps } = parseModsToml(raw.toString("utf8"));
+    const parsed = parseModsToml(raw.toString("utf8"));
+    // A leftover build template ("modId = ${mod_id}", next to the real neoforge.mods.toml) isn't
+    // metadata: every jar with one would share that fake id and show up as duplicates.
+    const mods = parsed.mods.filter((m) => m.modId && !/\$\{/.test(m.modId));
+    const deps = parsed.deps.filter((d) => !/\$\{/.test(`${d.owner}${d.modId}`));
     if (!mods.length) continue;
     info.kinds.add(kind);
     for (const m of mods) {
-      if (!m.modId) continue;
       info.providedIds.add(m.modId);
-      if (info.mods.some((x) => x.id === m.modId)) continue;
+      // Multi-loader jars carry fabric.mod.json AND mods.toml for the same id, each with
+      // its own dependencies: keep both, the diagnosis picks the instance's (relevantMods).
+      if (info.mods.some((x) => x.id === m.modId && x.kind === kind)) continue;
       const own = deps.filter((d) => d.owner === m.modId || mods.length === 1);
       const clientSide = (d) => !d.side || !/^SERVER$/i.test(d.side);
       const required = (d) => (d.type ? /^required$/i.test(d.type) : String(d.mandatory) === "true");
       info.mods.push({
+        kind,
         id: m.modId,
         name: m.displayName || m.modId,
         version: /\$\{/.test(m.version || "") ? "" : m.version || "",
@@ -259,7 +292,7 @@ async function readJarInfo(zip, depth = 0) {
         depends: own
           .filter((d) => d.modId && !LOADER_BUILTIN_IDS.has(d.modId) && required(d) && clientSide(d))
           .map((d) => ({ id: d.modId, range: d.versionRange })),
-        breaks: own.filter((d) => d.modId && /^incompatible$/i.test(d.type || "")).map((d) => ({ id: d.modId })),
+        breaks: own.filter((d) => d.modId && /^incompatible$/i.test(d.type || "")).map((d) => ({ id: d.modId, range: d.versionRange || null })),
       });
     }
   }
@@ -272,7 +305,7 @@ async function readJarInfo(zip, depth = 0) {
       info.kinds.add("legacy");
       info.providedIds.add(m.modid);
       if (!info.mods.some((x) => x.id === m.modid)) {
-        info.mods.push({ id: m.modid, name: m.name || m.modid, version: String(m.version ?? ""), minecraft: null, depends: [], breaks: [] });
+        info.mods.push({ kind: "legacy", id: m.modid, name: m.name || m.modid, version: String(m.version ?? ""), minecraft: null, depends: [], breaks: [] });
       }
     }
   }
@@ -680,6 +713,38 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
   }
   const byId = new Map(); // mod id → [mod entries]
   const provided = new Set(LOADER_BUILTIN_IDS);
+  // Which metadata of a jar applies here: a multi-loader jar declares one set of dependencies
+  // per loader, and only the instance's counts. A jar without it (a Fabric mod run on Forge by
+  // Sinytra Connector, say) keeps what it has.
+  const preferredKinds =
+    loader === "neoforge" ? ["neoforge", "forge"]
+    : loader === "forge" ? ["forge", "legacy"]
+    : loader === "quilt" ? ["quilt", "fabric"]
+    : loader === "fabric" ? ["fabric"]
+    : [];
+  const relevantMods = (info) => {
+    const list = info?.mods || [];
+    for (const k of preferredKinds) {
+      const own = list.filter((mi) => mi.kind === k);
+      if (own.length) return own;
+    }
+    return list;
+  };
+  // Forge mod ids can't have dashes: on Forge, Connector's Forgified Fabric API provides
+  // "fabric_resource_loader_v0" for what Fabric mods ask as "fabric-resource-loader-v0".
+  const isProvided = (id) => {
+    if (provided.has(id)) return true;
+    if (provided.has(id.replace(/-/g, "_"))) return true;
+    // fabric-api's old id.
+    if (id === "fabric") return provided.has("fabric-api") || provided.has("fabric_api");
+    return false;
+  };
+  const loaderVersion = String(ctx.loaderVersion || meta?.loaderVersion || "").trim();
+  // Fabric Loader bundles MixinExtras since 0.15 (Quilt does too): mods that depend on it are fine.
+  if (loader === "fabric" || loader === "quilt") {
+    const lv = parseNumericVersion(loaderVersion);
+    if (loader === "quilt" || !lv || compareVersions(lv, [0, 15]) >= 0) provided.add("mixinextras");
+  }
   for (const m of mods) {
     if (!m.info) continue;
     for (const id of m.info.providedIds) provided.add(id);
@@ -689,7 +754,8 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
     }
   }
   const nameOf = (m) => m.info?.mods[0]?.name || path.basename(m.rel);
-  const modForId = (id) => byId.get(id)?.[0] || null;
+  const idKey = (id) => (byId.has(id) ? id : byId.has(id.replace(/-/g, "_")) ? id.replace(/-/g, "_") : id);
+  const modForId = (id) => byId.get(idKey(id))?.[0] || null;
   const disableFix = (list, label) => ({
     kind: "disable-mods",
     label: label || (list.length === 1 ? tm("Desactivar {nameOf}", { nameOf: nameOf(list[0]) }) : tm("Desactivar {listCount} mods", { listCount: list.length })),
@@ -764,10 +830,17 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
 
   // Minecraft version.
   for (const m of mods) {
-    for (const mi of m.info?.mods || []) {
+    for (const mi of relevantMods(m.info)) {
       if (!mi.minecraft || !mc) continue;
       const ok = mi.minecraftFormat === "maven" ? matchesMavenRange(mi.minecraft, mc) : matchesFabricRange(mi.minecraft, mc);
       if (ok !== false) continue;
+      // NeoForge loads a mod built for the same line ("[1.21,1.21.1)" on 1.21.1 — seen with
+      // Pufferfish's Skills, JEI and Iris): only a different line (1.20 on 1.21) is a real mismatch.
+      if (loader === "neoforge" && mi.minecraftFormat === "maven") {
+        const lower = parseNumericVersion(/^[[(]\s*([\d.]+)/.exec(String(mi.minecraft).trim())?.[1] || "");
+        const cur = parseNumericVersion(mc);
+        if (lower && cur && lower[0] === cur[0] && (lower[1] || 0) === (cur[1] || 0) && compareVersions(lower, cur) <= 0) continue;
+      }
       add({
         key: `mcver:${m.rel}`,
         severity: "likely",
@@ -779,13 +852,74 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
     }
   }
 
+  // Fabric Loader version (only when the instance pins one; online modpacks use the latest).
+  const loaderLabel = loader === "quilt" ? "Quilt" : "Fabric";
+  const loaderVerFix = (minimum) =>
+    loader === "fabric" && meta?.loaderVersion && mc
+      ? { kind: "update-loader", label: tm("Actualizar {value} Loader", { value: loaderLabel }), loaderType: loader, mcVersion: mc, minVersion: minimum || null }
+      : null;
+  /** The lowest version a ">=x"/">x"/"^x"/"~x" range accepts, to pick a loader build that's enough. */
+  const minimumOf = (range) => {
+    for (const alt of Array.isArray(range) ? range : [range]) {
+      const m = /(?:^|\s)(?:>=|>|\^|~)\s*(\d+(?:\.\d+)*)/.exec(String(alt || ""));
+      if (m) return m[1];
+    }
+    return null;
+  };
+  const loaderTooOld = []; // { m, mi }
+  if (loader === "fabric" && loaderVersion) {
+    for (const m of mods) {
+      for (const mi of relevantMods(m.info)) {
+        if (mi.loaderRange && matchesFabricRange(mi.loaderRange, loaderVersion) === false) loaderTooOld.push({ m, mi });
+      }
+    }
+  }
+  for (const { m, mi } of loaderTooOld) {
+    const wanted = Array.isArray(mi.loaderRange) ? mi.loaderRange.join(" o ") : mi.loaderRange;
+    const allMins = loaderTooOld.map((x) => minimumOf(x.mi.loaderRange)).filter(Boolean).map((v) => [v, parseNumericVersion(v)]);
+    const highest = allMins.sort((a, b) => compareVersions(b[1], a[1]))[0]?.[0] || null;
+    add({
+      key: `loaderver:${mi.id}`,
+      severity: "critical",
+      category: "loader",
+      title: tm("{name} necesita una versión más nueva de {value} Loader", { name: mi.name, value: loaderLabel }),
+      detail: tm("Pide {value} Loader {wanted} y la instancia tiene {loaderVersion}. Actualiza el loader de la instancia o usa una versión anterior de {name}.", { value: loaderLabel, wanted, loaderVersion, name: mi.name }),
+      ...(loaderVerFix(highest) ? { fix: loaderVerFix(highest), altFix: disableFix([m], tm("Desactivar {name}", { name: mi.name })) } : { fix: disableFix([m], tm("Desactivar {name}", { name: mi.name })) }),
+    });
+  }
+
+  /** The version a present mod declares (top-level jars only; nested ones aren't tracked). */
+  const versionOfId = (id) => {
+    const key = idKey(id);
+    for (const m of byId.get(key) || []) {
+      const v = (relevantMods(m.info).find((x) => x.id === key) || m.info?.mods.find((x) => x.id === key))?.version;
+      if (v) return v;
+    }
+    return null;
+  };
+
   // Missing dependencies / declared incompatibilities.
   for (const m of mods) {
-    for (const mi of m.info?.mods || []) {
+    for (const mi of relevantMods(m.info)) {
       for (const dep of mi.depends) {
-        if (provided.has(dep.id)) continue;
-        // fabric-api's old id.
-        if (dep.id === "fabric" && provided.has("fabric-api")) continue;
+        if (isProvided(dep.id)) {
+          // Present, but maybe not a version it accepts (Fabric refuses to start then).
+          if (mi.minecraftFormat !== "fabric" || !dep.range || dep.range === "*") continue;
+          const have = versionOfId(dep.id);
+          if (!have || matchesFabricRange(dep.range, have) !== false) continue;
+          const depMod = modForId(dep.id);
+          const wanted = Array.isArray(dep.range) ? dep.range.join(" o ") : dep.range;
+          add({
+            key: `depver:${mi.id}:${dep.id}`,
+            severity: "critical",
+            category: "mods",
+            title: tm("{name} necesita otra versión de {depName}", { name: mi.name, depName: depMod ? nameOf(depMod) : dep.id }),
+            detail: tm("Pide {depName} {wanted} y tienes la {have}. Instala una versión de {depName} que encaje o desactiva {name}.", { depName: depMod ? nameOf(depMod) : dep.id, wanted, have, name: mi.name }),
+            fix: disableFix([m], tm("Desactivar {name}", { name: mi.name })),
+            searchQuery: dep.id,
+          });
+          continue;
+        }
         add({
           key: `missing:${mi.id}:${dep.id}`,
           severity: "critical",
@@ -799,9 +933,17 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
       for (const br of mi.breaks) {
         const other = modForId(br.id);
         if (!other || other === m) continue;
+        // "breaks": {"iris": "<=1.11.2"} only means old versions of it — check the one installed.
+        let applies = true;
+        // Same on Forge/NeoForge: incompatible with geckolib "(,4.5]" is only up to 4.5.
+        if (br.range && br.range !== "*") {
+          const have = versionOfId(br.id);
+          applies = !have ? null : mi.minecraftFormat === "maven" ? matchesMavenRange(br.range, have) : matchesFabricRange(br.range, have);
+        }
+        if (applies === false) continue;
         add({
           key: `breaks:${[mi.id, br.id].sort().join(":")}`,
-          severity: "likely",
+          severity: applies === null ? "possible" : "likely",
           category: "mods",
           title: tm("{name} es incompatible con {other}", { name: mi.name, other: nameOf(other) }),
           detail: tm("{name} declara que no funciona junto a {other}. Desactiva uno de los dos.", { name: mi.name, other: nameOf(other) }),
@@ -945,6 +1087,65 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
     });
   }
 
+  // Fabric's resolver explanation ("Reason: [HARD_DEP dungeonz 1.4.0 {depends fabricloader @ [>=0.20.1]}]").
+  // Unlike the "- Mod 'X' requires…" lines above, Fabric doesn't translate these, so they work
+  // whatever the system language is.
+  for (const line of logs.split(/\r?\n/)) {
+    if (!/\b(?:Immediate reason|Reason):\s*\[/.test(line)) continue;
+    for (const rm of line.matchAll(/\b[A-Z_]+ (\S+) (\S+) \{(depends|breaks) (\S+) @ \[([^\]]*)\]\}/g)) {
+      const [, id, , kind, depId, range] = rm;
+      const self = modForId(id);
+      const name = self ? self.info.mods.find((x) => x.id === id)?.name || nameOf(self) : id;
+      const selfFix = self ? disableFix([self], tm("Desactivar {name}", { name })) : null;
+      if (kind === "depends" && (depId === "fabricloader" || depId === "quilt_loader")) {
+        const fix = loaderVerFix(minimumOf(range));
+        add({
+          key: `loaderver:${id}`,
+          severity: "critical",
+          category: "loader",
+          title: tm("{name} necesita una versión más nueva de {value} Loader", { name, value: loaderLabel }),
+          detail: tm("Pide {value} Loader {wanted} y la instancia tiene {loaderVersion}. Actualiza el loader de la instancia o usa una versión anterior de {name}.", { value: loaderLabel, wanted: range, loaderVersion: loaderVersion || "?", name }),
+          ...(fix ? { fix, altFix: selfFix } : { fix: selfFix }),
+        });
+      } else if (kind === "depends" && depId === "minecraft") {
+        add({
+          key: self ? `mcver:${self.rel}` : `mcver:${id}`,
+          severity: "critical",
+          category: "mods",
+          title: tm("{name} no es para Minecraft {mc}", { name, mc }),
+          detail: tm("Pide {what} de Minecraft. Descarga la versión del mod para {mc} o desactívalo.", { what: range, mc }),
+          fix: selfFix,
+        });
+      } else if (kind === "depends" && depId !== "java") {
+        const present = isProvided(depId);
+        const depMod = modForId(depId);
+        const depName = depMod ? nameOf(depMod) : depId;
+        add({
+          key: present ? `depver:${id}:${depId}` : `missing:${id}:${depId}`,
+          severity: "critical",
+          category: "mods",
+          title: present
+            ? tm("{name} necesita otra versión de {depName}", { name, depName })
+            : tm("{name} necesita {depName}, que no está instalado", { name, depName }),
+          detail: tm("Fabric: {name} pide {depName} {range}.", { name, depName, range }),
+          ...(present ? { fix: selfFix } : withInstall(installFix(depId), selfFix)),
+          searchQuery: depId,
+        });
+      } else if (kind === "breaks") {
+        const other = modForId(depId);
+        add({
+          key: `breaks:${[id, depId].sort().join(":")}`,
+          severity: "critical",
+          category: "mods",
+          title: tm("{name} es incompatible con {other}", { name, other: other ? nameOf(other) : depId }),
+          detail: tm("{name} declara que no funciona junto a {other}. Desactiva uno de los dos.", { name, other: other ? nameOf(other) : depId }),
+          fix: other ? disableFix([other], tm("Desactivar {other}", { other: nameOf(other) })) : selfFix,
+          altFix: other ? selfFix : undefined,
+        });
+      }
+    }
+  }
+
   // Forge/NeoForge missing dependencies.
   for (const fm of logs.matchAll(/Mod ID: '([^']+)', Requested by: '([^']+)', Expected range: '([^']*)', Actual version: '([^']*)'/g)) {
     const [, depId, by, range, actual] = fm;
@@ -1039,7 +1240,7 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
     const lib = KNOWN_LIBS.find((l) => l.prefixes.some((p) => cls.startsWith(p)) && (!l.onlyFabric || isFabricLike));
     const libId = lib ? lib.modId?.[loader] || lib.id : null;
     const owner = modForClass(cls) || (libId ? modForId(libId) : null);
-    if (lib && !owner && !(libId && provided.has(libId))) {
+    if (lib && !owner && !(libId && isProvided(libId))) {
       // slug null = not on Modrinth (CurseForge only, or always bundled inside other mods): no install button.
       const slug = isForgeLike && lib.forgeSlug ? lib.forgeSlug : lib.slug;
       add({
@@ -1334,7 +1535,11 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
 
   // The mod(s) the crash points at: "Suspected mods", mixins in the stack trace, frames.
   let culprits = [];
-  if (reportText || /Exception|Error/.test(logs)) {
+  // Without a crash report, only the log from the first fatal line on: mods log (and survive)
+  // plenty of caught exceptions — Eating Animation's "Exception trying to read model properties
+  // file" in a session that closed normally isn't who crashed the game.
+  const culpritSource = reportText || (fatalIdx >= 0 ? logs.slice(fatalIdx, fatalIdx + 200000) : "");
+  if (culpritSource) {
     const scores = new Map();
     const bump = (m, n, why) => {
       if (!m) return;
@@ -1343,7 +1548,7 @@ async function diagnoseInstance(ctx, onProgress = () => {}) {
       s.why.add(why);
       scores.set(m, s);
     };
-    const source = reportText || logs.slice(-200000);
+    const source = culpritSource;
     const suspected = /Suspected Mods?:\s*\n([\s\S]*?)(?:\n\s*\n|\nStacktrace:)/i.exec(source)?.[1] || "";
     for (const sm of suspected.matchAll(/^\s*(.+?) \(([^)]+)\)(?:, Version:|\s*$)/gm)) bump(modForId(sm[2]), 4, tm("el informe lo señala como sospechoso"));
     const mixinsSection = /Mixins in Stacktrace:\s*\n([\s\S]*?)(?:\n\s*\n|\n-- )/i.exec(source)?.[1] || "";
@@ -1744,6 +1949,52 @@ async function disableShaders(instanceDir) {
 }
 
 /** Does this jar declare (or nest) the mod id? Used before installing a missing dependency. */
+/**
+ * What a mod jar itself declares about its dependencies, for the manager's "missing dependency"
+ * warning: Modrinth pages sometimes mark as required what the jar only recommends (Fabric
+ * `recommends`/`suggests`, Forge `type = "optional"` / `mandatory = false`), and the game starts
+ * fine without those. null = no metadata it understands.
+ */
+async function readDeclaredDeps(filePath) {
+  let zip = null;
+  try {
+    zip = await openZipFile(filePath);
+    const required = new Set();
+    const optional = new Set();
+    let found = false;
+    const fabricRaw = await zip.read("fabric.mod.json").catch(() => null);
+    if (fabricRaw) {
+      const j = parseLooseJson(fabricRaw.toString("utf8"));
+      if (j?.id) {
+        found = true;
+        const keys = (o) => Object.keys(o && typeof o === "object" ? o : {});
+        for (const id of keys(j.depends)) required.add(id);
+        for (const id of [...keys(j.recommends), ...keys(j.suggests)]) optional.add(id);
+      }
+    }
+    for (const file of ["META-INF/neoforge.mods.toml", "META-INF/mods.toml"]) {
+      const raw = await zip.read(file).catch(() => null);
+      if (!raw) continue;
+      const { mods, deps } = parseModsToml(raw.toString("utf8"));
+      if (!mods.length) continue;
+      found = true;
+      for (const d of deps) {
+        if (!d.modId) continue;
+        const isRequired = d.type ? /^required$/i.test(d.type) : String(d.mandatory) === "true";
+        if (isRequired) required.add(d.modId);
+        else if (!d.type || /^optional$/i.test(d.type)) optional.add(d.modId);
+      }
+    }
+    if (!found) return null;
+    for (const id of LOADER_BUILTIN_IDS) required.delete(id);
+    return { required: [...required], optional: [...optional].filter((id) => !required.has(id)) };
+  } catch {
+    return null;
+  } finally {
+    await zip?.close().catch(() => {});
+  }
+}
+
 async function jarProvides(filePath, modId) {
   const zip = await openZipFile(filePath);
   try {
@@ -1760,5 +2011,6 @@ module.exports = {
   disableShaders,
   jarProvides,
   // exported for tests
+  readDeclaredDeps,
   _internal: { openZipFile, readJarInfo, parseModsToml, matchesFabricRange, matchesMavenRange, redact },
 };

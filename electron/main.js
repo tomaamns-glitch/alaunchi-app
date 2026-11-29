@@ -17,7 +17,7 @@ const ftp = require("basic-ftp");
 const SftpClient = require("ssh2-sftp-client");
 const { readNbt, writeNbt, NBT } = require("./nbt");
 const { createDiscordPresence } = require("./discord-rpc");
-const { detectCrash, diagnoseInstance, disableShaders, jarProvides } = require("./crash-diagnosis");
+const { detectCrash, diagnoseInstance, disableShaders, jarProvides, readDeclaredDeps } = require("./crash-diagnosis");
 const { tm, setMainLanguage, getMainLanguage, systemLanguage, LANGUAGES } = require("./i18n");
 
 const execAsync = promisify(exec);
@@ -2417,6 +2417,68 @@ function assertInside(base, p) {
   return path.resolve(String(p));
 }
 
+// What each mod jar declares as required/optional dependencies (the manager's "missing
+// dependency" warning trusts the jar over Modrinth's page). { "mods/x.jar": {required, optional} | null }
+// Google Translate's free "gtx" endpoint for the renderer (descriptions of Modrinth/CurseForge
+// content, services/translate.ts). Asked from here, not from the page: Google answers Electron's
+// Chromium with 429 "Sorry…" after a handful of requests while the same request from Node keeps
+// working — that's why the installed app never translated anything. At most 3 at a time: one long
+// description is one request per text run between its HTML tags.
+const TRANSLATE_LANGS = new Set(["es", "en", "ja"]);
+let translateActive = 0;
+const translateWaiting = [];
+async function withTranslateSlot(fn) {
+  if (translateActive >= 3) await new Promise((r) => translateWaiting.push(r));
+  translateActive++;
+  try {
+    return await fn();
+  } finally {
+    translateActive--;
+    translateWaiting.shift()?.();
+  }
+}
+ipcMain.handle("translate:google", async (_event, { text, target }) => {
+  if (typeof text !== "string" || !text.trim() || text.length > 20000) return { ok: false, status: 0 };
+  if (!TRANSLATE_LANGS.has(target)) return { ok: false, status: 0 };
+  return withTranslateSlot(async () => {
+    try {
+      const ask = () =>
+        fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${target}&dt=t`, {
+          method: "POST",
+          body: new URLSearchParams({ q: text }),
+          signal: AbortSignal.timeout(15000),
+        });
+      let res = await ask();
+      // A lone 429 now and then clears up in a moment; a second one is a real limit.
+      if (res.status === 429) {
+        await new Promise((r) => setTimeout(r, 1500));
+        res = await ask();
+      }
+      if (!res.ok) {
+        console.warn(`[translate] Google respondió ${res.status}`);
+        return { ok: false, status: res.status };
+      }
+      const data = await res.json();
+      // Only the translated runs: [[["traducción", "original", …], …], …]
+      const segments = Array.isArray(data?.[0]) ? data[0].map((s) => (Array.isArray(s) && typeof s[0] === "string" ? s[0] : "")) : null;
+      return segments ? { ok: true, status: res.status, segments } : { ok: false, status: res.status };
+    } catch (e) {
+      console.warn("[translate] Fallo de red:", e.message);
+      return { ok: false, status: 0 };
+    }
+  });
+});
+
+ipcMain.handle("mods:declared-deps", async (_event, { modpackId, paths }) => {
+  const instanceDir = instanceDirFor(assertSafeInstanceId(modpackId));
+  const out = {};
+  for (const rel of (Array.isArray(paths) ? paths : []).slice(0, 500)) {
+    if (typeof rel !== "string" || !/^mods\/[^/\\]+\.jar(\.disabled)?$/i.test(rel)) continue;
+    out[rel] = await readDeclaredDeps(safeJoin(instanceDir, rel));
+  }
+  return out;
+});
+
 ipcMain.handle("crash:apply-fix", async (_event, { modpackId, fix }) => {
   if (runningInstances.has(modpackId)) throw new Error(tm("Cierra Minecraft antes de aplicar el arreglo."));
   if (activeModpackOps.has(modpackId)) throw new Error(tm("Espera a que termine la instalación o el lanzamiento."));
@@ -2468,6 +2530,23 @@ ipcMain.handle("crash:apply-fix", async (_event, { modpackId, fix }) => {
       meta.maxMemoryMb = mb;
       await fs.writeFile(metaPath, JSON.stringify(meta, null, 2));
       return { success: true };
+    }
+    case "update-loader": {
+      // Only instances that pin their Fabric build (custom/imported); online ones already use the latest.
+      if (fix.loaderType !== "fabric") throw new Error(tm("Solo se puede actualizar Fabric Loader desde aquí."));
+      const metaPath = path.join(instanceDir, "alaunchi-meta.json");
+      const meta = JSON.parse(await fs.readFile(metaPath, "utf8"));
+      if (String(meta.loaderType || "").toLowerCase() !== "fabric" || !meta.minecraftVersion) throw new Error(tm("Esta instancia no usa Fabric."));
+      const versions = await fabricVersionsForMc(meta.minecraftVersion);
+      const num = (v) => String(v).split(/[-+]/)[0].split(".").map(Number);
+      const cmp = (a, b) => { const x = num(a), y = num(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; };
+      const min = typeof fix.minVersion === "string" && /^\d+(\.\d+)*$/.test(fix.minVersion) ? fix.minVersion : null;
+      const fits = versions.filter((v) => !min || cmp(v.version, min) >= 0);
+      const pick = fits.find((v) => v.stable) || fits[0];
+      if (!pick) throw new Error(tm("No hay ninguna versión de Fabric Loader {min} para Minecraft {mc}.", { min: min ? `>= ${min}` : "", mc: meta.minecraftVersion }));
+      meta.loaderVersion = pick.version;
+      await fs.writeFile(metaPath, JSON.stringify(meta, null, 2));
+      return { success: true, version: pick.version };
     }
     case "disable-shaders":
       return { success: true, done: await disableShaders(instanceDir) };
@@ -3128,7 +3207,7 @@ ipcMain.handle("modrinth:change-modpack-version", async (event, { id, url, sha1,
 // lays over the catalog data. maxMemoryMb: null = use the global setting.
 const MAX_INSTANCE_IMAGE = 3_000_000; // data URL length
 
-ipcMain.handle("instances:update-settings", async (_, { id, name, iconDataUrl, bannerDataUrl, maxMemoryMb, resetOverrides }) => {
+ipcMain.handle("instances:update-settings", async (_, { id, name, iconDataUrl, bannerDataUrl, maxMemoryMb, loaderVersion, resetOverrides }) => {
   const metaPath = path.join(instanceDirFor(assertSafeInstanceId(id)), "alaunchi-meta.json");
   let meta;
   try {
@@ -3155,6 +3234,15 @@ ipcMain.handle("instances:update-settings", async (_, { id, name, iconDataUrl, b
       meta.bannerDataUrl = banner || undefined;
       // A banner chosen or removed by hand stays that way (lib/modrinth-banner.ts).
       meta.bannerChecked = true;
+    }
+    // The loader build mc:launch pins (private instances only: online ones follow their creator).
+    // The new build is fetched/installed on the next launch, like when the instance was created.
+    if (loaderVersion !== undefined && loaderVersion !== meta.loaderVersion) {
+      const lt = String(meta.loaderType || "").toLowerCase();
+      if (!/^(fabric|quilt|forge|neoforge)$/.test(lt)) throw new Error(tm("Esta instancia no tiene loader."));
+      if (typeof loaderVersion !== "string" || !/^[\w.+-]{1,64}$/.test(loaderVersion)) throw new Error(tm("Versión del loader no válida."));
+      if (runningInstances.has(id) || activeModpackOps.has(id)) throw new Error(tm("Cierra el juego antes de cambiar la versión del loader."));
+      meta.loaderVersion = loaderVersion;
     }
   } else if (resetOverrides) {
     delete meta.overrides;

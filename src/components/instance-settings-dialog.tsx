@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Cpu, ImagePlus, Info, Loader2, Lock, Trash2 } from "lucide-react";
+import { Cpu, ImagePlus, Info, Layers, Loader2, Lock, Trash2 } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,8 @@ import { Switch } from "@/components/ui/switch";
 import { BannerCropDialog } from "@/components/image-cropper";
 import { useCustomInstances } from "@/hooks/use-custom-instances";
 import { useModpacks } from "@/hooks/use-modpacks";
-import { getInstalledModpacksMeta, readSettings, updateInstanceSettings } from "@/services/electron";
+import { VersionCombobox, type VersionOption } from "@/components/version-combobox";
+import { getInstalledModpacksMeta, listFabricVersions, prepareInstanceInBackground, listForgeVersions, listNeoforgeVersions, readSettings, updateInstanceSettings } from "@/services/electron";
 import { cn } from "@/lib/utils";
 import type { Modpack } from "@/services/github";
 
@@ -18,6 +19,23 @@ import { t } from "@/i18n";
 const BANNER_ASPECT = 16 / 7;
 const MIN_RAM = 1024;
 const MAX_RAM = 16384;
+
+const LOADER_LABELS: Record<string, string> = { fabric: "Fabric", forge: "Forge", neoforge: "NeoForge" };
+
+/** Builds of `loader` for this MC version, newest first, marked like in "Nueva instancia". */
+async function loadLoaderVersions(loader: string, mc: string): Promise<VersionOption[]> {
+  if (loader === "forge") {
+    return (await listForgeVersions(mc)).map((v) => ({
+      value: v.version,
+      label: v.version,
+      badge: v.recommended ? t("Recomendada") : v.latest ? t("Última") : undefined,
+    }));
+  }
+  if (loader === "neoforge") {
+    return (await listNeoforgeVersions(mc)).map((v) => ({ value: v.version, label: v.version, badge: /beta|alpha/i.test(v.version) ? "Beta" : undefined }));
+  }
+  return (await listFabricVersions(mc)).map((v) => ({ value: v.version, label: v.version, badge: v.stable ? undefined : "Beta" }));
+}
 
 const formatRam = (mb: number) => (mb >= 1024 ? `${(mb / 1024).toFixed(1).replace(/\.0$/, "")} GB` : `${mb} MB`);
 
@@ -52,6 +70,11 @@ export function InstanceSettingsDialog({ pack, open, onOpenChange }: { pack: Mod
   const [ram, setRam] = useState(4096);
   const [initialRam, setInitialRam] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  // Private instances: which loader build they launch with (alaunchi-meta.json loaderVersion).
+  const [loaderInfo, setLoaderInfo] = useState<{ type: string; mc: string; version: string | null } | null>(null);
+  const [loaderVersion, setLoaderVersion] = useState<string | null>(null);
+  const [loaderVersions, setLoaderVersions] = useState<VersionOption[]>([]);
+  const [loaderVersionsLoading, setLoaderVersionsLoading] = useState(false);
   const iconInput = useRef<HTMLInputElement>(null);
   const bannerInput = useRef<HTMLInputElement>(null);
 
@@ -67,8 +90,41 @@ export function InstanceSettingsDialog({ pack, open, onOpenChange }: { pack: Mod
       setInitialRam(own);
       setCustomRam(own !== null);
       if (own !== null) setRam(own);
+      const type = String(meta.loaderType || pack.loaderType || "").toLowerCase();
+      const mc = String(meta.minecraftVersion || pack.minecraftVersion || "");
+      if (isCustom && LOADER_LABELS[type] && mc) {
+        const version = typeof meta.loaderVersion === "string" && meta.loaderVersion ? meta.loaderVersion : null;
+        setLoaderInfo({ type, mc, version });
+        setLoaderVersion(version);
+      } else {
+        setLoaderInfo(null);
+      }
     });
   }, [open, pack.id, pack.name]);
+
+  useEffect(() => {
+    if (!open || !loaderInfo) return;
+    let cancelled = false;
+    setLoaderVersionsLoading(true);
+    loadLoaderVersions(loaderInfo.type, loaderInfo.mc)
+      .then((options) => {
+        if (cancelled) return;
+        // The current build stays selectable even if the list no longer offers it.
+        if (loaderInfo.version && !options.some((o) => o.value === loaderInfo.version)) {
+          options = [{ value: loaderInfo.version, label: loaderInfo.version }, ...options];
+        }
+        setLoaderVersions(options.map((o) => (o.value === loaderInfo.version ? { ...o, badge: t("Actual") } : o)));
+      })
+      .catch(() => {
+        if (!cancelled) toast.error(t("No se pudo cargar la lista de versiones de {value}.", { value: LOADER_LABELS[loaderInfo.type] }));
+      })
+      .finally(() => {
+        if (!cancelled) setLoaderVersionsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, loaderInfo]);
 
   // Starting the custom value from the global one is the least surprising.
   const toggleCustomRam = (on: boolean) => {
@@ -88,7 +144,8 @@ export function InstanceSettingsDialog({ pack, open, onOpenChange }: { pack: Mod
   const shownIcon = icon.kind === "set" ? icon.dataUrl : icon.kind === "removed" ? "" : pack.imageUrl;
   const shownBanner = banner.kind === "set" ? banner.dataUrl : banner.kind === "removed" ? "" : pack.bannerUrl;
   const ramChanged = customRam ? ram !== initialRam : initialRam !== null;
-  const dirty = name.trim() !== pack.name || icon.kind !== "unchanged" || banner.kind !== "unchanged" || ramChanged;
+  const loaderChanged = !!loaderInfo && !!loaderVersion && loaderVersion !== loaderInfo.version;
+  const dirty = name.trim() !== pack.name || icon.kind !== "unchanged" || banner.kind !== "unchanged" || ramChanged || loaderChanged;
 
   const refresh = async () => {
     if (isCustom) await useCustomInstances.getState().loadInstances();
@@ -102,15 +159,22 @@ export function InstanceSettingsDialog({ pack, open, onOpenChange }: { pack: Mod
     }
     setSaving(true);
     try {
-      await updateInstanceSettings({
+      const saved = await updateInstanceSettings({
         id: pack.id,
         ...(name.trim() !== pack.name ? { name: name.trim() } : {}),
         ...(icon.kind !== "unchanged" ? { iconDataUrl: icon.kind === "set" ? icon.dataUrl : null } : {}),
         ...(banner.kind !== "unchanged" ? { bannerDataUrl: banner.kind === "set" ? banner.dataUrl : null } : {}),
         ...(ramChanged ? { maxMemoryMb: customRam ? ram : null } : {}),
+        ...(loaderChanged && loaderVersion ? { loaderVersion } : {}),
       });
       await refresh();
-      toast.success(t("Configuración guardada."));
+      if (loaderChanged) {
+        // Download the new loader build and its libraries now (progress on the instance), not on the next "Jugar".
+        prepareInstanceInBackground({ ...saved, id: pack.id, name: saved?.name || pack.name });
+        toast.success(t("Configuración guardada. Instalando {value} {loaderVersion}…", { value: LOADER_LABELS[loaderInfo!.type], loaderVersion }));
+      } else {
+        toast.success(t("Configuración guardada."));
+      }
       onOpenChange(false);
     } catch (e: any) {
       toast.error(e?.message?.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") || t("No se pudo guardar."));
@@ -240,6 +304,34 @@ export function InstanceSettingsDialog({ pack, open, onOpenChange }: { pack: Mod
                 className="bg-background/50 border-white/10"
               />
             </div>
+
+            {loaderInfo && (
+              <div className="rounded-md border border-transparent bg-gray-500/10 p-4 space-y-3">
+                <div className="flex items-center gap-3">
+                  <Layers className="h-4 w-4 text-accent shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-gray-100">{t("Versión de {value}", { value: LOADER_LABELS[loaderInfo.type] })}</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {loaderInfo.version
+                        ? t("Ahora usa la {version} (Minecraft {mc}).", { version: loaderInfo.version, mc: loaderInfo.mc })
+                        : t("Usa la más reciente para Minecraft {mc}.", { mc: loaderInfo.mc })}
+                    </p>
+                  </div>
+                </div>
+                <VersionCombobox
+                  value={loaderVersion}
+                  onChange={setLoaderVersion}
+                  options={loaderVersions}
+                  loading={loaderVersionsLoading}
+                  placeholder={t("Elige una versión")}
+                  emptyText={t("No hay builds para esta versión de Minecraft.")}
+                />
+                <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
+                  <Info className="h-3 w-3 shrink-0 mt-0.5" />
+                  {t("Se descarga e instala al guardar. Algunos mods piden una versión mínima del loader.")}
+                </p>
+              </div>
+            )}
 
             <div className="rounded-md border border-transparent bg-gray-500/10 p-4 space-y-3">
               <div className="flex items-center gap-3">

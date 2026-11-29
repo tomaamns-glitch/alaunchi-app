@@ -1,14 +1,28 @@
 import { useEffect, useRef, useState } from "react";
-import { Download, Heart, Loader2, ThumbsUp } from "lucide-react";
+import { ArrowDownWideNarrow, Download, Gamepad2, Layers, Loader2, Tag } from "lucide-react";
+import { categoryIcon, mergeSiteCategories, type MergedCategory } from "@/lib/content-categories";
+import { LoaderIcon } from "@/components/loader-icon";
 import { Button } from "@/components/ui/button";
 import { ProjectIcon } from "@/components/admin-modrinth-browser";
-import { CurseForgeBrandLogo, ExploreTabBar, FilterSelect, ModrinthLogo } from "@/components/explore-ui";
-import { exploreGameVersions, exploreSearch, formatCount, type ExploreHit, type ExploreType } from "@/services/modrinth-explore";
-import { cfExploreSearch, type CfExploreHit } from "@/services/curseforge-explore";
+import {
+  CurseForgeBrandLogo,
+  ExploreCard,
+  ExploreTabBar,
+  FilterDivider,
+  FilterSelect,
+  ModrinthLogo,
+  ResetFilters,
+  ResultCount,
+  ResultsLayout,
+  ViewToggle,
+  useExploreView,
+} from "@/components/explore-ui";
+import { exploreCategories, exploreGameVersions, exploreSearch, formatCount, type ExploreHit, type ExploreType } from "@/services/modrinth-explore";
+import { cfExploreCategories, cfExploreSearch, type CfExploreHit } from "@/services/curseforge-explore";
 import { cn } from "@/lib/utils";
 import { useTranslatedText } from "@/hooks/use-translated-text";
 
-import { t } from "@/i18n";
+import { localeTag, t, tr } from "@/i18n";
 /**
  * Explorar → "Todo": every tab searches Modrinth and CurseForge at once and
  * shows both in one list. Each page asks both sites in parallel and
@@ -92,8 +106,12 @@ export function AllSearchView({
   onOpenCurseForge: (hit: CfExploreHit) => void;
 }) {
   const [sort, setSort] = useState<AllSort>("downloads");
+  const [view, setView] = useExploreView();
   const [gameVersion, setGameVersion] = useState("any");
   const [loader, setLoader] = useState("any");
+  const [category, setCategory] = useState("any");
+  // Both sites' categories joined (same meaning → one entry that filters each site by its own).
+  const [categories, setCategories] = useState<MergedCategory[]>([]);
   const [versions, setVersions] = useState<string[]>([]);
   const [hits, setHits] = useState<AllHit[]>([]);
   // Per site: how many fetched, how many there are (null = that site failed).
@@ -111,6 +129,17 @@ export function AllSearchView({
   useEffect(() => {
     setSort(query ? "relevance" : "downloads");
   }, [query]);
+  useEffect(() => {
+    let cancelled = false;
+    setCategory("any");
+    setCategories([]);
+    Promise.all([exploreCategories(tab), cfExploreCategories(tab).catch(() => [])]).then(([mr, cf]) => {
+      if (!cancelled) setCategories(mergeSiteCategories(mr, cf, localeTag()));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [tab]);
 
   const load = async (fresh: boolean) => {
     const id = ++reqId.current;
@@ -120,8 +149,12 @@ export function AllSearchView({
       seen.current = new Map();
       setCfError(null);
     }
-    const mrFrom = fresh ? { offset: 0, total: Infinity } : mrState;
-    const cfFrom = fresh ? { offset: 0, total: Infinity } : cfState;
+    // A category only one site has: the other isn't asked (as if it had nothing).
+    const cat = category === "any" ? null : categories.find((c) => c.key === category) ?? null;
+    const mrOn = !cat || cat.modrinth !== null;
+    const cfOn = !cat || cat.curseForgeId !== null;
+    const mrFrom = !mrOn ? null : fresh ? { offset: 0, total: Infinity } : mrState;
+    const cfFrom = !cfOn ? null : fresh ? { offset: 0, total: Infinity } : cfState;
     const common = {
       type: tab,
       query,
@@ -131,20 +164,22 @@ export function AllSearchView({
     };
     const [mr, cf] = await Promise.allSettled([
       mrFrom && mrFrom.offset < mrFrom.total
-        ? exploreSearch({ ...common, sort: sort === "relevance" && !query ? "downloads" : sort, category: null, offset: mrFrom.offset })
+        ? exploreSearch({ ...common, sort: sort === "relevance" && !query ? "downloads" : sort, category: cat?.modrinth ?? null, offset: mrFrom.offset })
         : Promise.resolve(null),
       cfFrom && cfFrom.offset < cfFrom.total
-        ? cfExploreSearch({ ...common, sort: sort === "relevance" ? "popularity" : sort, categoryId: null, offset: cfFrom.offset })
+        ? cfExploreSearch({ ...common, sort: sort === "relevance" ? "popularity" : sort, categoryId: cat?.curseForgeId ?? null, offset: cfFrom.offset })
         : Promise.resolve(null),
     ]);
     if (id !== reqId.current) return;
 
     const mrHits = mr.status === "fulfilled" && mr.value ? mr.value.hits : [];
     const cfHits = cf.status === "fulfilled" && cf.value ? cf.value.hits : [];
-    if (mr.status === "fulfilled") {
+    if (!mrOn) setMrState({ offset: 0, total: 0 });
+    else if (mr.status === "fulfilled") {
       if (mr.value && mrFrom) setMrState({ offset: mrFrom.offset + mr.value.hits.length, total: mr.value.total });
     } else if (fresh) setMrState(null);
-    if (cf.status === "fulfilled") {
+    if (!cfOn) setCfState({ offset: 0, total: 0 });
+    else if (cf.status === "fulfilled") {
       if (cf.value && cfFrom) setCfState({ offset: cfFrom.offset + cf.value.hits.length, total: cf.value.total });
     } else {
       setCfState(null);
@@ -161,7 +196,7 @@ export function AllSearchView({
     setHits([]);
     load(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, query, sort, gameVersion, loader]);
+  }, [tab, query, sort, gameVersion, loader, category]);
 
   const total = (mrState?.total ?? 0) + (cfState?.total ?? 0);
   const more = (!!mrState && mrState.offset < mrState.total) || (!!cfState && cfState.offset < cfState.total);
@@ -171,26 +206,74 @@ export function AllSearchView({
       <div className="sticky top-0 z-10 bg-gray-500/10 backdrop-blur-xl border-b border-white/10 px-4 pt-3 pb-2 space-y-2">
         <ExploreTabBar tabs={TABS} value={tab} onChange={onTab} />
         <div className="flex items-center gap-2 flex-wrap">
-          <FilterSelect value={sort} onChange={(v) => setSort(v as AllSort)} options={SORTS} />
+          <FilterSelect icon={ArrowDownWideNarrow} label={t("Orden")} anyId={null} value={sort} onChange={(v) => setSort(v as AllSort)} options={SORTS} />
+          <FilterDivider />
           <FilterSelect
+            icon={Gamepad2}
+            label={t("Versión")}
             value={gameVersion}
             onChange={setGameVersion}
             options={[{ id: "any", label: t("Cualquier versión") }, ...versions.slice(0, 60).map((v) => ({ id: v, label: v }))]}
           />
-          {(tab === "mod" || tab === "modpack") && <FilterSelect value={loader} onChange={setLoader} options={LOADERS} />}
-          <span className="ml-auto flex items-center gap-3 text-[11px] text-muted-foreground">
-            {mrState && mrState.total > 0 && (
-              <span className="flex items-center gap-1">
-                <ModrinthLogo className="h-3 w-3" /> {formatCount(mrState.total)}
-              </span>
+          {(tab === "mod" || tab === "modpack") && (
+            <FilterSelect
+              icon={Layers}
+              label={t("Loader")}
+              value={loader}
+              onChange={setLoader}
+              options={LOADERS}
+              optionIcon={(id) => <LoaderIcon loader={id} className="h-3.5 w-3.5" />}
+            />
+          )}
+          {categories.length > 0 && (
+            <FilterSelect
+              icon={Tag}
+              label={t("Categoría")}
+              value={category}
+              onChange={setCategory}
+              options={[{ id: "any", label: t("Todas las categorías") }, ...categories.map((c) => ({ id: c.key, label: c.label }))]}
+              optionIcon={(id) => {
+                const c = categories.find((x) => x.key === id);
+                const Icon = categoryIcon(id);
+                return (
+                  <span className="flex items-center gap-1">
+                    <Icon className="h-3.5 w-3.5 text-accent" />
+                    {/* Which site has it, when only one does. */}
+                    {c && c.modrinth === null && <CurseForgeBrandLogo className="h-2.5 w-2.5" />}
+                    {c && c.curseForgeId === null && <ModrinthLogo className="h-2.5 w-2.5" />}
+                  </span>
+                );
+              }}
+            />
+          )}
+          {(gameVersion !== "any" || loader !== "any" || category !== "any") && (
+            <ResetFilters
+              onReset={() => {
+                setGameVersion("any");
+                setLoader("any");
+                setCategory("any");
+              }}
+            />
+          )}
+          <div className="ml-auto flex items-center gap-2">
+            {total > 0 && (
+              <ResultCount total={formatCount(total)}>
+              {/* How many from each site, before the total. */}
+              {mrState && mrState.total > 0 && (
+                <span className="flex items-center gap-1 tabular-nums">
+                  <ModrinthLogo className="h-3 w-3" /> {formatCount(mrState.total)}
+                </span>
+              )}
+              {cfState && cfState.total > 0 && (
+                <span className="flex items-center gap-1 tabular-nums">
+                  <CurseForgeBrandLogo className="h-3 w-3" /> {formatCount(cfState.total)}
+                </span>
+              )}
+              <span className="h-3.5 w-px bg-white/15" aria-hidden />
+            </ResultCount>
             )}
-            {cfState && cfState.total > 0 && (
-              <span className="flex items-center gap-1">
-                <CurseForgeBrandLogo className="h-3 w-3" /> {formatCount(cfState.total)}
-              </span>
-            )}
-            {total > 0 && <span>{t("{total} resultados", { total: formatCount(total) })}</span>}
-          </span>
+            <ViewToggle value={view} onChange={setView} />
+          </div>
         </div>
       </div>
 
@@ -206,11 +289,11 @@ export function AllSearchView({
         <p className="p-8 text-center text-sm text-muted-foreground">{t("Nada coincide con esa búsqueda.")}</p>
       ) : (
         <div className="p-4">
-          <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))" }}>
+          <ResultsLayout view={view}>
             {hits.map((h) => (
               <AllHitCard key={h.key} item={h} onOpen={() => (h.source === "modrinth" ? onOpenModrinth(h.hit) : onOpenCurseForge(h.hit))} />
             ))}
-          </div>
+          </ResultsLayout>
           {more && (
             <div className="flex justify-center pt-4">
               <Button variant="ghost" size="sm" disabled={loading} onClick={() => load(false)} className="gap-1.5">
@@ -227,44 +310,25 @@ export function AllSearchView({
 function AllHitCard({ item, onOpen }: { item: AllHit; onOpen: () => void }) {
   const h = item.hit;
   const isMr = item.source === "modrinth";
-  const likes = isMr ? (h as ExploreHit).follows : (h as CfExploreHit).thumbsUp;
-  const Like = isMr ? Heart : ThumbsUp;
   const description = useTranslatedText(h.description);
+  const [view] = useExploreView();
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={onOpen}
-      onKeyDown={(e) => e.key === "Enter" && onOpen()}
-      className="group relative flex gap-3 rounded-md bg-white/[0.04] p-3 text-left hover:bg-white/[0.08] transition-colors cursor-pointer"
-    >
-      <ProjectIcon url={h.iconUrl} title={h.title} className="h-16 w-16 rounded-md shrink-0" />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <p className="font-semibold text-sm text-white truncate group-hover:text-accent transition-colors">{h.title}</p>
-          {/* Where it comes from (both marks when it's on both sites). */}
-          <span
-            className="ml-auto flex items-center gap-1 shrink-0"
-            title={isMr ? (item.alsoOnCurseForge ? t("En Modrinth y CurseForge") : t("Modrinth")) : t("CurseForge")}
-          >
-            {isMr && <ModrinthLogo className="h-3.5 w-3.5" />}
-            {(!isMr || item.alsoOnCurseForge) && <CurseForgeBrandLogo className="h-3.5 w-3.5" />}
-          </span>
-        </div>
-        {h.author && <p className="text-[11px] text-muted-foreground truncate">{t("de {author}", { author: h.author })}</p>}
-        <p className="mt-1 text-xs text-gray-300 line-clamp-2">{description}</p>
-        <div className="mt-1.5 flex items-center gap-3 text-[11px] text-muted-foreground">
-          <span className="flex items-center gap-1">
-            <Download className="h-3 w-3" /> {formatCount(h.downloads)}
-          </span>
-          {likes > 0 && (
-            <span className="flex items-center gap-1">
-              <Like className="h-3 w-3" /> {formatCount(likes)}
-            </span>
-          )}
-          {h.loaders.length > 0 && <span className="truncate">{h.loaders.map((l) => LOADER_LABEL[l] ?? l).join(", ")}</span>}
-        </div>
-      </div>
-    </div>
+    <ExploreCard
+      view={view}
+      onOpen={onOpen}
+      iconUrl={h.iconUrl}
+      title={h.title}
+      description={description}
+      loaders={h.loaders}
+      downloads={h.downloads}
+      author={h.author ? tr("de {author}", { author: <span className="text-gray-300 underline decoration-accent/60 underline-offset-2">{h.author}</span> }) : undefined}
+      badge={
+        // Where it comes from (both marks when it's on both sites).
+        <span className="flex items-center gap-1" title={isMr ? (item.alsoOnCurseForge ? t("En Modrinth y CurseForge") : t("Modrinth")) : t("CurseForge")}>
+          {isMr && <ModrinthLogo className="h-3.5 w-3.5" />}
+          {(!isMr || item.alsoOnCurseForge) && <CurseForgeBrandLogo className="h-3.5 w-3.5" />}
+        </span>
+      }
+    />
   );
 }
