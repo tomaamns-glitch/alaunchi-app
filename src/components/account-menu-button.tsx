@@ -17,6 +17,7 @@ import { PersonalLibraryPanel } from "@/components/personal-library-panel";
 import { LeaguePanel } from "@/components/league-panel";
 import { AchievementsPanel } from "@/components/achievements-panel";
 import { recordAppDay } from "@/hooks/use-achievements";
+import { LEAGUES_ENABLED } from "@/lib/leagues";
 import { useSavedServers } from "@/lib/saved-servers";
 import { useInvites } from "@/hooks/use-invites";
 import { UserProfileMenuView } from "@/components/user-profile-menu-panel";
@@ -294,8 +295,13 @@ export function AccountMenuButton({ uuid, username }: AccountMenuButtonProps) {
                       <MenuTile icon={Globe} label={t("Instancias online")} badge={inviteCount} tourId="account-online" onClick={() => setProfileView("online")} />
                       <MenuTile icon={Server} label={t("Servers")} onClick={() => setProfileView("servers")} />
                       <MenuTile icon={BookMarked} label={t("Biblioteca")} onClick={() => setProfileView("library")} />
-                      <MenuTile icon={Trophy} label={t("Liga")} onClick={() => setProfileView("league")} />
-                      <MenuTile icon={Settings} label={t("Configuración")} onClick={() => go("/settings")} />
+                      {LEAGUES_ENABLED && <MenuTile icon={Trophy} label={t("Liga")} onClick={() => setProfileView("league")} />}
+                      <MenuTile
+                        icon={Settings}
+                        label={t("Configuración")}
+                        onClick={() => go("/settings")}
+                        className={LEAGUES_ENABLED ? undefined : "col-span-2"}
+                      />
                     </div>
                   </div>
                 </motion.div>

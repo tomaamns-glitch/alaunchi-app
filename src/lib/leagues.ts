@@ -8,6 +8,10 @@
 
 import { t } from "@/i18n";
 
+/** Liga + Logros in the account menu. Off in releases until they're finished
+ *  (days opened are still recorded, so progress isn't lost meanwhile). */
+export const LEAGUES_ENABLED = false;
+
 export type LeagueId = "wood" | "stone" | "iron" | "gold" | "diamond" | "netherite";
 
 export interface League {

@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { useTranslatedText } from "@/hooks/use-translated-text";
 import { getProjectDetail } from "@/services/modrinth";
 
-import { t, tn, dateLocale } from "@/i18n";
+import { t, tn, tr, dateLocale } from "@/i18n";
 /**
  * Explorar → Inicio, the page Explorar opens on. Every section says what it
  * shows and how it's ranked:
@@ -274,12 +274,15 @@ function modrinthOriginal(projectId: string): Promise<string | null> {
 
 // ── Hero ────────────────────────────────────────────────────────────────────
 
+/** How long each featured item stays before moving to the next. */
+const HERO_INTERVAL_MS = 12_000;
+
 function Hero({ items }: { items: Array<HomeItem & { label: string }> }) {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   useEffect(() => {
     if (paused || items.length < 2) return;
-    const t = setTimeout(() => setIndex((i) => (i + 1) % items.length), 7000);
+    const t = setTimeout(() => setIndex((i) => (i + 1) % items.length), HERO_INTERVAL_MS);
     return () => clearTimeout(t);
   }, [index, paused, items.length]);
   const item = items[Math.min(index, items.length - 1)];
@@ -325,6 +328,21 @@ function Hero({ items }: { items: Array<HomeItem & { label: string }> }) {
         <Star className="h-3.5 w-3.5" /> {t("Destacados")}
       </div>
 
+      {/* Where it's featured (Modrinth / CurseForge), top-right corner. */}
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.span
+          key={item.key}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.3 }}
+          className="absolute top-4 right-5 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide backdrop-blur-sm"
+          style={{ backgroundColor: `${meta.color}26`, color: meta.color }}
+        >
+          <meta.Logo className="h-3 w-3" /> {item.label} · {meta.label}
+        </motion.span>
+      </AnimatePresence>
+
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={item.key}
@@ -334,26 +352,27 @@ function Hero({ items }: { items: Array<HomeItem & { label: string }> }) {
           transition={{ duration: 0.3 }}
           className="relative h-full flex items-end gap-4 p-6 max-w-2xl"
         >
-          <ProjectIcon url={item.iconUrl} title={item.title} className="h-20 w-20 rounded-md shadow-xl ring-1 ring-white/10" />
+          {/* Logo, title and description open the modpack (no separate button). */}
+          <button
+            type="button"
+            onClick={item.open}
+            aria-label={t("Ver {title}", { title: item.title })}
+            className="shrink-0 rounded-md transition-transform hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <ProjectIcon url={item.iconUrl} title={item.title} className="h-20 w-20 rounded-md shadow-xl ring-1 ring-white/10" />
+          </button>
           <div className="min-w-0 flex-1">
-            <span
-              className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
-              style={{ backgroundColor: `${meta.color}26`, color: meta.color }}
+            <button
+              type="button"
+              onClick={item.open}
+              className="group/open block w-full text-left rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
-              <meta.Logo className="h-3 w-3" /> {item.label} · {meta.label}
-            </span>
-            <h2 className="mt-1.5 text-2xl font-bold text-white leading-tight truncate">{item.title}</h2>
-            <p className="mt-1 text-sm text-gray-200 line-clamp-2">{description}</p>
-            <div className="mt-3 flex items-center gap-3">
-              <button
-                type="button"
-                onClick={item.open}
-                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-md bg-accent text-accent-foreground text-sm font-semibold hover:bg-accent/90 transition-colors"
-              >
-                {t("Ver modpack")} <ArrowRight className="h-4 w-4" />
-              </button>
-              <Stats item={item} />
-            </div>
+              <h2 className="text-2xl font-bold text-white leading-tight truncate group-hover/open:text-accent transition-colors">
+                {item.title}
+              </h2>
+              <p className="mt-1 text-sm text-gray-200 line-clamp-2 group-hover/open:text-white transition-colors">{description}</p>
+            </button>
+            <Stats item={item} className="mt-3" />
           </div>
         </motion.div>
       </AnimatePresence>
@@ -375,16 +394,24 @@ function Hero({ items }: { items: Array<HomeItem & { label: string }> }) {
   );
 }
 
+/** Small pill for a count (downloads, likes) — same look everywhere on Inicio. */
+const STAT_PILL = "flex items-center gap-1 shrink-0 rounded-md border border-white/10 bg-white/[0.08] px-1.5 py-0.5 text-gray-200";
+
+/** Author (underlined) + downloads and likes in small pills. */
 function Stats({ item, className }: { item: HomeItem; className?: string }) {
   const Like = item.source === "curseforge" ? ThumbsUp : Heart;
   return (
-    <span className={cn("flex items-center gap-3 text-[11px] text-muted-foreground min-w-0", className)}>
-      {item.author && <span className="truncate">{t("de {author}", { author: item.author })}</span>}
-      <span className="flex items-center gap-1 shrink-0">
+    <span className={cn("flex items-center gap-2 text-[11px] text-muted-foreground min-w-0", className)}>
+      {item.author && (
+        <span className="truncate mr-1">
+          {tr("de {author}", { author: <span className="underline underline-offset-2 decoration-white/40 text-gray-300">{item.author}</span> })}
+        </span>
+      )}
+      <span className={STAT_PILL}>
         <Download className="h-3 w-3" /> {formatCount(item.downloads)}
       </span>
       {item.follows > 0 && (
-        <span className="flex items-center gap-1 shrink-0">
+        <span className={STAT_PILL}>
           <Like className="h-3 w-3" /> {formatCount(item.follows)}
         </span>
       )}
@@ -549,7 +576,7 @@ function ItemRow({ item, rank }: { item: HomeItem; rank: number }) {
         <span className="block text-sm font-medium text-white truncate group-hover:text-accent transition-colors">{item.title}</span>
         <span className="block text-[11px] text-muted-foreground truncate">{description}</span>
       </span>
-      <span className="flex items-center gap-1 text-[11px] text-muted-foreground shrink-0">
+      <span className={cn(STAT_PILL, "text-[11px]")}>
         <Download className="h-3 w-3" /> {formatCount(item.downloads)}
       </span>
     </button>
