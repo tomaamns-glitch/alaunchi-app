@@ -20,6 +20,7 @@ interface ModrinthVersionFile {
 
 interface ModrinthProject {
   id: string;
+  slug?: string;
   title: string;
   icon_url: string | null;
 }
@@ -320,10 +321,10 @@ export async function getProjectInfo(projectId: string): Promise<{ title: string
  *  Ids Modrinth doesn't know are simply absent from the result. */
 export async function getProjectsInfo(
   projectIds: string[]
-): Promise<Record<string, { title: string; iconUrl: string | null }>> {
+): Promise<Record<string, { title: string; iconUrl: string | null; slug: string | null }>> {
   const projects = await lookupProjects(projectIds);
   return Object.fromEntries(
-    Object.entries(projects).map(([id, p]) => [id, { title: p.title, iconUrl: p.icon_url }])
+    Object.entries(projects).map(([id, p]) => [id, { title: p.title, iconUrl: p.icon_url, slug: p.slug ?? null }])
   );
 }
 
@@ -461,6 +462,9 @@ export interface ModrinthProjectDetail {
   organizationId?: string;
   /** The icon as uploaded (`icon_url` is a 96px thumbnail). */
   rawIconUrl?: string;
+  /** Who publishes it, when the site gives it with the project (CurseForge); Modrinth's comes
+   *  from getProjectAuthor. */
+  author?: string;
 }
 
 const projectDetailCache = new Map<string, ModrinthProjectDetail | null>();
@@ -542,6 +546,8 @@ export async function getRequiredDependencies(
 
 export interface ModrinthSearchHit {
   projectId: string;
+  /** Modrinth's slug (search results only): matches the same project on CurseForge. */
+  slug?: string;
   title: string;
   description: string;
   iconUrl: string | null;
@@ -552,6 +558,7 @@ export interface ModrinthSearchHit {
 interface ModrinthSearchResponse {
   hits: Array<{
     project_id: string;
+    slug?: string;
     title: string;
     description: string;
     icon_url: string | null;
@@ -560,7 +567,7 @@ interface ModrinthSearchResponse {
   }>;
 }
 
-export type ModrinthSort = "relevance" | "downloads" | "follows" | "newest";
+export type ModrinthSort = "relevance" | "downloads" | "follows" | "newest" | "updated";
 
 const PROJECT_TYPE: Record<"mods" | "shaderpacks" | "resourcepacks", string> = {
   mods: "mod",
@@ -606,6 +613,7 @@ export async function searchProjects(
     const data: ModrinthSearchResponse = await res.json();
     return data.hits.map((h) => ({
       projectId: h.project_id,
+      slug: h.slug,
       title: h.title,
       description: h.description,
       iconUrl: h.icon_url,

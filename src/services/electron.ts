@@ -662,6 +662,7 @@ export type CrashFix =
   | { kind: "set-ram"; label: string; mb: number }
   | { kind: "reinstall-java"; label: string; major: number }
   | { kind: "disable-shaders"; label: string }
+  | { kind: "update-loader"; label: string; loaderType: string; mcVersion: string; minVersion: string | null }
   | { kind: "set-toml-option"; label: string; path: string; key: string; value: boolean }
   | { kind: "restore-level-dat"; label: string; world: string }
   /** Diagnosis sends modId/slug; the renderer resolves the Modrinth file (url/filename/sha1) before applying. */
@@ -717,6 +718,19 @@ export async function diagnoseCrash(opts: {
 }
 
 /** Every fix except "repair-files", which reinstalls through the snapshot flow in the renderer. */
+export interface DeclaredModDeps {
+  /** Mod ids the jar can't start without. */
+  required: string[];
+  /** Mod ids it only recommends/suggests (Fabric) or marks optional (Forge/NeoForge). */
+  optional: string[];
+}
+
+/** What each mod jar declares about its dependencies; null for a jar without metadata. */
+export async function getDeclaredModDeps(modpackId: string, paths: string[]): Promise<Record<string, DeclaredModDeps | null>> {
+  if (!isElectron || paths.length === 0) return {};
+  return eAPI.getDeclaredModDeps({ modpackId, paths }).catch(() => ({}));
+}
+
 export async function applyCrashFix(modpackId: string, fix: CrashFix): Promise<{ success: boolean; done?: number }> {
   if (!isElectron) throw new Error(t("Solo disponible en la app de escritorio."));
   return eAPI.applyCrashFix({ modpackId, fix });
@@ -842,6 +856,8 @@ export async function updateInstanceSettings(args: {
   iconDataUrl?: string | null;
   bannerDataUrl?: string | null;
   maxMemoryMb?: number | null;
+  /** Private instances only: the loader build to launch with from now on. */
+  loaderVersion?: string;
   resetOverrides?: boolean;
 }): Promise<Record<string, any>> {
   if (!isElectron) throw new Error(t("Solo disponible en la app de escritorio."));

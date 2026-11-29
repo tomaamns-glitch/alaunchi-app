@@ -1,15 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatDistanceToNow, format } from "date-fns";
-import { Calendar, Check, Download, ExternalLink, FileText, History, Image as ImageIcon, Loader2, ThumbsUp } from "lucide-react";
+import { ArrowDownWideNarrow, Calendar, Check, Download, ExternalLink, FileText, Gamepad2, History, Image as ImageIcon, Layers, Loader2, Tag } from "lucide-react";
 import { toast, notify } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ProjectIcon } from "@/components/admin-modrinth-browser";
 import { ModrinthSummary } from "@/components/modrinth-summary";
 import { ImageLightbox, listNav } from "@/components/image-lightbox";
-import { BackButton, CurseForgeBrandLogo, ExploreTabBar, FilterSelect, SideBlock } from "@/components/explore-ui";
-import { useCustomInstances } from "@/hooks/use-custom-instances";
-import { useModpacks } from "@/hooks/use-modpacks";
+import {
+  BackButton,
+  CurseForgeBrandLogo,
+  ExploreCard,
+  ExploreTabBar,
+  FilterDivider,
+  FilterSelect,
+  ResetFilters,
+  ResultCount,
+  ResultsLayout,
+  SideBlock,
+  ViewToggle,
+  useExploreView,
+} from "@/components/explore-ui";
+import { LoaderIcon } from "@/components/loader-icon";
+import { InstallToInstanceDialog } from "@/components/install-to-instance-dialog";
+import { categoryLabel } from "@/lib/content-categories";
 import { downloadInstanceFile, listInstanceFiles } from "@/services/electron";
 import { identifyModrinthFiles } from "@/services/modrinth";
 import { getCurseForgeDetail, slugsOnModrinth } from "@/services/curseforge";
@@ -29,7 +42,7 @@ import type { Modpack } from "@/services/github";
 import { cn } from "@/lib/utils";
 import { useTranslatedText } from "@/hooks/use-translated-text";
 
-import { t, tn, dateLocale } from "@/i18n";
+import { t, tn, tr, dateLocale, localeTag } from "@/i18n";
 /**
  * The CurseForge branch of Explorar (pages/explore.tsx): modpacks, mods,
  * shaders, resource packs and data packs from CurseForge, through our Cloud
@@ -127,6 +140,7 @@ function CfSearchView({
   query: string;
   onOpen: (hit: CfExploreHit) => void;
 }) {
+  const [view, setView] = useExploreView();
   const [sort, setSort] = useState<CfExploreSort>("popularity");
   const [gameVersion, setGameVersion] = useState("any");
   const [loader, setLoader] = useState("any");
@@ -193,21 +207,65 @@ function CfSearchView({
       <div className="sticky top-0 z-10 bg-gray-500/10 backdrop-blur-xl border-b border-white/10 px-4 pt-3 pb-2 space-y-2">
         <ExploreTabBar tabs={TABS} value={tab} onChange={onTab} indicatorClass="bg-[#F16436]" />
         <div className="flex items-center gap-2 flex-wrap">
-          <FilterSelect value={sort} onChange={(v) => setSort(v as CfExploreSort)} options={SORTS} />
           <FilterSelect
+            icon={ArrowDownWideNarrow}
+            label={t("Orden")}
+            anyId={null}
+            value={sort}
+            onChange={(v) => setSort(v as CfExploreSort)}
+            options={SORTS}
+          />
+          <FilterDivider />
+          <FilterSelect
+            icon={Gamepad2}
+            label={t("Versión")}
             value={gameVersion}
             onChange={setGameVersion}
             options={[{ id: "any", label: t("Cualquier versión") }, ...versions.slice(0, 60).map((v) => ({ id: v, label: v }))]}
+            accentClass="text-[#F16436]"
+            activeClass="border-[#F16436]/40 bg-[#F16436]/10"
           />
-          {(tab === "mod" || tab === "modpack") && <FilterSelect value={loader} onChange={setLoader} options={LOADERS} />}
-          {categories.length > 0 && (
+          {(tab === "mod" || tab === "modpack") && (
             <FilterSelect
-              value={category}
-              onChange={setCategory}
-              options={[{ id: "any", label: t("Todas las categorías") }, ...categories.map((c) => ({ id: String(c.id), label: c.name }))]}
+              icon={Layers}
+              label={t("Loader")}
+              value={loader}
+              onChange={setLoader}
+              options={LOADERS}
+              optionIcon={(id) => <LoaderIcon loader={id} className="h-3.5 w-3.5" />}
+              accentClass="text-[#F16436]"
+            activeClass="border-[#F16436]/40 bg-[#F16436]/10"
             />
           )}
-          {total > 0 && <span className="ml-auto text-[11px] text-muted-foreground">{t("{total} resultados", { total: formatCount(total) })}</span>}
+          {categories.length > 0 && (
+            <FilterSelect
+              icon={Tag}
+              label={t("Categoría")}
+              value={category}
+              onChange={setCategory}
+              options={[
+                { id: "any", label: t("Todas las categorías") },
+                ...categories
+                  .map((c) => ({ id: String(c.id), label: categoryLabel(c.name) }))
+                  .sort((a, b) => a.label.localeCompare(b.label, localeTag())),
+              ]}
+              accentClass="text-[#F16436]"
+            activeClass="border-[#F16436]/40 bg-[#F16436]/10"
+            />
+          )}
+          {(gameVersion !== "any" || loader !== "any" || category !== "any") && (
+            <ResetFilters
+              onReset={() => {
+                setGameVersion("any");
+                setLoader("any");
+                setCategory("any");
+              }}
+            />
+          )}
+          <div className="ml-auto flex items-center gap-2">
+            {total > 0 && <ResultCount total={formatCount(total)} />}
+            <ViewToggle value={view} onChange={setView} />
+          </div>
         </div>
       </div>
 
@@ -221,11 +279,11 @@ function CfSearchView({
         <p className="p-8 text-center text-sm text-muted-foreground">{t("Nada coincide con esa búsqueda.")}</p>
       ) : (
         <div className="p-4">
-          <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))" }}>
+          <ResultsLayout view={view}>
             {hits.map((h) => (
               <CfHitCard key={h.modId} hit={h} onOpen={() => onOpen(h)} />
             ))}
-          </div>
+          </ResultsLayout>
           {hits.length < total && (
             <div className="flex justify-center pt-4">
               <Button variant="ghost" size="sm" disabled={loading} onClick={() => load(hits.length)} className="gap-1.5">
@@ -241,32 +299,20 @@ function CfSearchView({
 
 function CfHitCard({ hit, onOpen }: { hit: CfExploreHit; onOpen: () => void }) {
   const description = useTranslatedText(hit.description);
+  const [view] = useExploreView();
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={onOpen}
-      onKeyDown={(e) => e.key === "Enter" && onOpen()}
-      className="group flex gap-3 rounded-md bg-white/[0.04] p-3 text-left hover:bg-white/[0.08] transition-colors cursor-pointer"
-    >
-      <ProjectIcon url={hit.iconUrl} title={hit.title} className="h-16 w-16 rounded-md shrink-0" />
-      <div className="min-w-0 flex-1">
-        <p className="font-semibold text-sm text-white truncate group-hover:text-[#F16436] transition-colors">{hit.title}</p>
-        {hit.author && <p className="text-[11px] text-muted-foreground truncate">{t("de {author}", { author: hit.author })}</p>}
-        <p className="mt-1 text-xs text-gray-300 line-clamp-2">{description}</p>
-        <div className="mt-1.5 flex items-center gap-3 text-[11px] text-muted-foreground">
-          <span className="flex items-center gap-1">
-            <Download className="h-3 w-3" /> {formatCount(hit.downloads)}
-          </span>
-          {hit.thumbsUp > 0 && (
-            <span className="flex items-center gap-1">
-              <ThumbsUp className="h-3 w-3" /> {formatCount(hit.thumbsUp)}
-            </span>
-          )}
-          {hit.loaders.length > 0 && <span className="truncate">{hit.loaders.map((l) => LOADER_LABEL[l] ?? l).join(", ")}</span>}
-        </div>
-      </div>
-    </div>
+    <ExploreCard
+      view={view}
+      onOpen={onOpen}
+      iconUrl={hit.iconUrl}
+      title={hit.title}
+      titleHoverClass="group-hover:text-[#F16436]"
+      description={description}
+      loaders={hit.loaders}
+      downloads={hit.downloads}
+      downloadsIconClass="text-[#F16436]"
+      author={hit.author ? tr("de {author}", { author: <span className="text-gray-300 underline decoration-[#F16436]/60 underline-offset-2">{hit.author}</span> }) : undefined}
+    />
   );
 }
 
@@ -374,36 +420,14 @@ function CfProjectPage({
   // The chosen file stays chosen while the filters change (it's kept whole).
   const [chosen, setChosen] = useState<CfExploreFile | null>(null);
 
-  // Instances it could go into (as in the Modrinth branch).
-  const custom = useCustomInstances((s) => s.instances);
-  const loadInstances = useCustomInstances((s) => s.loadInstances);
-  const online = useModpacks((s) => s.modpacks);
-  useEffect(() => {
-    if (custom.length === 0) loadInstances();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const candidates = useMemo(() => {
-    if (!folder) return [];
-    const loaders = chosen ? chosen.loaders : project.loaders;
-    const games = chosen ? chosen.gameVersions : project.gameVersions;
-    const all: Modpack[] = [...custom, ...online.filter((p) => p.installed && !p.lockContent)];
-    return all.filter((p) => {
-      if (isMod && (!p.loaderType || p.loaderType === "vanilla" || (loaders.length > 0 && !loaders.includes(p.loaderType)))) return false;
-      return games.length === 0 || games.includes(p.minecraftVersion);
-    });
-  }, [custom, online, project, chosen, isMod, folder]);
-  const [target, setTarget] = useState("");
-  useEffect(() => {
-    if (!candidates.some((c) => c.id === target)) setTarget(candidates[0]?.id ?? "");
-  }, [candidates, target]);
-  const [busy, setBusy] = useState(false);
+  // Instalar (top right) opens the list of instances (as in the Modrinth branch).
+  const [installOpen, setInstallOpen] = useState(false);
 
   const openOnCurseForge = () => project.pageUrl && window.open(project.pageUrl, "_blank");
 
-  const install = async () => {
-    const inst = candidates.find((c) => c.id === target);
-    if (!inst || !folder) return;
-    setBusy(true);
+  /** Installs into one instance; true when it's there afterwards. */
+  const install = async (inst: Modpack): Promise<boolean> => {
+    if (!folder) return false;
     try {
       const loader = isMod ? inst.loaderType : null;
       const main = chosen ?? (await cfLatestFileFor(project.modId, inst.minecraftVersion, loader));
@@ -412,7 +436,7 @@ function CfProjectPage({
         toast.error(t("El autor de {title} no permite descargarlo fuera de CurseForge.", { title: project.title }), {
           action: project.pageUrl ? { label: t("Abrir en CurseForge"), onClick: openOnCurseForge } : undefined,
         });
-        return;
+        return false;
       }
       const existing = await listInstanceFiles(inst.id);
       const names = new Set(existing.filter((f) => f.path.startsWith(`${folder}/`)).map((f) => fileNameOf(f.path)));
@@ -424,7 +448,7 @@ function CfProjectPage({
       }
       if (present) {
         notify.info(t("{title} ya está instalado en {name}.", { title: project.title, name: inst.name }));
-        return;
+        return true;
       }
       await downloadInstanceFile(inst.id, `${folder}/${main.fileName}`, main.url, main.sha1 || undefined);
       names.add(main.fileName.toLowerCase());
@@ -448,10 +472,10 @@ function CfProjectPage({
       if (blocked.length) {
         toast.warning(tn(blocked.length, "Falta {n} dependencia que solo se puede bajar desde CurseForge: {list}.", "Faltan {n} dependencias que solo se pueden bajar desde CurseForge: {list}.", { list: blocked.join(", ") }));
       }
+      return true;
     } catch (e: any) {
       toast.error(e?.message || t("No se pudo instalar."));
-    } finally {
-      setBusy(false);
+      return false;
     }
   };
 
@@ -507,7 +531,42 @@ function CfProjectPage({
               )}
             </div>
           </div>
+          {/* Top right: Instalar (mods, shaders, resource packs) or where to get it otherwise. */}
+          <div className="shrink-0 flex items-center gap-2">
+            {isModpack ? (
+              <>
+                {project.pageUrl && (
+                  <Button variant="outline" onClick={openOnCurseForge} className="h-10 gap-2 border-white/15 bg-white/[0.04]">
+                    <ExternalLink className="h-4 w-4" /> {t("Abrir en CurseForge")}
+                  </Button>
+                )}
+                {modrinthId && (
+                  <Button onClick={() => onOpenModrinth(modrinthId, "modpack")} className="h-10 px-5 bg-accent hover:bg-accent/90 text-accent-foreground font-bold shadow-lg">
+                    {t("Ver en Modrinth")}
+                  </Button>
+                )}
+              </>
+            ) : folder ? (
+              <Button onClick={() => setInstallOpen(true)} className="h-10 px-5 gap-2 bg-accent hover:bg-accent/90 text-accent-foreground font-bold shadow-lg">
+                <Download className="h-4 w-4" />
+                {t("Instalar")}
+              </Button>
+            ) : (
+              project.pageUrl && (
+                <Button variant="outline" onClick={openOnCurseForge} className="h-10 gap-2 border-white/15 bg-white/[0.04]" title={t("Los data packs se instalan dentro de cada mundo.")}>
+                  <ExternalLink className="h-4 w-4" /> {t("Descárgalo en CurseForge")}
+                </Button>
+              )
+            )}
+          </div>
         </div>
+        {isModpack && (
+          <p className="relative px-5 pb-3 -mt-1 text-[11px] text-muted-foreground">
+            {modrinthId
+              ? t("Los modpacks de CurseForge aún no se instalan desde aquí, pero este también está en Modrinth.")
+              : t("Los modpacks de CurseForge aún no se instalan desde aquí. Puedes bajarlo en CurseForge e importarlo con Nueva instancia → Importar de CurseForge.")}
+          </p>
+        )}
       </div>
 
       <div className="px-5 py-2.5 shrink-0 flex items-center gap-2 border-b border-white/5">
@@ -533,12 +592,17 @@ function CfProjectPage({
       {section === "versions" && (
         <div className="px-5 py-2.5 shrink-0 flex items-center gap-2 border-b border-white/5">
           <FilterSelect
+            icon={Gamepad2}
+            label={t("Versión")}
             value={mcFilter || "any"}
             onChange={(v) => setMcFilter(v === "any" ? "" : v)}
             options={[{ id: "any", label: t("Todas las versiones de Minecraft") }, ...project.gameVersions.map((v) => ({ id: v, label: t("Minecraft {v}", { v }) }))]}
           />
           {(isMod || isModpack) && loaderOptions.length > 0 && (
             <FilterSelect
+              icon={Layers}
+              label={t("Loader")}
+              optionIcon={(id) => <LoaderIcon loader={id} className="h-3.5 w-3.5" />}
               value={loaderFilter || "any"}
               onChange={(v) => setLoaderFilter(v === "any" ? "" : v)}
               options={[{ id: "any", label: t("Cualquier loader") }, ...loaderOptions.map((l) => ({ id: l, label: LOADER_LABEL[l] ?? l }))]}
@@ -681,81 +745,31 @@ function CfProjectPage({
           ))}
       </div>
 
-      {/* Install bar. */}
-      <div className="px-5 py-3 border-t border-white/5 flex items-center gap-3 shrink-0">
-        {isModpack ? (
-          <>
-            <p className="min-w-0 flex-1 text-xs text-muted-foreground">
-              {modrinthId
-                ? t("Los modpacks de CurseForge aún no se instalan desde aquí, pero este también está en Modrinth.")
-                : t("Los modpacks de CurseForge aún no se instalan desde aquí. Puedes bajarlo en CurseForge e importarlo con Nueva instancia → Importar de CurseForge.")}
-            </p>
-            {project.pageUrl && (
-              <Button variant="outline" onClick={openOnCurseForge} className="gap-1.5 border-white/10">
-                <ExternalLink className="h-4 w-4" /> {t("Abrir en CurseForge")}
-              </Button>
-            )}
-            {modrinthId && (
-              <Button onClick={() => onOpenModrinth(modrinthId, "modpack")} className="bg-accent hover:bg-accent/90 text-accent-foreground font-bold">
-                {t("Ver en Modrinth")}
-              </Button>
-            )}
-          </>
-        ) : !folder ? (
-          <p className="text-xs text-muted-foreground">
-            {t("Los data packs se instalan dentro de cada mundo.")}
-            {project.pageUrl && (
-              <a href={project.pageUrl} target="_blank" rel="noreferrer" className="text-accent hover:underline">
-                {t("Descárgalo en CurseForge")}
-              </a>
-            )}
-            .
-          </p>
-        ) : (
-          <>
-            <p className="min-w-0 flex-1 text-xs text-muted-foreground truncate">
-              {chosen && !chosen.url
-                ? t("El autor no permite descargar este archivo fuera de CurseForge.")
-                : candidates.length === 0
-                  ? isMod
-                    ? t("Ninguna de tus instancias tiene un loader y una versión compatibles.")
-                    : t("Ninguna de tus instancias tiene una versión compatible.")
-                  : chosen
-                    ? t("Archivo {name}", { name: chosen.name })
-                    : t("Se instala el último archivo compatible")}
-              {chosen && (
+      {folder && !isModpack && (
+        <InstallToInstanceDialog
+          open={installOpen}
+          onOpenChange={setInstallOpen}
+          title={project.title}
+          iconUrl={project.iconUrl}
+          isMod={isMod}
+          loaders={chosen ? chosen.loaders : project.loaders}
+          gameVersions={chosen ? chosen.gameVersions : project.gameVersions}
+          blocked={chosen && !chosen.url ? t("El autor no permite descargar este archivo fuera de CurseForge.") : null}
+          note={
+            chosen ? (
+              <>
+                {t("Archivo {name}", { name: chosen.name })}
                 <button type="button" onClick={() => setChosen(null)} className="ml-2 text-accent hover:underline">
                   {t("Quitar")}
                 </button>
-              )}
-            </p>
-            {candidates.length > 0 && (
-              <>
-                <Select value={target} onValueChange={setTarget}>
-                  <SelectTrigger className="h-9 w-56 border-transparent bg-white/[0.06] text-xs focus:ring-0">
-                    <SelectValue placeholder={t("Elige una instancia")} />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-72">
-                    {candidates.map((c) => (
-                      <SelectItem key={c.id} value={c.id} className="text-xs">
-                        {c.name} · {c.minecraftVersion}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Button
-                  onClick={install}
-                  disabled={busy || !target || (!!chosen && !chosen.url)}
-                  className="bg-accent hover:bg-accent/90 text-accent-foreground font-bold"
-                >
-                  {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
-                  {busy ? t("Instalando...") : t("Instalar")}
-                </Button>
               </>
-            )}
-          </>
-        )}
-      </div>
+            ) : (
+              t("Se instala el último archivo compatible con cada instancia.")
+            )
+          }
+          onInstall={install}
+        />
+      )}
       <ImageLightbox
         image={lightboxImage}
         nav={listNav(

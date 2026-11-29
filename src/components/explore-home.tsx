@@ -555,14 +555,14 @@ function ItemList({ state, items, rows, columns = 1 }: { state: Loaded<unknown>;
   if (items.length === 0) return <EmptyBlock className="h-40">{t("Nada por aquí ahora mismo.")}</EmptyBlock>;
   return (
     <div className={cn("grid grid-cols-1 gap-x-4 gap-y-0.5", columns === 2 && "md:grid-cols-2 md:grid-flow-col")} style={columns === 2 ? { gridTemplateRows: `repeat(${rows}, auto)` } : undefined}>
-      {items.map((item, i) => (
-        <ItemRow key={item.key} item={item} rank={i + 1} />
+      {items.map((item) => (
+        <ItemRow key={item.key} item={item} />
       ))}
     </div>
   );
 }
 
-function ItemRow({ item, rank }: { item: HomeItem; rank: number }) {
+function ItemRow({ item }: { item: HomeItem }) {
   const description = useTranslatedText(item.description);
   return (
     <button
@@ -570,7 +570,6 @@ function ItemRow({ item, rank }: { item: HomeItem; rank: number }) {
       onClick={item.open}
       className="group w-full flex items-center gap-3 rounded-md p-1.5 text-left hover:bg-white/[0.06] transition-colors"
     >
-      <span className="w-4 text-center text-[11px] font-semibold text-muted-foreground tabular-nums">{rank}</span>
       <ProjectIcon url={item.iconUrl} title={item.title} className="h-10 w-10 rounded-md" />
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-medium text-white truncate group-hover:text-accent transition-colors">{item.title}</span>
@@ -620,6 +619,8 @@ function ListCard({
       >
         <SourceToggle value={source} onChange={setSource} />
       </SectionHeader>
+      {/* Divider between the title and the list: brightest on the left, fading out. */}
+      <div className="-mt-0.5 mb-2 h-px bg-gradient-to-r from-accent/50 via-white/10 to-transparent" aria-hidden />
       <div className="flex-1">
         <ItemList state={state} items={items} rows={6} />
       </div>
@@ -692,6 +693,7 @@ function ForYourInstances({
         )}
         <SourceToggle value={source} onChange={setSource} />
       </SectionHeader>
+      <div className="-mt-0.5 mb-2 h-px bg-gradient-to-r from-accent/50 via-white/10 to-transparent" aria-hidden />
       <ItemList state={state} items={items} rows={4} columns={2} />
     </section>
   );

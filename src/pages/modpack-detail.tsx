@@ -85,6 +85,7 @@ import {
   CornerUpLeft,
   Gamepad2,
   Clock,
+  Puzzle,
 } from "lucide-react";
 import {
   cachedCurseForgeProject,
@@ -100,6 +101,8 @@ import {
   listCurseForgeVersions,
   searchCurseForge,
   slugsOnModrinth,
+  modrinthTwins,
+  curseForgeIconsBySlug,
   type CurseForgeMatch,
   type CurseForgeSearchHit,
 } from "@/services/curseforge";
@@ -114,6 +117,7 @@ import {
   getLatestVersionsByHash,
   getProjectFlags,
   getProjectDetail,
+  getProjectAuthor,
   getProjectInfo,
   getProjectsInfo,
   getRequiredDependencies,
@@ -136,6 +140,15 @@ import {
   type InstallableCategory,
 } from "@/services/modrinth";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  ContentSearchCompactFilters,
+  ContentSearchSidebar,
+  ContentSearchSummary,
+  ModInfoCompact,
+  ModInfoSidebar,
+  type ModInfoProps,
+} from "@/components/content-search-filters";
+import { categorySources, sortCategoriesByLabel, unifiedCategories } from "@/lib/content-categories";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -180,6 +193,8 @@ import {
   type SchematicFile,
   type ScreenshotFile,
   type ContentClassification,
+  getDeclaredModDeps,
+  type DeclaredModDeps,
 } from "@/services/electron";
 import { ImageLightbox, listNav } from "@/components/image-lightbox";
 import { resolveContentConflict, resolveNoIdentityConflict, type ConflictResolution } from "@/lib/content-conflict";
@@ -220,6 +235,8 @@ import { toast, notify } from "@/lib/toast";
 
 import { t, tn, localeTag } from "@/i18n";
 type Category = InstallableCategory;
+/** Download counts in search results: "1,2 M" (the exact figure goes in the tooltip). */
+const compactNumber = new Intl.NumberFormat(localeTag(), { notation: "compact", maximumFractionDigits: 1 });
 type ModDetailTab = "description" | "gallery" | "versions" | "dependencies";
 
 const CATEGORY_META: Record<Category, { label: string; icon: typeof Package }> = {
@@ -284,7 +301,11 @@ const VERSION_TYPE_META: Record<"release" | "beta" | "alpha", { letter: string; 
  *  "yumpXray" is caught too, not just an exact "xray" name. */
 /** A search result: from Modrinth, or (`curseforge` set, projectId "cf:<id>")
  *  a CurseForge project that isn't on Modrinth, offered as a fallback. */
-type SearchHit = ModrinthSearchHit & { curseforge?: CurseForgeSearchHit };
+type SearchHit = ModrinthSearchHit & {
+  curseforge?: CurseForgeSearchHit;
+  /** A Modrinth project that's also on CurseForge (shown once, installed from Modrinth). */
+  alsoOnCurseForge?: boolean;
+};
 
 const normTitle = (t: string) => t.toLowerCase().replace(/[^a-z0-9]/g, "");
 
@@ -358,7 +379,16 @@ interface MissingDep {
   projectId: string;
   title: string;
   iconUrl: string | null;
+  /** Modrinth calls it required, but the jar itself only recommends it: the game starts without it. */
+  optional?: boolean;
 }
+
+/** Dependency slug → mods (slug or jar id, `-` for `_`) that replace it under another name:
+ *  a mod asking for the original is satisfied by the replacement. */
+const DEP_SUBSTITUTES: Record<string, string[]> = {
+  // Origins has no NeoForge build for several MC versions; NeoOrigins takes its place.
+  origins: ["neoorigins", "neo-origins"],
+};
 
 /** Yellow warning next to a mod's name when some of its required dependencies
  *  aren't installed. Opens on hover (like a tooltip) and on click; a Popover
@@ -386,6 +416,36 @@ function MissingDepsWarning({
   };
   useEffect(() => () => window.clearTimeout(closeTimer.current), []);
 
+  // Required = the jar can't start without it. Recommended = Modrinth's page says required but
+  // the jar only recommends it (it adds features, the game opens anyway).
+  const required = deps.filter((d) => !d.optional);
+  const recommended = deps.filter((d) => d.optional);
+  const onlyRecommended = required.length === 0;
+  const install = async (list: MissingDep[]) => {
+    setInstalling(true);
+    try {
+      await onInstall(list);
+    } finally {
+      setInstalling(false);
+    }
+  };
+  const depList = (list: MissingDep[]) => (
+    <div className="flex flex-col gap-1 rounded-md border border-white/10 bg-white/[0.03] p-1.5">
+      {list.map((d) => (
+        <div key={d.projectId} className="flex items-center gap-2 min-w-0 px-1 py-0.5">
+          {d.iconUrl ? (
+            <img src={d.iconUrl} alt="" className="h-6 w-6 rounded shrink-0 object-cover bg-black/30" />
+          ) : (
+            <div className="h-6 w-6 rounded shrink-0 bg-black/30 flex items-center justify-center">
+              <Package className="h-3.5 w-3.5 text-muted-foreground" />
+            </div>
+          )}
+          <span className="text-xs text-gray-200 truncate">{d.title}</span>
+        </div>
+      ))}
+    </div>
+  );
+
   return (
     <Popover open={open} onOpenChange={setOpen}>
       {/* No Hint tooltip: the card itself opens on hover and says it all. */}
@@ -398,60 +458,67 @@ function MissingDepsWarning({
           }}
           onPointerEnter={show}
           onPointerLeave={hideSoon}
-          aria-label={t("Faltan dependencias")}
-          className="h-5 w-5 flex items-center justify-center rounded text-yellow-400 hover:bg-yellow-400/15 shrink-0"
+          aria-label={onlyRecommended ? t("Mods complementarios recomendados") : t("Faltan dependencias")}
+          className={`h-5 w-5 flex items-center justify-center rounded shrink-0 ${
+            onlyRecommended ? "text-accent/80 hover:bg-accent/15" : "text-yellow-400 hover:bg-yellow-400/15"
+          }`}
         >
-          <AlertTriangle className="h-4 w-4" />
+          {onlyRecommended ? <Puzzle className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}
         </button>
       </PopoverTrigger>
       <PopoverContent
         side="bottom"
         align="start"
         sideOffset={6}
-        className={infoCardSurface("warning")}
+        className={infoCardSurface(onlyRecommended ? "info" : "warning")}
         onPointerEnter={show}
         onPointerLeave={hideSoon}
         onClick={(e) => e.stopPropagation()}
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
-        <InfoCard
-          tone="warning"
-          icon={AlertTriangle}
-          title={tn(deps.length, "Le falta una dependencia", "Le faltan {n} dependencias")}
-        >
-          {tn(
-            deps.length,
-            "Sin ella este mod no arranca y el juego puede cerrarse al abrirlo.",
-            "Sin ellas este mod no arranca y el juego puede cerrarse al abrirlo."
-          )}
-        </InfoCard>
-        <div className="mt-3 flex flex-col gap-1 rounded-md border border-white/10 bg-white/[0.03] p-1.5">
-          {deps.map((d) => (
-            <div key={d.projectId} className="flex items-center gap-2 min-w-0 px-1 py-0.5">
-              {d.iconUrl ? (
-                <img src={d.iconUrl} alt="" className="h-6 w-6 rounded shrink-0 object-cover bg-black/30" />
-              ) : (
-                <div className="h-6 w-6 rounded shrink-0 bg-black/30 flex items-center justify-center">
-                  <Package className="h-3.5 w-3.5 text-muted-foreground" />
-                </div>
-              )}
-              <span className="text-xs text-gray-200 truncate">{d.title}</span>
-            </div>
-          ))}
-        </div>
+        {onlyRecommended ? (
+          <InfoCard
+            tone="info"
+            icon={Puzzle}
+            title={tn(recommended.length, "Recomienda otro mod", "Recomienda {n} mods")}
+          >
+            {tn(
+              recommended.length,
+              "No hace falta para abrir el juego: el propio mod lo marca como recomendado. Instálalo si quieres las funciones que añade.",
+              "No hacen falta para abrir el juego: el propio mod los marca como recomendados. Instálalos si quieres las funciones que añaden."
+            )}
+          </InfoCard>
+        ) : (
+          <InfoCard
+            tone="warning"
+            icon={AlertTriangle}
+            title={tn(required.length, "Le falta una dependencia", "Le faltan {n} dependencias")}
+          >
+            {tn(
+              required.length,
+              "Sin ella este mod no arranca y el juego puede cerrarse al abrirlo.",
+              "Sin ellas este mod no arranca y el juego puede cerrarse al abrirlo."
+            )}
+          </InfoCard>
+        )}
+        <div className="mt-3">{depList(onlyRecommended ? recommended : required)}</div>
+        {!onlyRecommended && recommended.length > 0 && (
+          <>
+            <p className="mt-3 mb-1.5 text-[11px] font-medium text-muted-foreground">{t("También recomienda (opcional):")}</p>
+            {depList(recommended)}
+          </>
+        )}
         <Button size="sm" className="mt-3 w-full h-8 text-xs bg-accent text-accent-foreground hover:bg-accent/90" disabled={installing}
-          onClick={async () => {
-            setInstalling(true);
-            try {
-              await onInstall(deps);
-            } finally {
-              setInstalling(false);
-            }
-          }}
+          onClick={() => install(onlyRecommended ? recommended : required)}
         >
           {installing ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Download className="mr-1.5 h-3.5 w-3.5" />}
-          {deps.length === 1 ? t("Instalar") : t("Instalar todas")}
+          {(onlyRecommended ? recommended : required).length === 1 ? t("Instalar") : t("Instalar todas")}
         </Button>
+        {!onlyRecommended && recommended.length > 0 && (
+          <Button size="sm" variant="ghost" className="mt-1.5 w-full h-7 text-xs text-muted-foreground" disabled={installing} onClick={() => install(deps)}>
+            {t("Instalar también las recomendadas")}
+          </Button>
+        )}
       </PopoverContent>
     </Popover>
   );
@@ -606,6 +673,7 @@ const InstalledContentRow = memo(function InstalledContentRow({
             alt=""
             loading="lazy"
             decoding="async"
+            referrerPolicy="no-referrer"
             className="h-11 w-11 rounded shrink-0 object-cover bg-black/30"
           />
         ) : match ? (
@@ -686,7 +754,7 @@ const InstalledContentRow = memo(function InstalledContentRow({
               <MissingDepsWarning deps={missingDeps} onInstall={onInstallMissing} />
             )}
             {flags && <ModDisclosuresBadge disclosures={flags.disclosures} />}
-            {flags && category === "mods" && <ModSideBadge environment={flags.environment} />}
+            {flags && category === "mods" && <ModSideBadge environment={flags.environment} source={curseforge ? "curseforge" : "modrinth"} />}
             {isDependency && (
               <InfoTip
                 tone="info"
@@ -938,7 +1006,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
       new Set(
         Array.from(modrinthMatches.values())
           .map((m) => m.projectId)
-          .filter((pid) => pid && !isLibraryProjectId(pid) && !(pid in projectFlags))
+          .filter((pid) => pid && !isLibraryProjectId(pid) && !isCurseForgeId(pid) && !(pid in projectFlags))
       )
     );
     if (ids.length === 0) return;
@@ -1634,6 +1702,12 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
         if (cancelled) return;
         setProjectDetail(detail);
         setModVersions(versions);
+        // Modrinth's project doesn't say who publishes it: its organization or team owner, after.
+        if (detail && !cfModId && !libraryModId && !detail.author) {
+          getProjectAuthor(match.projectId, !!detail.organizationId).then((author) => {
+            if (!cancelled && author) setProjectDetail((d) => (d === detail ? { ...detail, author } : d));
+          });
+        }
       })
       .finally(() => {
         if (!cancelled) setModDetailLoading(false);
@@ -1701,83 +1775,177 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
   useEffect(() => {
     setGenreFilter(null);
   }, [activeCategory]);
+  const sortedGenres = useMemo(
+    () => sortCategoriesByLabel(unifiedCategories(activeCategory, availableGenres), localeTag()),
+    [availableGenres, activeCategory]
+  );
+  // The chosen category in each site's terms; a category only one site has searches only that one.
+  const genreSources = categorySources(activeCategory, genreFilter);
+  const genreOnlyOn: "modrinth" | "curseforge" | undefined = !genreFilter
+    ? undefined
+    : !genreSources.modrinthTag
+      ? "curseforge"
+      : genreSources.curseForgeIds.length === 0
+        ? "modrinth"
+        : undefined;
+  const searchFilterProps = {
+    sort: sortBy,
+    onSortChange: (s: ModrinthSort) => setSortBy(s),
+    categories: sortedGenres,
+    category: genreFilter,
+    onCategoryChange: (c: string | null) => setGenreFilter(c),
+  };
 
-  // Browse (empty query) or search Modrinth for the active category, debounced while typing.
+  // Search and browse ask Modrinth and CurseForge at once and show one list. A project published on
+  // both shows once, from Modrinth (downloads go there), marked "also on CurseForge"; CurseForge's
+  // own entries carry its badge. A genre filter is a unified category (content-categories.ts): each
+  // site is asked with its own equivalent, and a category only one site has asks only that one.
+  // Each site keeps its own paging; `seenRef` remembers what the list already has across pages.
+  const seenRef = useRef<{ projectIds: Set<string>; slugs: Set<string>; titles: Set<string> }>({
+    projectIds: new Set(),
+    slugs: new Set(),
+    titles: new Set(),
+  });
+  const [cfIndex, setCfIndex] = useState(0);
+  const [cfHasMore, setCfHasMore] = useState(false);
+
+  /** One page from both sites, merged and without duplicates (against earlier pages too). */
+  const fetchMergedPage = async (mrOffset: number, cfOffset: number, withCurseForge: boolean) => {
+    if (!pack) return { hits: [] as SearchHit[], mrFull: false, cfFull: false };
+    const { modrinthTag, curseForgeIds } = categorySources(activeCategory, genreFilter);
+    const withModrinth = !genreFilter || modrinthTag !== null;
+    const [rawMr, rawCf] = await Promise.all([
+      withModrinth
+        ? searchProjects(activeCategory, searchQuery, pack.loaderType, pack.minecraftVersion, mrOffset, SEARCH_PAGE_SIZE, sortBy, modrinthTag)
+        : Promise.resolve([] as Awaited<ReturnType<typeof searchProjects>>),
+      withCurseForge
+        ? searchCurseForge(activeCategory, searchQuery, pack.loaderType, pack.minecraftVersion, sortBy, SEARCH_PAGE_SIZE, cfOffset, curseForgeIds).catch((e) => {
+            console.warn("[curseforge] Búsqueda fallida:", e);
+            return null;
+          })
+        : Promise.resolve([] as CurseForgeSearchHit[]),
+    ]);
+    const seen = seenRef.current;
+    const mr: SearchHit[] = filterAntiXray(rawMr, pack.antiXray).filter((h) => !seen.projectIds.has(h.projectId));
+    for (const h of mr) {
+      seen.projectIds.add(h.projectId);
+      if (h.slug) seen.slugs.add(h.slug.toLowerCase());
+      seen.titles.add(normTitle(h.title));
+    }
+    const mrBySlug = new Map(mr.filter((h) => h.slug).map((h) => [h.slug!.toLowerCase(), h]));
+    const mrByTitle = new Map(mr.map((h) => [normTitle(h.title), h]));
+
+    // CurseForge entries: the same project on Modrinth (this page or an earlier one) → only the
+    // Modrinth one, marked; else look its slug up on Modrinth: if it's there and fits the instance,
+    // the Modrinth project takes its place; if not, it stays as a CurseForge entry.
+    const cfHits = filterAntiXray(rawCf ?? [], pack.antiXray);
+    const unmatched: CurseForgeSearchHit[] = [];
+    const alsoOnCf = new Set<string>();
+    for (const h of cfHits) {
+      const twin = mrBySlug.get(h.slug.toLowerCase()) ?? mrByTitle.get(normTitle(h.title));
+      if (twin) alsoOnCf.add(twin.projectId);
+      else if (!seen.slugs.has(h.slug.toLowerCase()) && !seen.titles.has(normTitle(h.title))) unmatched.push(h);
+    }
+    const twins = await modrinthTwins(
+      unmatched.map((h) => h.slug),
+      pack.loaderType,
+      pack.minecraftVersion,
+      activeCategory === "mods"
+    );
+    const cf: SearchHit[] = [];
+    for (const h of unmatched) {
+      const twin = twins.get(h.slug.toLowerCase());
+      if (twin?.compatible) {
+        if (seen.projectIds.has(twin.projectId)) continue;
+        cf.push({ ...twin, iconUrl: twin.iconUrl ?? h.iconUrl, alsoOnCurseForge: true });
+        seen.projectIds.add(twin.projectId);
+      } else {
+        cf.push({
+          projectId: curseForgeProjectId(h.modId),
+          slug: h.slug,
+          title: h.title,
+          description: h.description,
+          iconUrl: h.iconUrl,
+          downloads: h.downloads,
+          follows: h.follows,
+          curseforge: h,
+        });
+        seen.projectIds.add(curseForgeProjectId(h.modId));
+      }
+      seen.slugs.add(h.slug.toLowerCase());
+      seen.titles.add(normTitle(h.title));
+    }
+    // Modrinth projects without an icon: the one they have on CurseForge (same slug), if any.
+    const cfIconBySlug = new Map(cfHits.filter((h) => h.iconUrl).map((h) => [h.slug.toLowerCase(), h.iconUrl!]));
+    const noIcon = mr.filter((h) => !h.iconUrl && h.slug && !cfIconBySlug.has(h.slug.toLowerCase())).map((h) => h.slug!);
+    for (const [slug, url] of await curseForgeIconsBySlug(noIcon, activeCategory)) cfIconBySlug.set(slug, url);
+    const mrMarked = mr.map((h) => {
+      const iconUrl = h.iconUrl ?? (h.slug ? cfIconBySlug.get(h.slug.toLowerCase()) ?? null : null);
+      return { ...h, iconUrl, ...(alsoOnCf.has(h.projectId) ? { alsoOnCurseForge: true } : {}) };
+    });
+
+    // By downloads: one ranking for both. Otherwise each site's own order, taking turns.
+    let hits: SearchHit[];
+    if (sortBy === "downloads") {
+      hits = [...mrMarked, ...cf].sort((a, b) => b.downloads - a.downloads);
+    } else {
+      hits = [];
+      for (let i = 0; i < Math.max(mrMarked.length, cf.length); i++) {
+        if (mrMarked[i]) hits.push(mrMarked[i]);
+        if (cf[i]) hits.push(cf[i]);
+      }
+    }
+    // Several CurseForge categories come back joined: a page can hold more than SEARCH_PAGE_SIZE.
+    return { hits, mrFull: rawMr.length === SEARCH_PAGE_SIZE, cfFull: (rawCf?.length ?? 0) >= SEARCH_PAGE_SIZE };
+  };
+
+  // Browse (empty query) or search for the active category, debounced while typing.
   // Resets pagination — this is always page one of a fresh query/category/sort/filter.
   useEffect(() => {
     if (!searchMode || !pack) return;
     let cancelled = false;
     setSearchLoading(true);
     setResultsOffset(0);
+    setCfIndex(0);
     setHasMoreResults(true);
     const delay = searchQuery.trim() ? 350 : 0;
     const timer = setTimeout(() => {
-      searchProjects(activeCategory, searchQuery, pack.loaderType, pack.minecraftVersion, 0, SEARCH_PAGE_SIZE, sortBy, genreFilter).then((rawHits) => {
+      seenRef.current = { projectIds: new Set(), slugs: new Set(), titles: new Set() };
+      const withCurseForge = !genreFilter || categorySources(activeCategory, genreFilter).curseForgeIds.length > 0;
+      fetchMergedPage(0, 0, withCurseForge).then(({ hits, mrFull, cfFull }) => {
         if (cancelled) return;
-        const hits = filterAntiXray(rawHits, pack.antiXray);
         if (searchQuery.trim()) setSearchResults(hits);
         else setPopularResults(hits);
-        setHasMoreResults(rawHits.length === SEARCH_PAGE_SIZE);
+        setCfHasMore(withCurseForge && cfFull);
+        setHasMoreResults(mrFull || (withCurseForge && cfFull));
         setSearchLoading(false);
-        // A typed search also asks CurseForge, for what Modrinth doesn't have:
-        // its results that aren't on Modrinth go right after Modrinth's first page.
-        // Not with a genre filter on: those are Modrinth's categories.
-        if (searchQuery.trim() && !genreFilter) {
-          void curseForgeExtras(searchQuery, hits).then((extra) => {
-            if (cancelled || extra.length === 0) return;
-            setSearchResults((prev) => [...prev.slice(0, hits.length), ...extra, ...prev.slice(hits.length)]);
-          });
-        }
       });
     }, delay);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchMode, searchQuery, activeCategory, pack?.loaderType, pack?.minecraftVersion, sortBy, genreFilter]);
 
-  /** CurseForge results for a query that aren't on Modrinth: not among the
-   *  Modrinth hits (by name) nor a Modrinth project with the same slug. */
-  const curseForgeExtras = async (query: string, modrinthHits: ModrinthSearchHit[]): Promise<SearchHit[]> => {
-    if (!pack) return [];
-    let cf: CurseForgeSearchHit[];
-    try {
-      cf = await searchCurseForge(activeCategory, query, pack.loaderType, pack.minecraftVersion, sortBy);
-    } catch (e) {
-      console.warn("[curseforge] Búsqueda fallida:", e);
-      return [];
-    }
-    const seen = new Set(modrinthHits.map((h) => normTitle(h.title)));
-    const candidates = filterAntiXray(cf, pack.antiXray).filter((h) => !seen.has(normTitle(h.title)));
-    const onModrinth = await slugsOnModrinth(candidates.map((h) => h.slug));
-    return candidates
-      .filter((h) => !onModrinth.has(h.slug.toLowerCase()))
-      .map((h) => ({
-        projectId: `cf:${h.modId}`,
-        title: h.title,
-        description: h.description,
-        iconUrl: h.iconUrl,
-        downloads: h.downloads,
-        follows: h.follows,
-        curseforge: h,
-      }));
-  };
-
-  // Fetches the next page of results and appends it — Modrinth's catalog is much
-  // larger than one page, so browsing/searching keeps loading instead of capping at 20.
+  // Fetches the next page of both sites and appends it — the catalogs are much larger than one
+  // page, so browsing/searching keeps loading instead of capping at 20.
   const loadMoreResults = useCallback(() => {
     if (!pack || loadingMore || searchLoading || !hasMoreResults) return;
     const nextOffset = resultsOffset + SEARCH_PAGE_SIZE;
+    const nextCf = cfIndex + SEARCH_PAGE_SIZE;
     setLoadingMore(true);
-    searchProjects(activeCategory, searchQuery, pack.loaderType, pack.minecraftVersion, nextOffset, SEARCH_PAGE_SIZE, sortBy, genreFilter).then((rawHits) => {
-      const hits = filterAntiXray(rawHits, pack.antiXray);
+    fetchMergedPage(nextOffset, nextCf, cfHasMore).then(({ hits, mrFull, cfFull }) => {
       if (searchQuery.trim()) setSearchResults((prev) => [...prev, ...hits]);
       else setPopularResults((prev) => [...prev, ...hits]);
       setResultsOffset(nextOffset);
-      setHasMoreResults(rawHits.length === SEARCH_PAGE_SIZE);
+      setCfIndex(nextCf);
+      setCfHasMore(cfHasMore && cfFull);
+      setHasMoreResults(mrFull || (cfHasMore && cfFull));
       setLoadingMore(false);
     });
-  }, [pack, loadingMore, searchLoading, hasMoreResults, resultsOffset, activeCategory, searchQuery, sortBy, genreFilter]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pack, loadingMore, searchLoading, hasMoreResults, resultsOffset, cfIndex, cfHasMore, activeCategory, searchQuery, sortBy, genreFilter]);
 
   // Auto-loads more results as the sentinel at the bottom of the list scrolls into view.
   useEffect(() => {
@@ -1954,6 +2122,11 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
             iconUrl: matchInfo.iconUrl,
             versionName: version.versionNumber,
             pageUrl: known?.pageUrl ?? cachedCurseForgeProject(cfModId)?.pageUrl ?? null,
+            slug: known?.slug ?? cachedCurseForgeProject(cfModId)?.slug ?? "",
+            // The new file's tags aren't known until the next identification; the project's rarely change.
+            environment: known?.environment ?? [],
+            requiredModIds: version.curseforgeRequiredModIds ?? [],
+            optionalModIds: [],
           });
           return next;
         });
@@ -1998,7 +2171,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
    *  remembering where we came from for the back button. */
   const openDependency = (dep: { projectId: string; title: string; iconUrl: string | null }) => {
     const back = selectedModPath ? [...modHistory, selectedModPath] : modHistory;
-    const installedPath = installedModByProject.get(dep.projectId);
+    const installedPath = installedPathFor(dep.projectId);
     openModFromSearch(
       { projectId: dep.projectId, title: dep.title, iconUrl: dep.iconUrl, description: "", downloads: 0, follows: 0 },
       installedPath ? { path: installedPath, mandatory: false } : undefined
@@ -2190,20 +2363,191 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
     };
   }, [modPaths, modrinthMatches, pack?.installed]);
 
-  // Inverse of modRequires, computed once per change instead of per row:
+  // Installed Modrinth projects without an icon (BadOptimizations, playerAnimator… have none there)
+  // get their CurseForge logo, found by slug. Asked once per project and session; what's found is
+  // kept here and put back whenever the content reloads (the match map is rebuilt then).
+  const iconAskedRef = useRef(new Set<string>());
+  const cfIconsRef = useRef(new Map<string, string>());
+  useEffect(() => {
+    const fillIcons = () =>
+      setModrinthMatches((prev) => {
+        let changed = false;
+        const next = new Map(prev);
+        for (const [path, m] of prev) {
+          const url = !m.iconUrl ? cfIconsRef.current.get(m.projectId) : undefined;
+          if (url) {
+            next.set(path, { ...m, iconUrl: url });
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    const toAsk = new Map<string, InstallableCategory>();
+    let known = false;
+    for (const [path, m] of modrinthMatches) {
+      const cat = categoryOf(path);
+      if (m.iconUrl || !cat || isCurseForgeId(m.projectId) || isLibraryProjectId(m.projectId)) continue;
+      if (cfIconsRef.current.has(m.projectId)) known = true;
+      else if (!iconAskedRef.current.has(m.projectId) && (cat === "mods" || cat === "shaderpacks" || cat === "resourcepacks")) {
+        toAsk.set(m.projectId, cat);
+      }
+    }
+    if (known) fillIcons();
+    if (toAsk.size === 0) return;
+    for (const pid of toAsk.keys()) iconAskedRef.current.add(pid);
+    // No cancelling: it only fills icons that are still missing (by project).
+    void (async () => {
+      const info = await getProjectsInfo([...toAsk.keys()]);
+      for (const cat of new Set(toAsk.values())) {
+        const pids = [...toAsk].filter(([, c]) => c === cat).map(([pid]) => pid);
+        const found = await curseForgeIconsBySlug(pids.map((pid) => info[pid]?.slug).filter((x): x is string => !!x), cat);
+        for (const pid of pids) {
+          const slug = info[pid]?.slug;
+          const url = slug ? found.get(slug.toLowerCase()) : undefined;
+          if (url) cfIconsRef.current.set(pid, url);
+        }
+      }
+      fillIcons();
+    })();
+  }, [modrinthMatches]);
+
+  // What every installed mod requires: Modrinth's version data (modRequires) plus, for the ones
+  // identified on CurseForge, their file's required dependencies (as "cf:<modId>" project ids).
+  const allRequires = useMemo(() => {
+    const out = new Map(modRequires);
+    for (const [path, m] of curseforgeMatches) {
+      if (m.requiredModIds.length) out.set(path, m.requiredModIds.map(curseForgeProjectId));
+    }
+    return out;
+  }, [modRequires, curseforgeMatches]);
+
+  // Installed mods by projectId (first file wins if a project shows up twice).
+  const installedModByProject = useMemo(() => {
+    const out = new Map<string, string>();
+    for (const path of modPaths) {
+      const id = modrinthMatches.get(path)?.projectId;
+      if (id && !out.has(id)) out.set(id, path);
+    }
+    return out;
+  }, [modPaths, modrinthMatches]);
+
+  // Slugs of the installed mods, to match a dependency across sites: a CurseForge mod asks for
+  // Fabric API by its CurseForge id while it is installed from Modrinth (and the other way round).
+  // Most projects published on both keep the slug. Modrinth's are only fetched when CurseForge is
+  // in the picture.
+  const [modrinthSlugs, setModrinthSlugs] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (curseforgeMatches.size === 0) return;
+    const wanted = Array.from(installedModByProject.keys()).filter(
+      (pid) => !isCurseForgeId(pid) && !isLibraryProjectId(pid) && !(pid in modrinthSlugs)
+    );
+    if (wanted.length === 0) return;
+    let cancelled = false;
+    getProjectsInfo(wanted).then((info) => {
+      if (cancelled) return;
+      // Unknown ones stay "" so they're not asked again.
+      setModrinthSlugs((prev) => ({ ...prev, ...Object.fromEntries(wanted.map((pid) => [pid, info[pid]?.slug ?? ""])) }));
+    });
+    return () => {
+      cancelled = true;
+    };
+    // modrinthSlugs is read only to skip ids already asked.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [installedModByProject, curseforgeMatches]);
+  const installedBySlug = useMemo(() => {
+    const out = new Map<string, string>();
+    for (const [pid, path] of installedModByProject) {
+      const slug = isCurseForgeId(pid) ? curseforgeMatches.get(path)?.slug : modrinthSlugs[pid];
+      if (slug && !out.has(slug.toLowerCase())) out.set(slug.toLowerCase(), path);
+    }
+    return out;
+  }, [installedModByProject, curseforgeMatches, modrinthSlugs]);
+
+  // Required dependencies not installed under the same project id, per mod: candidates, until
+  // their slug (depProjectInfo) shows whether the other site's copy is installed.
+  const unresolvedIdsByPath = useMemo(() => {
+    const out = new Map<string, string[]>();
+    for (const [path, ids] of allRequires) {
+      if (!modPaths.includes(path)) continue;
+      const missing = ids.filter((pid) => !installedModByProject.has(pid));
+      if (missing.length > 0) out.set(path, missing);
+    }
+    return out;
+  }, [allRequires, modPaths, installedModByProject]);
+
+  // Title, icon and slug of those dependencies, from Modrinth or CurseForge.
+  const [depProjectInfo, setDepProjectInfo] = useState<Record<string, { title: string; iconUrl: string | null; slug: string | null }>>({});
+  useEffect(() => {
+    const wanted = Array.from(new Set(Array.from(unresolvedIdsByPath.values()).flat())).filter((pid) => !depProjectInfo[pid]);
+    if (wanted.length === 0) return;
+    let cancelled = false;
+    const cfIds = wanted.map(curseForgeModIdOf).filter((n): n is number => n !== null);
+    Promise.all([
+      getProjectsInfo(wanted.filter((pid) => !isCurseForgeId(pid))),
+      cfIds.length > 0
+        ? curseForgeProjects(cfIds).catch(() => new Map<number, CurseForgeSearchHit>())
+        : Promise.resolve(new Map<number, CurseForgeSearchHit>()),
+    ]).then(([mr, cf]) => {
+      if (cancelled) return;
+      const info: Record<string, { title: string; iconUrl: string | null; slug: string | null }> = { ...mr };
+      for (const [modId, h] of cf) info[curseForgeProjectId(modId)] = { title: h.title, iconUrl: h.iconUrl, slug: h.slug };
+      if (Object.keys(info).length > 0) setDepProjectInfo((prev) => ({ ...prev, ...info }));
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unresolvedIdsByPath]);
+
+  /** The installed file that fulfils a dependency: same project, or the same slug on the other site. */
+  const installedPathFor = useCallback(
+    (pid: string) => {
+      const direct = installedModByProject.get(pid);
+      if (direct) return direct;
+      const slug = depProjectInfo[pid]?.slug?.toLowerCase();
+      if (!slug) return undefined;
+      const same = installedBySlug.get(slug);
+      if (same) return same;
+      // A port that replaces the original under another id (NeoOrigins for Origins on NeoForge).
+      for (const sub of DEP_SUBSTITUTES[slug] ?? []) {
+        const bySlug = installedBySlug.get(sub);
+        if (bySlug) return bySlug;
+        const byFile = modPaths.find((p) => fileName(p).toLowerCase().replace(/_/g, "-").startsWith(`${sub}-`));
+        if (byFile) return byFile;
+      }
+      return undefined;
+    },
+    [installedModByProject, installedBySlug, depProjectInfo, modPaths]
+  );
+
+  // Required dependencies that no installed mod provides, per mod. Can't see a dependency shipped
+  // as a jar neither site recognises: such a mod would be flagged even though it's satisfied.
+  const missingIdsByPath = useMemo(() => {
+    const out = new Map<string, string[]>();
+    for (const [path, ids] of unresolvedIdsByPath) {
+      const missing = ids.filter((pid) => !installedPathFor(pid));
+      if (missing.length > 0) out.set(path, missing);
+    }
+    return out;
+  }, [unresolvedIdsByPath, installedPathFor]);
+
+  // Inverse of allRequires, computed once per change instead of per row:
   // installed mod path → paths of the installed mods that require it.
   const dependentsByPath = useMemo(() => {
     const pathsByProject = new Map<string, string[]>();
     for (const path of modPaths) {
-      const id = modrinthMatches.get(path)?.projectId;
-      if (id) pathsByProject.set(id, [...(pathsByProject.get(id) ?? []), path]);
+      const pid = modrinthMatches.get(path)?.projectId;
+      if (pid) pathsByProject.set(pid, [...(pathsByProject.get(pid) ?? []), path]);
     }
     const installed = new Set(modPaths);
     const out = new Map<string, string[]>();
-    for (const [requirer, ids] of modRequires) {
+    for (const [requirer, ids] of allRequires) {
       if (!installed.has(requirer)) continue;
-      for (const id of ids) {
-        for (const target of pathsByProject.get(id) ?? []) {
+      for (const pid of ids) {
+        const targets = new Set(pathsByProject.get(pid) ?? []);
+        const viaSlug = installedPathFor(pid);
+        if (viaSlug) targets.add(viaSlug);
+        for (const target of targets) {
           if (target === requirer) continue;
           const list = out.get(target) ?? [];
           if (!list.includes(requirer)) out.set(target, [...list, requirer]);
@@ -2211,7 +2555,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
       }
     }
     return out;
-  }, [modPaths, modrinthMatches, modRequires]);
+  }, [modPaths, modrinthMatches, allRequires, installedPathFor]);
 
   const dependentTitlesByPath = useMemo(() => {
     const out = new Map<string, string[]>();
@@ -2224,57 +2568,57 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
     return out;
   }, [dependentsByPath, modrinthMatches]);
 
-  // Installed mods by Modrinth projectId (first file wins if a project shows up twice).
-  const installedModByProject = useMemo(() => {
-    const out = new Map<string, string>();
-    for (const path of modPaths) {
-      const id = modrinthMatches.get(path)?.projectId;
-      if (id && !out.has(id)) out.set(id, path);
-    }
-    return out;
-  }, [modPaths, modrinthMatches]);
-
-  // Required dependencies that no installed mod provides, per mod. Can't see a
-  // dependency shipped as a jar Modrinth doesn't recognise — such a mod would be
-  // flagged even though it's satisfied, the same limit as the rest of this list.
-  const missingIdsByPath = useMemo(() => {
-    const out = new Map<string, string[]>();
-    for (const [path, ids] of modRequires) {
-      if (!modPaths.includes(path)) continue;
-      const missing = ids.filter((id) => !installedModByProject.has(id));
-      if (missing.length > 0) out.set(path, missing);
-    }
-    return out;
-  }, [modRequires, modPaths, installedModByProject]);
-
-  const [depProjectInfo, setDepProjectInfo] = useState<Record<string, { title: string; iconUrl: string | null }>>({});
+  // What the jars with a "missing" dependency declare themselves: authors often mark on Modrinth
+  // as required what the jar only recommends (Jewelry → Trinkets), and the game starts fine.
+  const [declaredDeps, setDeclaredDeps] = useState<Record<string, DeclaredModDeps | null>>({});
   useEffect(() => {
-    const wanted = Array.from(new Set(Array.from(missingIdsByPath.values()).flat())).filter((id) => !depProjectInfo[id]);
+    if (!id) return;
+    const wanted = Array.from(missingIdsByPath.keys()).filter((p) => !(p in declaredDeps));
     if (wanted.length === 0) return;
     let cancelled = false;
-    getProjectsInfo(wanted).then((info) => {
-      if (!cancelled && Object.keys(info).length > 0) setDepProjectInfo((prev) => ({ ...prev, ...info }));
+    getDeclaredModDeps(id, wanted).then((found) => {
+      if (cancelled) return;
+      // Paths main couldn't read stay null so they're not asked again.
+      setDeclaredDeps((prev) => ({ ...prev, ...Object.fromEntries(wanted.map((p) => [p, found[p] ?? null])) }));
     });
     return () => {
       cancelled = true;
     };
+    // declaredDeps is read only to skip paths already asked.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [missingIdsByPath]);
+  }, [missingIdsByPath, id]);
 
   const missingDepsByPath = useMemo(() => {
     const out = new Map<string, MissingDep[]>();
+    // Mod ids and slugs mostly match, give or take - vs _ (Forge ids can't have dashes).
+    const norm = (s: string) => s.toLowerCase().replace(/_/g, "-");
     for (const [path, ids] of missingIdsByPath) {
+      const declared = declaredDeps[path];
+      const optionalIds = new Set((declared?.optional ?? []).map(norm));
+      const requiredIds = new Set((declared?.required ?? []).map(norm));
       out.set(
         path,
-        ids.map((id) => ({
-          projectId: id,
-          title: depProjectInfo[id]?.title ?? t("Dependencia desconocida"),
-          iconUrl: depProjectInfo[id]?.iconUrl ?? null,
-        }))
+        ids.map((pid) => {
+          const slug = depProjectInfo[pid]?.slug;
+          return {
+            projectId: pid,
+            title: depProjectInfo[pid]?.title ?? t("Dependencia desconocida"),
+            iconUrl: depProjectInfo[pid]?.iconUrl ?? null,
+            optional: !!slug && optionalIds.has(norm(slug)) && !requiredIds.has(norm(slug)),
+          };
+        })
       );
     }
     return out;
-  }, [missingIdsByPath, depProjectInfo]);
+  }, [missingIdsByPath, depProjectInfo, declaredDeps]);
+
+  // Where a CurseForge mod runs (its file's Client/Server tags), shaped like Modrinth's flags.
+  // CurseForge has no author disclosures (AI, telemetry, paid features).
+  const curseforgeFlags = useMemo(() => {
+    const out = new Map<string, ModrinthProjectFlags>();
+    for (const [path, m] of curseforgeMatches) out.set(path, { environment: m.environment, disclosures: [] });
+    return out;
+  }, [curseforgeMatches]);
 
   // Stable callbacks for the memoized rows; they forward to the latest handlers
   // (reassigned every render below), so rows never re-render just because the
@@ -2379,14 +2723,13 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
    *  i.e. what would be left orphaned if `path` were removed. Pack-shipped
    *  (mandatory) files are never offered: they can't be removed anyway. */
   const orphanedBy = (path: string): string[] => {
-    const required = modRequires.get(path);
-    if (!required?.length) return [];
+    if (!allRequires.get(path)?.length) return [];
     return rowsFor("mods")
       .filter((r) => !r.mandatory && r.path !== path)
       .map((r) => r.path)
       .filter((p) => {
-        const id = modrinthMatches.get(p)?.projectId;
-        return !!id && required.includes(id) && dependentsOf(p).every((d) => d === path);
+        const dependents = dependentsOf(p);
+        return dependents.includes(path) && dependents.every((d) => d === path);
       });
   };
 
@@ -2846,6 +3189,20 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
   const visitedCategories = visitedCategoriesRef.current;
   const selectedCategory = selectedModPath ? categoryOf(selectedModPath) ?? effectiveCategory : null;
   const selectedMatch = selectedModPath ? modrinthMatches.get(selectedModPath) : null;
+  // Downloads and tags of the open mod, shown in the left card (not for the group's mod library).
+  const modInfo: ModInfoProps | null =
+    cardTargetView === "mod" && selectedMatch && !isLibraryProjectId(selectedMatch.projectId) && projectDetail
+      ? {
+          downloads: projectDetail.downloads ?? 0,
+          categories: projectDetail.categories ?? [],
+          author: projectDetail.author ?? null,
+          curseForgeUrl: isCurseForgeId(selectedMatch.projectId)
+            ? cachedCurseForgeProject(curseForgeModIdOf(selectedMatch.projectId) ?? 0)?.pageUrl ??
+              (selectedModPath ? curseforgeMatches.get(selectedModPath)?.pageUrl : null) ??
+              null
+            : null,
+        }
+      : null;
   const selectedRow =
     selectedModPath && selectedCategory ? rowsFor(selectedCategory).find((r) => r.path === selectedModPath) : null;
   const selectedLocked = !!selectedRow?.mandatory;
@@ -3528,7 +3885,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                   </Hint>
                   <div className="h-20 w-20 rounded-md border-2 border-background bg-black/70 overflow-hidden shrink-0 shadow-2xl">
                     {selectedMatch.iconUrl ? (
-                      <img src={selectedMatch.iconUrl} alt="" className="w-full h-full object-cover" />
+                      <img src={selectedMatch.iconUrl} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center text-3xl font-black text-accent/60">
                         {selectedMatch.title.charAt(0)}
@@ -3549,48 +3906,8 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                       <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                         <Library className="h-3.5 w-3.5 text-accent" /> {t("Biblioteca de mods del grupo")}
                       </div>
-                    ) : (
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-                      {/* A tag like the categories, but neutral (not the accent) so it
-                          doesn't read as one of them; the arrow says "descargas". */}
-                      <Badge
-                        variant="outline"
-                        className="text-[10px] gap-1 bg-white/[0.06] text-gray-200 border-white/15"
-                        title={t("Descargas")}
-                        aria-label={t("{count} descargas", { count: (projectDetail?.downloads ?? 0).toLocaleString() })}
-                      >
-                        <Download className="h-3 w-3" strokeWidth={2.5} />
-                        {(projectDetail?.downloads ?? 0).toLocaleString()}
-                      </Badge>
-                      {isCurseForgeId(selectedMatch.projectId) && (() => {
-                        const page = cachedCurseForgeProject(curseForgeModIdOf(selectedMatch.projectId) ?? 0)?.pageUrl
-                          ?? (selectedModPath ? curseforgeMatches.get(selectedModPath)?.pageUrl : null);
-                        return (
-                          <>
-                            <span className="opacity-50">•</span>
-                            <a
-                              href={page ?? undefined}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="rounded-full border border-[#f16436]/40 bg-[#f16436]/15 px-2 py-0.5 text-[10px] font-semibold text-[#f68a65] hover:bg-[#f16436]/25"
-                            >
-                              {t("CurseForge")}
-                            </a>
-                          </>
-                        );
-                      })()}
-                      {!!projectDetail?.categories?.length && (
-                        <>
-                          <span className="opacity-50">•</span>
-                          {projectDetail.categories.map((cat) => (
-                            <Badge key={cat} variant="outline" className="text-[10px] capitalize bg-accent/15 text-accent border-accent/30">
-                              {cat}
-                            </Badge>
-                          ))}
-                        </>
-                      )}
-                    </div>
-                    )}
+                    ) : null}
+                    {/* Downloads and tags live in the left card (modInfo), or above the tabs when there's no room. */}
                   </div>
                 </motion.div>
               ) : searchMode ? (
@@ -3784,9 +4101,17 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
               </Hint>
             )}
           </AnimatePresence>
+          {/* Search: sort and categories in their own card to the left of the results
+              (the "filters" container also decides when the results show dropdowns instead). */}
+          <div className="@container/filters flex-1 min-h-0 flex gap-3">
+          {!embedded && (modInfo || searchMode) && (
+            <div className="hidden @3xl/filters:block w-56 shrink-0 min-h-0 overflow-y-auto bg-gray-500/10 border border-accent/15 rounded-md p-2 [scrollbar-width:thin]">
+              {modInfo ? <ModInfoSidebar {...modInfo} /> : <ContentSearchSidebar {...searchFilterProps} />}
+            </div>
+          )}
           <div
             ref={cardScrollRef}
-            className="bg-gray-500/10 border border-accent/15 rounded-md flex-1 min-h-0 overflow-y-auto overflow-x-hidden"
+            className="bg-gray-500/10 border border-accent/15 rounded-md flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-hidden"
             onPointerMove={(e) => {
               // Only matters while the sort row is folded away.
               if (!sortRowHidden && !pointerNearBandRef.current) return;
@@ -3845,6 +4170,11 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
               >
             {cardTargetView === "mod" && selectedModPath && selectedCategory ? (
               <Tabs value={modDetailTab} onValueChange={(v) => setModDetailTab(v as ModDetailTab)}>
+                {modInfo && (
+                  <div className={`mb-3 ${embedded ? "" : "@3xl/filters:hidden"}`}>
+                    <ModInfoCompact {...modInfo} />
+                  </div>
+                )}
                 <div className="flex items-center justify-between gap-2">
                   <TabsList className="bg-card/50 border border-white/5">
                     <TabsTrigger value="description" className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground gap-1.5">
@@ -4012,7 +4342,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                   ) : (
                     <div className="flex flex-col gap-1.5">
                       {dependencies.map((dep) => {
-                        const installed = installedModByProject.has(dep.projectId);
+                        const installed = !!installedPathFor(dep.projectId);
                         const busy = busyPaths.has(`search:${dep.projectId}`);
                         return (
                           <div
@@ -4440,49 +4770,21 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                     const results = searchQuery.trim() ? searchResults : popularResults;
                     const CategoryIcon = CATEGORY_META[effectiveCategory].icon;
                     return (
-                    <>
-                    <div className="flex items-center gap-2 flex-wrap mb-3">
-                      <Select value={sortBy} onValueChange={(v) => setSortBy(v as ModrinthSort)}>
-                        <SelectTrigger className="h-8 w-[168px] bg-card/50 border-white/10 text-xs">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="downloads">{t("Más descargas")}</SelectItem>
-                          <SelectItem value="follows">{t("Más me gusta")}</SelectItem>
-                          <SelectItem value="relevance">{t("Relevancia")}</SelectItem>
-                          <SelectItem value="newest">{t("Más reciente")}</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      {availableGenres.length > 0 && (
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <button
-                            type="button"
-                            onClick={() => setGenreFilter(null)}
-                            className={`px-2.5 py-1 rounded-full text-[11px] capitalize border transition-colors ${
-                              genreFilter === null
-                                ? "bg-accent text-accent-foreground border-transparent"
-                                : "bg-white/5 text-muted-foreground border-white/10 hover:bg-white/10"
-                            }`}
-                          >
-                            {t("Todas")}
-                          </button>
-                          {availableGenres.map((genre) => (
-                            <button
-                              key={genre}
-                              type="button"
-                              onClick={() => setGenreFilter(genre === genreFilter ? null : genre)}
-                              className={`px-2.5 py-1 rounded-full text-[11px] capitalize border transition-colors ${
-                                genreFilter === genre
-                                  ? "bg-accent text-accent-foreground border-transparent"
-                                  : "bg-white/5 text-muted-foreground border-white/10 hover:bg-white/10"
-                              }`}
-                            >
-                              {genre}
-                            </button>
-                          ))}
-                        </div>
-                      )}
+                    <div className="flex flex-col gap-3">
+                    {/* Dropdowns only when the left filters card isn't there. */}
+                    <div className={embedded ? "" : "@3xl/filters:hidden"}>
+                      <ContentSearchCompactFilters {...searchFilterProps} />
                     </div>
+                    {pack && (
+                      <ContentSearchSummary
+                        loader={pack.loaderType}
+                        minecraftVersion={pack.minecraftVersion}
+                        filtersByLoader={effectiveCategory === "mods"}
+                        category={genreFilter}
+                        onClearCategory={() => setGenreFilter(null)}
+                        categoryOnlyOn={genreOnlyOn}
+                      />
+                    )}
                     {searchLoading ? (
                       <div className="flex items-center justify-center py-16 text-muted-foreground">
                         <Loader2 className="h-5 w-5 animate-spin mr-2" /> {t("Buscando...")}
@@ -4496,12 +4798,17 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                       <div className="flex flex-col gap-2">
                         {(() => {
                           const installedByProject = new Map<string, { path: string; mandatory: boolean }>();
+                          // The same project installed from the other site (a Modrinth hit for a
+                          // mod that came from CurseForge, or the other way round), by slug.
+                          const installedBySlug = new Map<string, { path: string; mandatory: boolean }>();
                           for (const row of rowsFor(effectiveCategory)) {
                             const match = modrinthMatches.get(row.path);
                             if (match) installedByProject.set(match.projectId, { path: row.path, mandatory: row.mandatory });
+                            const slug = isCurseForgeId(match?.projectId) ? curseforgeMatches.get(row.path)?.slug : match ? modrinthSlugs[match.projectId] : undefined;
+                            if (slug) installedBySlug.set(slug.toLowerCase(), { path: row.path, mandatory: row.mandatory });
                           }
                           return results.map((hit) => {
-                            const installed = installedByProject.get(hit.projectId);
+                            const installed = installedByProject.get(hit.projectId) ?? (hit.slug ? installedBySlug.get(hit.slug.toLowerCase()) : undefined);
                             const locked = installed?.mandatory ?? false;
                             const update = installed && !locked ? updates.get(installed.path) : undefined;
                             const upToDate = !!installed && !locked && !update;
@@ -4515,7 +4822,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                                   className="flex items-center gap-4 min-w-0 flex-1 cursor-pointer"
                                 >
                                   {hit.iconUrl ? (
-                                    <img src={hit.iconUrl} alt="" loading="lazy" decoding="async" className="h-14 w-14 rounded shrink-0 object-cover bg-black/30" />
+                                    <img src={hit.iconUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-14 w-14 rounded shrink-0 object-cover bg-black/30" />
                                   ) : (
                                     <div className="h-14 w-14 rounded shrink-0 bg-black/30 flex items-center justify-center">
                                       <CategoryIcon className="h-6 w-6 text-muted-foreground" />
@@ -4524,24 +4831,13 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                                   <div className="min-w-0 flex-1">
                                     <div className="flex items-center gap-2 min-w-0">
                                       <p className="text-gray-100 font-semibold text-lg truncate">{hit.title}</p>
-                                      {hit.curseforge && (
-                                        <span
-                                          title={t("No está en Modrinth: se descarga de CurseForge")}
-                                          className="rounded-full border border-[#f16436]/40 bg-[#f16436]/15 px-2 py-0.5 text-[10px] font-semibold text-[#f68a65] shrink-0"
-                                        >
-                                          {t("CurseForge")}
-                                        </span>
-                                      )}
                                     </div>
                                     <p className="text-muted-foreground text-sm">{hit.description}</p>
                                   </div>
                                 </div>
                                 <div className="flex items-center gap-3 shrink-0">
-                                  <span className="text-[10px] text-muted-foreground whitespace-nowrap flex items-center gap-0.5">
-                                    {hit.follows.toLocaleString()}
-                                    <Heart className="h-2.5 w-2.5" />
-                                  </span>
-                                  <div className="flex flex-col items-center gap-1">
+                                  {/* No likes count: CurseForge gives none (always 0), so neither site shows one. */}
+                                  <div className="w-28 flex flex-col items-stretch gap-1.5">
                                     <Button
                                       size="sm"
                                       onClick={() => {
@@ -4550,7 +4846,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                                         else handleInstallFromSearch(hit);
                                       }}
                                       disabled={busy || !actionable}
-                                      className={`h-8 px-3 text-xs font-bold ${
+                                      className={`w-full h-8 px-3 text-xs font-bold ${
                                         actionable
                                           ? "bg-accent/15 hover:bg-accent/25 text-accent border border-accent/30"
                                           : "bg-white/5 text-muted-foreground"
@@ -4568,9 +4864,12 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                                         <><Download className="h-3.5 w-3.5 mr-1" />{t("Instalar")}</>
                                       )}
                                     </Button>
-                                    <span className="text-[10px] text-muted-foreground whitespace-nowrap flex items-center gap-0.5">
-                                      {hit.downloads.toLocaleString()}
-                                      <ArrowDown className="h-2.5 w-2.5" />
+                                    <span
+                                      title={t("{downloads} descargas", { downloads: hit.downloads.toLocaleString(localeTag()) })}
+                                      className="self-end inline-flex items-center gap-1 rounded-sm border border-white/10 bg-white/5 px-1.5 py-px text-[10px] font-medium text-muted-foreground tabular-nums whitespace-nowrap"
+                                    >
+                                      <Download className="h-2.5 w-2.5 text-accent/80" />
+                                      {compactNumber.format(hit.downloads)}
                                     </span>
                                   </div>
                                 </div>
@@ -4585,7 +4884,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                         )}
                       </div>
                     )}
-                    </>
+                    </div>
                     );
                   })()}
                 {/* Emotes, Esquemas, Capturas, Resumen, Versiones: mounted only
@@ -4916,6 +5215,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                               curseforge={isCurseForgeId(modrinthMatches.get(row.path)?.projectId) ? curseforgeMatches.get(row.path) : undefined}
                               flags={(() => {
                                 const pid = modrinthMatches.get(row.path)?.projectId;
+                                if (isCurseForgeId(pid)) return curseforgeFlags.get(row.path);
                                 return pid ? projectFlags[pid] : undefined;
                               })()}
                               update={contentLocked ? undefined : updates.get(row.path)}
@@ -4952,6 +5252,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
             )}
             </motion.div>
             </div>
+          </div>
           </div>
         </div>
       </div>

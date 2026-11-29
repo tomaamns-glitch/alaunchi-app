@@ -47,10 +47,17 @@ export interface CurseForgeMatch {
   modId: number;
   fileId: number;
   title: string;
+  slug: string;
   iconUrl: string | null;
   /** The file's display name on CurseForge (usually includes the version). */
   versionName: string;
   pageUrl: string | null;
+  /** Where it runs, in Modrinth's words (mod-env-badges), from the file's
+   *  "Client"/"Server" tags; empty when the author didn't tag it. */
+  environment: string[];
+  /** modIds of this file's required / optional dependencies. */
+  requiredModIds: number[];
+  optionalModIds: number[];
 }
 
 interface CfFile {
@@ -59,6 +66,24 @@ interface CfFile {
   displayName: string;
   fileName: string;
   fileFingerprint: number;
+  /** Versions, loaders and the "Client"/"Server" environment tags, all as names. */
+  gameVersions?: string[];
+  dependencies?: Array<{ modId: number; relationType: number }>;
+}
+
+/** CurseForge file dependency kinds: 2 optional, 3 required (1 embedded, 4 tool, 5 incompatible, 6 include). */
+const CF_REQUIRED = 3;
+const CF_OPTIONAL = 2;
+
+/** A file's "Client"/"Server" tags as mod-env-badges' environment values. */
+function cfEnvironment(gameVersions: string[] | undefined): string[] {
+  const tags = new Set((gameVersions ?? []).map((v) => v.toLowerCase()));
+  const client = tags.has("client");
+  const server = tags.has("server");
+  if (client && server) return ["cf_client_and_server"];
+  if (client) return ["client_only"];
+  if (server) return ["server_only"];
+  return [];
 }
 
 interface CfMod {
@@ -114,13 +139,18 @@ export async function identifyCurseForgeFiles(modpackId: string, paths: string[]
       for (const f of files) {
         const mod = modById.get(f.modId);
         if (!mod) continue;
+        const deps = (f.dependencies ?? []).filter((d) => d.modId && d.modId !== mod.id);
         byFingerprint.set(f.fileFingerprint, {
           modId: mod.id,
           fileId: f.id,
           title: mod.name,
+          slug: mod.slug,
           iconUrl: mod.logo?.thumbnailUrl || mod.logo?.url || null,
           versionName: f.displayName || f.fileName,
           pageUrl: mod.links?.websiteUrl || null,
+          environment: cfEnvironment(f.gameVersions),
+          requiredModIds: [...new Set(deps.filter((d) => d.relationType === CF_REQUIRED).map((d) => d.modId))],
+          optionalModIds: [...new Set(deps.filter((d) => d.relationType === CF_OPTIONAL).map((d) => d.modId))],
         });
       }
     }
@@ -167,19 +197,28 @@ export async function searchCurseForge(
   query: string,
   loader: string,
   gameVersion: string,
-  sortBy: "downloads" | "follows" | "relevance" | "newest",
-  pageSize = 20
+  sortBy: "downloads" | "follows" | "relevance" | "newest" | "updated",
+  pageSize = 20,
+  /** Results to skip (paging). */
+  index = 0,
+  /** Only these CurseForge categories (one search each, joined; same paging for all). */
+  categoryIds: number[] = []
 ): Promise<CurseForgeSearchHit[]> {
-  const mods = await call<CfSearchMod[]>("search", {
+  const ids: (number | undefined)[] = categoryIds.length ? categoryIds : [undefined];
+  const pages = await Promise.all(ids.map((categoryId) => call<CfSearchMod[]>("search", {
     classId: CLASS_ID[category],
+    categoryId,
     searchFilter: query.trim().slice(0, 100),
     gameVersion,
     modLoaderType: category === "mods" ? LOADER_TYPE[loader] : undefined,
-    // 6 TotalDownloads, 11 ReleasedDate, 2 Popularity (closest to relevance).
-    sortField: sortBy === "downloads" ? 6 : sortBy === "newest" ? 11 : 2,
+    // 6 TotalDownloads, 11 ReleasedDate, 3 LastUpdated, 2 Popularity (closest to relevance and likes).
+    sortField: sortBy === "downloads" ? 6 : sortBy === "newest" ? 11 : sortBy === "updated" ? 3 : 2,
     sortOrder: "desc",
     pageSize,
-  });
+    index: index > 0 ? index : undefined,
+  })));
+  const seen = new Set<number>();
+  const mods = pages.flat().filter((m) => !seen.has(m.id) && (seen.add(m.id), true));
   const hits = mods.map((m) => ({
     modId: m.id,
     slug: m.slug,
@@ -205,6 +244,89 @@ export async function slugsOnModrinth(slugs: string[]): Promise<Map<string, stri
     if (!res.ok) return new Map();
     const data: Array<{ id: string; slug: string }> = await res.json();
     return new Map(data.map((p) => [p.slug.toLowerCase(), p.id]));
+  } catch {
+    return new Map();
+  }
+}
+
+// Per session: lowercased slug → CurseForge logo (null = not on CurseForge / no logo).
+const iconBySlug = new Map<string, string | null>();
+
+/**
+ * CurseForge's logo for projects that have none on Modrinth (BadOptimizations, playerAnimator…),
+ * found by the same slug — most projects keep it on both sites. One search per slug not asked
+ * yet this session; never throws (whatever fails just has no icon).
+ */
+export async function curseForgeIconsBySlug(slugs: string[], category: CurseForgeCategory): Promise<Map<string, string>> {
+  const wanted = [...new Set(slugs.filter(Boolean).map((s) => s.toLowerCase()))].filter((s) => /^[a-z0-9\-_]{1,100}$/.test(s));
+  await Promise.all(
+    wanted
+      .filter((slug) => !iconBySlug.has(slug))
+      .map(async (slug) => {
+        try {
+          const mods = await call<CfSearchMod[]>("search", { classId: CLASS_ID[category], slug, pageSize: 1 });
+          const m = mods.find((x) => x.slug?.toLowerCase() === slug);
+          iconBySlug.set(slug, m?.logo?.thumbnailUrl || m?.logo?.url || null);
+        } catch {
+          // Not remembered: offline or no session now doesn't mean no logo later.
+        }
+      })
+  );
+  const out = new Map<string, string>();
+  for (const slug of wanted) {
+    const url = iconBySlug.get(slug);
+    if (url) out.set(slug, url);
+  }
+  return out;
+}
+
+/** A Modrinth project found by a CurseForge project's slug, as a search hit. */
+export interface ModrinthTwin {
+  projectId: string;
+  slug: string;
+  title: string;
+  description: string;
+  iconUrl: string | null;
+  downloads: number;
+  follows: number;
+  /** Has versions for this Minecraft version (and loader, for mods): installable from Modrinth. */
+  compatible: boolean;
+}
+
+/** The Modrinth projects with these slugs (lowercased slug → project), with whether they fit the
+ *  instance. Never throws (empty map). */
+export async function modrinthTwins(slugs: string[], loader: string, gameVersion: string, isMod: boolean): Promise<Map<string, ModrinthTwin>> {
+  const unique = [...new Set(slugs.filter(Boolean).map((s) => s.toLowerCase()))];
+  if (unique.length === 0) return new Map();
+  try {
+    const res = await fetch(`https://api.modrinth.com/v2/projects?ids=${encodeURIComponent(JSON.stringify(unique))}`);
+    if (!res.ok) return new Map();
+    const data: Array<{
+      id: string;
+      slug: string;
+      title: string;
+      description: string;
+      icon_url: string | null;
+      downloads: number;
+      followers: number;
+      game_versions?: string[];
+      loaders?: string[];
+    }> = await res.json();
+    return new Map(
+      data.map((p) => [
+        p.slug.toLowerCase(),
+        {
+          projectId: p.id,
+          slug: p.slug,
+          title: p.title,
+          description: p.description,
+          iconUrl: p.icon_url,
+          downloads: p.downloads,
+          follows: p.followers,
+          compatible: (p.game_versions ?? []).includes(gameVersion) && (!isMod || (p.loaders ?? []).includes(loader)),
+        },
+      ])
+    );
   } catch {
     return new Map();
   }
@@ -312,6 +434,7 @@ export function curseForgeModIdOf(id: string | null | undefined): number | null 
 interface CfModFull extends CfSearchMod {
   categories?: Array<{ name: string }>;
   screenshots?: Array<{ title?: string; url: string; thumbnailUrl?: string }>;
+  authors?: Array<{ name: string }>;
 }
 
 const detailCache = new Map<number, ModrinthProjectDetail | null>();
@@ -334,6 +457,7 @@ export async function getCurseForgeDetail(modId: number): Promise<ModrinthProjec
       followers: mod.thumbsUpCount ?? 0,
       gallery: (mod.screenshots ?? []).map((g) => ({ url: g.thumbnailUrl || g.url, rawUrl: g.url, title: g.title })),
       rawIconUrl: mod.logo?.url || undefined,
+      author: mod.authors?.[0]?.name || undefined,
     };
     detailCache.set(modId, detail);
     return detail;

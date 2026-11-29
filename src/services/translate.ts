@@ -19,22 +19,43 @@ export function shouldTranslateContent(): boolean {
  */
 export async function translateToAppLanguage(text: string): Promise<string | null> {
   if (!text.trim() || !shouldTranslateContent()) return null;
+  const segments = await googleTranslate(text);
+  return segments?.join("").trim() || null;
+}
+
+/**
+ * One request to the endpoint above: the translated runs, or null. In the app it goes through
+ * the main process (translate:google): Google answers Electron's Chromium with 429 "Sorry…" after
+ * a few requests, while the same request from Node keeps working — asked from the page, the
+ * installed app never got a single translation. Outside Electron (dev pages), a plain fetch.
+ */
+async function googleTranslate(text: string): Promise<string[] | null> {
+  const api = (window as any).electronAPI;
+  if (api?.translateGoogle) {
+    try {
+      const r: { ok: boolean; status: number; segments?: string[] } = await api.translateGoogle({ text, target: getLanguage() });
+      if (!r.ok || !r.segments) {
+        if (r.status) console.warn(`[translate] Respuesta no-ok de Google Translate: HTTP ${r.status}`);
+        return null;
+      }
+      return r.segments;
+    } catch (e: any) {
+      console.warn("[translate] Fallo al pedir la traducción:", e?.message ?? e);
+      return null;
+    }
+  }
   try {
-    const res = await fetch(
-      `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${getLanguage()}&dt=t&q=${encodeURIComponent(text)}`
-    );
+    const res = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${getLanguage()}&dt=t`, {
+      method: "POST",
+      body: new URLSearchParams({ q: text }),
+    });
     if (!res.ok) {
       console.warn(`[translate] Respuesta no-ok de Google Translate: HTTP ${res.status}`);
       return null;
     }
     const data = await res.json();
-    const segments = data?.[0];
-    if (!Array.isArray(segments)) {
-      console.warn("[translate] Respuesta con forma inesperada:", data);
-      return null;
-    }
-    const translated = segments.map((s: any[]) => s?.[0] ?? "").join("");
-    return translated.trim() || null;
+    if (!Array.isArray(data?.[0])) return null;
+    return data[0].map((s: any[]) => (typeof s?.[0] === "string" ? s[0] : ""));
   } catch (e: any) {
     console.warn("[translate] Fallo de red/fetch:", e?.message ?? e);
     return null;
@@ -83,19 +104,8 @@ export async function translateHtmlAwareToAppLanguage(text: string): Promise<str
 export async function translateLinesToAppLanguage(lines: string[]): Promise<string[] | null> {
   if (lines.length === 0) return [];
   if (!shouldTranslateContent()) return null;
-  try {
-    const body = new URLSearchParams({ q: lines.map((l) => l.replace(/\s*\n\s*/g, " ")).join("\n") });
-    const res = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${getLanguage()}&dt=t`, {
-      method: "POST",
-      body,
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    const segments = data?.[0];
-    if (!Array.isArray(segments)) return null;
-    const out = segments.map((s: any[]) => s?.[0] ?? "").join("").split("\n");
-    return out.length === lines.length ? out.map((s: string) => s.trim()) : null;
-  } catch {
-    return null;
-  }
+  const segments = await googleTranslate(lines.map((l) => l.replace(/\s*\n\s*/g, " ")).join("\n"));
+  if (!segments) return null;
+  const out = segments.join("").split("\n");
+  return out.length === lines.length ? out.map((s) => s.trim()) : null;
 }
