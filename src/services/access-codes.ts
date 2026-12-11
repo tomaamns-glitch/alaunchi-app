@@ -342,3 +342,6 @@ export function subscribeBans(
     () => callback({})
   );
 }
+
+/** Solo para las pruebas (tests/access-codes.test.ts): el cifrado del token de lectura. */
+export const __test = { encryptToken, decryptToken, parseEntry };
