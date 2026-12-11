@@ -20,6 +20,8 @@ export interface ServerEntry {
   rootPath: string;
   /** Never the password itself — just whether one is saved. */
   hasPassword: boolean;
+  /** The DatHost server it's linked to (power + status), if any. */
+  dathostServerId?: string;
 }
 
 export interface ServerInput {
@@ -134,6 +136,104 @@ export async function createServerDirectory(id: string, remotePath: string): Pro
 export async function renameServerPath(id: string, fromPath: string, toPath: string): Promise<void> {
   requireElectron();
   await eAPI.renameServerPath({ id, fromPath, toPath });
+}
+
+// ── DatHost (power + status only; files keep going through FTP/SFTP) ───────
+// The account's password is encrypted in main and never comes back here.
+
+export interface DathostServer {
+  id: string;
+  name: string;
+  game: string;
+  on: boolean;
+  booting: boolean;
+  playersOnline: number;
+  address: string;
+  port: number | null;
+  error: string | null;
+  maintenance: boolean;
+  diskUsageBytes: number | null;
+  maxDiskGb: number | null;
+}
+
+/** One point of a DatHost graph: `t` in ms. */
+export interface DathostPoint {
+  t: number;
+  v: number;
+}
+
+export interface DathostMetrics {
+  /** RAM in use, bytes (Minecraft only). DatHost gives no CPU figure. */
+  memory: DathostPoint[];
+  players: DathostPoint[];
+}
+
+export async function readDathostConsole(serverId: string, maxLines = 500): Promise<string[]> {
+  requireElectron();
+  const { lines } = await eAPI.dathostConsoleRead({ serverId, maxLines });
+  return lines;
+}
+
+/** Sends one command to the server console (a leading "/" is dropped). */
+export async function sendDathostConsole(serverId: string, line: string): Promise<void> {
+  requireElectron();
+  await eAPI.dathostConsoleSend({ serverId, line });
+}
+
+export async function getDathostMetrics(serverId: string): Promise<DathostMetrics> {
+  requireElectron();
+  return eAPI.dathostMetrics({ serverId });
+}
+
+export interface DathostStatus extends DathostServer {
+  /** Names of who's playing (only fetched while someone is). */
+  players: string[];
+}
+
+export type DathostPowerAction = "start" | "stop" | "restart";
+
+/** `ownerEmail`: the main account it acts on through DatHost's shared access (for
+ *  main accounts made with Google sign-in, which have no password). */
+export interface DathostAccount {
+  email: string;
+  ownerEmail: string | null;
+}
+
+export async function getDathostAccount(): Promise<DathostAccount | null> {
+  if (!isElectron) return null;
+  return eAPI.dathostGetAccount();
+}
+
+/** Checks the credentials with DatHost and saves them (encrypted) only if they work. */
+export async function setDathostAccount(email: string, password: string, ownerEmail?: string | null): Promise<DathostAccount> {
+  requireElectron();
+  return eAPI.dathostSetAccount({ email, password, ownerEmail: ownerEmail || null });
+}
+
+/** Forgets the account and unlinks every server. */
+export async function clearDathostAccount(): Promise<void> {
+  requireElectron();
+  await eAPI.dathostClearAccount();
+}
+
+export async function listDathostServers(): Promise<DathostServer[]> {
+  requireElectron();
+  return eAPI.dathostListServers();
+}
+
+export async function getDathostStatus(serverId: string): Promise<DathostStatus> {
+  requireElectron();
+  return eAPI.dathostServerStatus({ serverId });
+}
+
+export async function dathostPower(serverId: string, action: DathostPowerAction): Promise<void> {
+  requireElectron();
+  await eAPI.dathostPower({ serverId, action });
+}
+
+export async function setServerDathost(id: string, dathostServerId: string | null): Promise<ServerEntry> {
+  requireElectron();
+  return eAPI.setServerDathost({ id, dathostServerId });
 }
 
 /** Extensions treated as plain text — clicking one opens the in-app editor

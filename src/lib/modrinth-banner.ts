@@ -4,7 +4,7 @@ import { updateInstanceSettings } from "@/services/electron";
 const BANNER_MAX_WIDTH = 1280;
 
 /** Turns a remote gallery image into a JPEG data URL small enough for the instance meta. */
-async function imageToDataUrl(url: string): Promise<string | undefined> {
+export async function imageToDataUrl(url: string): Promise<string | undefined> {
   try {
     const bmp = await createImageBitmap(await (await fetch(url)).blob());
     const scale = Math.min(1, BANNER_MAX_WIDTH / bmp.width);
@@ -39,7 +39,7 @@ const ICON_SIZE = 256;
  * ICON_SIZE; small ones up by a whole factor without smoothing, so pixel art stays
  * sharp at the sizes the app shows it (the browser would blur it otherwise).
  */
-async function iconToDataUrl(url: string): Promise<string | undefined> {
+export async function iconToDataUrl(url: string): Promise<string | undefined> {
   try {
     const bmp = await createImageBitmap(await (await fetch(url)).blob());
     const longest = Math.max(bmp.width, bmp.height);

@@ -2005,11 +2005,28 @@ async function jarProvides(filePath, modId) {
   }
 }
 
+/**
+ * Mod ids a jar declares at its top level (fabric/quilt id + `provides`, mods.toml modIds,
+ * mcmod.info) — NOT what it nests (jar-in-jar): two jars that share one of these are the same mod
+ * to the loader (Forge refuses to start, Fabric keeps one at random). [] when it isn't a mod jar.
+ */
+async function jarOwnIds(filePath) {
+  const zip = await openZipFile(filePath);
+  try {
+    // depth 2 = don't open the nested jars.
+    const info = await readJarInfo(zip, 2);
+    return [...info.providedIds].filter((id) => typeof id === "string" && id && !LOADER_BUILTIN_IDS.has(id));
+  } finally {
+    await zip.close().catch(() => {});
+  }
+}
+
 module.exports = {
   detectCrash,
   diagnoseInstance,
   disableShaders,
   jarProvides,
+  jarOwnIds,
   // exported for tests
   readDeclaredDeps,
   _internal: { openZipFile, readJarInfo, parseModsToml, matchesFabricRange, matchesMavenRange, redact },

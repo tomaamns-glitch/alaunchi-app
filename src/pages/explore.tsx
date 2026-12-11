@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
+import { useSideNav } from "@/lib/side-nav";
 import { motion } from "framer-motion";
 import { formatDistanceToNow, format } from "date-fns";
-import { toast, notify } from "@/lib/toast";
 import {
   ArrowDownWideNarrow,
   Building2,
@@ -25,6 +25,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
+  ALaunchiLogo,
   BackButton,
   CurseForgeBrandLogo,
   ExploreTabBar,
@@ -40,9 +41,12 @@ import {
   useExploreView,
 } from "@/components/explore-ui";
 import { LoaderIcon } from "@/components/loader-icon";
+import { LoaderChips } from "@/components/loader-chips";
 import { InstallToInstanceDialog } from "@/components/install-to-instance-dialog";
+import { installModrinthContent, ModrinthQuickInstall, TYPE_FOLDER } from "@/components/explore-install";
 import { categoryIcon, categoryLabel, sortCategoriesByLabel } from "@/lib/content-categories";
 import { CfProjectView, CurseForgeExplore } from "@/components/explore-curseforge";
+import { ALaunchiExplore, ALaunchiModPage } from "@/components/explore-alaunchi";
 import { ExploreHome } from "@/components/explore-home";
 import { AllSearchView } from "@/components/explore-all";
 import { AppBackground } from "@/components/app-background";
@@ -50,9 +54,7 @@ import { ProjectIcon } from "@/components/admin-modrinth-browser";
 import { ModpackDetail, FilterSelect as VersionFilterSelect, LOADER_LABEL, compareMcVersionsDesc } from "@/components/modrinth-modpacks-dialog";
 import { ModrinthSummary } from "@/components/modrinth-summary";
 import { ImageLightbox, listNav } from "@/components/image-lightbox";
-import { downloadInstanceFile, listInstanceFiles } from "@/services/electron";
-import { identifyModrinthFiles, getProjectDetail, type ModrinthProjectDetail } from "@/services/modrinth";
-import type { Modpack } from "@/services/github";
+import { getProjectDetail, type ModrinthProjectDetail } from "@/services/modrinth";
 import {
   exploreCategories,
   exploreCreator,
@@ -73,7 +75,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useTranslatedText } from "@/hooks/use-translated-text";
 
-import { t, tn, tr, dateLocale, localeTag } from "@/i18n";
+import { t, tr, dateLocale, localeTag } from "@/i18n";
 /**
  * Explorar (Hub → Explorar), in two branches picked at the top: Modrinth and
  * CurseForge. Modrinth: modpacks, mods, shaders, resource packs and data packs
@@ -81,10 +83,11 @@ import { t, tn, tr, dateLocale, localeTag } from "@/i18n";
  * instances (required mod dependencies included) and a modpack installs as a
  * new private instance (same flow as Importar → Modrinth, its ModpackDetail).
  * CurseForge: components/explore-curseforge.tsx. "Todo" searches both at once:
- * components/explore-all.tsx.
+ * components/explore-all.tsx. ALaunchi: the app's own mods (Biblioteca de mods),
+ * components/explore-alaunchi.tsx.
  */
 
-export type ExploreSource = "all" | "modrinth" | "curseforge";
+export type ExploreSource = "all" | "modrinth" | "curseforge" | "alaunchi";
 
 type Tab = ExploreType | "creators" | "home";
 
@@ -122,15 +125,14 @@ const TYPE_LABEL: Record<ExploreType, string> = {
   datapack: t("Data pack"),
 };
 
-/** Where each installable type goes inside an instance. */
-const TYPE_FOLDER: Partial<Record<ExploreType, string>> = { mod: "mods", shader: "shaderpacks", resourcepack: "resourcepacks" };
-
 type View =
   | { kind: "search" }
-  | { kind: "project"; id: string; type?: ExploreType }
+  | { kind: "project"; id: string; type?: ExploreType; autoInstall?: boolean }
   | { kind: "creator"; handle: string; prefer: "user" | "organization" }
   /** A CurseForge project opened from Inicio. */
-  | { kind: "cfproject"; modId: number; type: ExploreType };
+  | { kind: "cfproject"; modId: number; type: ExploreType; autoInstall?: boolean }
+  /** One of ALaunchi's own mods (from ALaunchi or Todo). */
+  | { kind: "alaunchi"; modId: string };
 
 export default function Explore() {
   const [, setLocation] = useLocation();
@@ -138,11 +140,13 @@ export default function Explore() {
   const view = stack[stack.length - 1];
   const push = (v: View) => setStack((s) => [...s, v]);
   const back = () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
+  // A card's "Instalar" on a modpack opens its page and starts there, only once.
+  const autoInstallStarted = () => setStack((s) => s.map((v) => ("autoInstall" in v ? { ...v, autoInstall: false } : v)));
 
   const [source, setSource] = useState<ExploreSource>(() => {
     try {
       const saved = localStorage.getItem("alaunchi_explore_source");
-      return saved === "curseforge" || saved === "all" ? saved : "modrinth";
+      return saved === "curseforge" || saved === "all" || saved === "alaunchi" ? saved : "modrinth";
     } catch {
       return "modrinth";
     }
@@ -150,7 +154,8 @@ export default function Explore() {
   const switchSource = (s: ExploreSource) => {
     setSource(s);
     setStack([{ kind: "search" }]);
-    if (s !== "modrinth" && tab === "creators") setTab("modpack");
+    if (s === "alaunchi") setTab("mod");
+    else if (s !== "modrinth" && tab === "creators") setTab("modpack");
     try {
       localStorage.setItem("alaunchi_explore_source", s);
     } catch {
@@ -158,7 +163,16 @@ export default function Explore() {
     }
   };
   // Explorar opens on Inicio: what's new on both sites (components/explore-home.tsx).
-  const [tab, setTab] = useState<Tab>("home");
+  // The tab lives in lib/side-nav.ts so the sidebar (prueba de diseño) can show
+  // and switch it; a switch from there also goes back to the results.
+  const tab = useSideNav((s) => s.exploreTab) as Tab;
+  const setTab = useSideNav((s) => s.setExploreTab);
+  const sideNavOn = useSideNav((s) => s.enabled);
+  const setNavSource = useSideNav((s) => s.setExploreSource);
+  useEffect(() => setNavSource(source), [source, setNavSource]);
+  useEffect(() => {
+    setStack((s) => (s.length > 1 ? [{ kind: "search" }] : s));
+  }, [tab]);
   const changeTab = (t: Tab) => {
     setTab(t);
     setStack([{ kind: "search" }]);
@@ -179,16 +193,19 @@ export default function Explore() {
           <div className="min-w-0">
             <h1 className="text-xl font-bold leading-tight flex items-center gap-2">
               <Compass className="h-5 w-5 text-accent" /> {t("Explorar")}
+              {sideNavOn && tab !== "home" && source !== "alaunchi" && <span>{TABS.find((x) => x.id === tab)?.label}</span>}
             </h1>
             <div className="my-1 h-px w-full bg-white/10" aria-hidden />
             <p className="text-xs text-muted-foreground">
-              {tab === "home"
+              {source === "alaunchi"
+                ? t("Mods hechos para ALaunchi")
+                : tab === "home"
                 ? t("Novedades de Modrinth y CurseForge")
                 : source === "modrinth"
                   ? t("Contenido y creadores de Modrinth")
                   : source === "curseforge"
                     ? t("Contenido de CurseForge")
-                    : t("Contenido de Modrinth y CurseForge a la vez")}
+                    : t("Contenido de Modrinth, CurseForge y ALaunchi a la vez")}
             </p>
           </div>
           <div className="ml-auto relative w-full max-w-md">
@@ -199,10 +216,12 @@ export default function Explore() {
                 setQuery(e.target.value);
                 if (view.kind !== "search") setStack([{ kind: "search" }]);
                 // Searching from Inicio looks for modpacks in the chosen site.
-                if (tab === "home" && e.target.value.trim()) setTab("modpack");
+                if (tab === "home" && e.target.value.trim() && source !== "alaunchi") setTab("modpack");
               }}
               placeholder={
-                source === "all"
+                source === "alaunchi"
+                  ? t("Buscar en los mods de ALaunchi…")
+                  : source === "all"
                   ? t("Buscar en Modrinth y CurseForge…")
                   : source === "curseforge"
                   ? t("Buscar en CurseForge…")
@@ -218,11 +237,15 @@ export default function Explore() {
 
         <div className="flex-1 min-h-0 px-6 pt-4 pb-4 flex flex-col">
           <div className="flex-1 min-h-0 rounded-md bg-gray-500/10 overflow-y-auto overflow-x-hidden">
-            {view.kind === "cfproject" ? (
+            {view.kind === "alaunchi" ? (
+              <ALaunchiModPage key={view.modId} modId={view.modId} onBack={back} />
+            ) : view.kind === "cfproject" ? (
               <CfProjectView
                 key={view.modId}
                 modId={view.modId}
                 type={view.type}
+                autoInstall={view.autoInstall}
+                onAutoInstallStarted={autoInstallStarted}
                 onBack={back}
                 onOpenInstance={(id) => setLocation(`/modpack/${id}`)}
                 onOpenModrinth={(projectId, type) => push({ kind: "project", id: projectId, type })}
@@ -232,6 +255,8 @@ export default function Explore() {
                 key={view.id}
                 id={view.id}
                 type={view.type}
+                autoInstall={view.autoInstall}
+                onAutoInstallStarted={autoInstallStarted}
                 onBack={back}
                 onOpenCreator={(handle, prefer) => push({ kind: "creator", handle, prefer })}
                 onOpenInstance={(id) => setLocation(`/modpack/${id}`)}
@@ -242,11 +267,13 @@ export default function Explore() {
                 handle={view.handle}
                 prefer={view.prefer}
                 onBack={back}
-                onOpenProject={(hit) => push({ kind: "project", id: hit.projectId, type: hit.projectType })}
+                onOpenProject={(hit, autoInstall) => push({ kind: "project", id: hit.projectId, type: hit.projectType, autoInstall })}
               />
+            ) : source === "alaunchi" ? (
+              <ALaunchiExplore query={debounced} onOpenMod={(modId) => push({ kind: "alaunchi", modId })} />
             ) : tab === "home" ? (
               <div>
-                <div className="sticky top-0 z-10 bg-gray-500/10 backdrop-blur-xl border-b border-white/10 px-4 pt-3 pb-1">
+                <div className={sideNavOn ? "hidden" : "sticky top-0 z-10 bg-gray-500/10 backdrop-blur-xl border-b border-white/10 px-4 pt-3 pb-1"}>
                   <ExploreTabBar
                     tabs={source === "modrinth" ? TABS : TABS.filter((t) => t.id !== "creators")}
                     value={tab}
@@ -268,8 +295,9 @@ export default function Explore() {
                 tab={tab === "creators" ? "modpack" : tab}
                 onTab={changeTab}
                 query={debounced}
-                onOpenModrinth={(hit) => push({ kind: "project", id: hit.projectId, type: hit.projectType })}
-                onOpenCurseForge={(hit) => push({ kind: "cfproject", modId: hit.modId, type: hit.projectType })}
+                onOpenModrinth={(hit, autoInstall) => push({ kind: "project", id: hit.projectId, type: hit.projectType, autoInstall })}
+                onOpenCurseForge={(hit, autoInstall) => push({ kind: "cfproject", modId: hit.modId, type: hit.projectType, autoInstall })}
+                onOpenALaunchi={(modId) => push({ kind: "alaunchi", modId })}
               />
             ) : source === "curseforge" ? (
               <CurseForgeExplore
@@ -287,7 +315,7 @@ export default function Explore() {
                 tab={tab}
                 onTab={changeTab}
                 query={debounced}
-                onOpenProject={(hit) => push({ kind: "project", id: hit.projectId, type: hit.projectType })}
+                onOpenProject={(hit, autoInstall) => push({ kind: "project", id: hit.projectId, type: hit.projectType, autoInstall })}
                 onOpenCreator={(handle, prefer) => push({ kind: "creator", handle, prefer })}
               />
             )}
@@ -298,15 +326,16 @@ export default function Explore() {
   );
 }
 
-/** Modrinth | CurseForge: the two branches of Explorar. */
+/** Todo | Modrinth | CurseForge | ALaunchi: the branches of Explorar. */
 function SourceSwitch({ value, onChange }: { value: ExploreSource; onChange: (s: ExploreSource) => void }) {
   const options: { id: ExploreSource; label: string; icon: React.ReactNode }[] = [
     { id: "all", label: t("Todo"), icon: <Layers className="h-4 w-4 text-accent" /> },
     { id: "modrinth", label: t("Modrinth"), icon: <ModrinthLogo className="h-4 w-4" /> },
     { id: "curseforge", label: t("CurseForge"), icon: <CurseForgeBrandLogo className="h-4 w-4" /> },
+    { id: "alaunchi", label: t("ALaunchi"), icon: <ALaunchiLogo className="h-4 w-4" /> },
   ];
   return (
-    <div className="flex items-center gap-1 p-1 rounded-md bg-white/[0.07] shrink-0" role="tablist" aria-label={t("Biblioteca")}>
+    <div className="flex items-center gap-1 p-1 rounded-md bg-white/[0.07] shrink-0" role="tablist" aria-label={t("Origen")}>
       {options.map((o) => (
         <button
           key={o.id}
@@ -339,7 +368,7 @@ function SearchView({
   tab: Exclude<Tab, "home">;
   onTab: (t: Tab) => void;
   query: string;
-  onOpenProject: (hit: ExploreHit) => void;
+  onOpenProject: (hit: ExploreHit, autoInstall?: boolean) => void;
   onOpenCreator: (handle: string, prefer: "user" | "organization") => void;
 }) {
   const [view, setView] = useExploreView();
@@ -477,7 +506,7 @@ function SearchView({
         <div className="p-4">
           <ResultsLayout view={view}>
             {hits.map((h) => (
-              <HitCard key={h.projectId} hit={h} onOpen={() => onOpenProject(h)} onOpenCreator={() => onOpenCreator(h.author, "user")} />
+              <HitCard key={h.projectId} hit={h} onOpen={() => onOpenProject(h)} onInstallModpack={() => onOpenProject(h, true)} onOpenCreator={() => onOpenCreator(h.author, "user")} />
             ))}
           </ResultsLayout>
           {hits.length < total && (
@@ -493,13 +522,17 @@ function SearchView({
   );
 }
 
-function HitCard({ hit, onOpen, onOpenCreator }: { hit: ExploreHit; onOpen: () => void; onOpenCreator: () => void }) {
+function HitCard({ hit, onOpen, onInstallModpack, onOpenCreator }: { hit: ExploreHit; onOpen: () => void; onInstallModpack: () => void; onOpenCreator: () => void }) {
   const description = useTranslatedText(hit.description);
   const [view] = useExploreView();
+  const [installOpen, setInstallOpen] = useState(false);
+  const isModpack = hit.projectType === "modpack";
   return (
+    <>
     <ExploreCard
       view={view}
       onOpen={onOpen}
+      onInstall={isModpack ? onInstallModpack : TYPE_FOLDER[hit.projectType] ? () => setInstallOpen(true) : undefined}
       iconUrl={hit.iconUrl}
       title={hit.title}
       description={description}
@@ -524,6 +557,8 @@ function HitCard({ hit, onOpen, onOpenCreator }: { hit: ExploreHit; onOpen: () =
         </button>
       }
     />
+    {installOpen && <ModrinthQuickInstall hit={hit} onClose={() => setInstallOpen(false)} />}
+    </>
   );
 }
 
@@ -602,12 +637,16 @@ function CreatorAvatar({ url, name, kind, className }: { url: string | null; nam
 function ProjectView({
   id,
   type,
+  autoInstall,
+  onAutoInstallStarted,
   onBack,
   onOpenCreator,
   onOpenInstance,
 }: {
   id: string;
   type?: ExploreType;
+  autoInstall?: boolean;
+  onAutoInstallStarted: () => void;
   onBack: () => void;
   onOpenCreator: (handle: string, prefer: "user" | "organization") => void;
   onOpenInstance: (id: string) => void;
@@ -672,6 +711,8 @@ function ProjectView({
           }}
           preferredGameVersion={null}
           preferredLoader={null}
+          autoInstall={autoInstall}
+          onAutoInstallStarted={onAutoInstallStarted}
           onBack={onBack}
           onInstallingChange={() => {}}
           onOpenInstance={onOpenInstance}
@@ -779,41 +820,6 @@ function ContentProjectView({
   // that one is what fits (and gets installed).
   const [installOpen, setInstallOpen] = useState(false);
 
-  /** Installs into one instance; true when it's there afterwards. */
-  const install = async (inst: Modpack): Promise<boolean> => {
-    if (!folder) return false;
-    try {
-      const loader = isMod ? inst.loaderType : null;
-      const main = chosen ?? (await exploreVersions(project.id, { loader, gameVersion: inst.minecraftVersion }))[0];
-      if (!main) throw new Error((loader ? t("No hay ninguna versión para Minecraft {minecraftVersion} con {loader}.", { minecraftVersion: inst.minecraftVersion, loader }) : t("No hay ninguna versión para Minecraft {minecraftVersion}.", { minecraftVersion: inst.minecraftVersion })));
-      // What's already there, by Modrinth project (so a dependency isn't added twice).
-      const files = await listInstanceFiles(inst.id);
-      const matches = await identifyModrinthFiles(files.map((f) => ({ path: f.path, sha1: f.sha1 })));
-      const present = new Set([...matches.values()].map((m) => m.projectId));
-      if (present.has(project.id)) {
-        notify.info(t("{title} ya está instalado en {name}.", { title: project.title, name: inst.name }));
-        return true;
-      }
-      await downloadInstanceFile(inst.id, `${folder}/${main.filename}`, main.url, main.sha1 || undefined);
-      let deps = 0;
-      if (isMod) {
-        for (const depId of main.requiredProjectIds) {
-          if (present.has(depId)) continue;
-          const [dv] = await exploreVersions(depId, { loader, gameVersion: inst.minecraftVersion });
-          if (!dv) continue;
-          await downloadInstanceFile(inst.id, `mods/${dv.filename}`, dv.url, dv.sha1 || undefined);
-          present.add(depId);
-          deps++;
-        }
-      }
-      notify.success((deps ? tn(deps, "{title} instalado en {name} (+{n} dependencia).", "{title} instalado en {name} (+{n} dependencias).", { title: project.title, name: inst.name }) : t("{title} instalado en {name}.", { title: project.title, name: inst.name })));
-      return true;
-    } catch (e: any) {
-      toast.error(e?.message || t("No se pudo instalar."));
-      return false;
-    }
-  };
-
   return (
     <div className="h-full flex flex-col min-h-0">
       <div className="relative shrink-0 overflow-hidden border-b border-white/10">
@@ -832,21 +838,7 @@ function ContentProjectView({
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-gray-200">{TYPE_LABEL[project.projectType]}</span>
             </div>
             <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground flex-wrap">
-              {orgName ? (
-                <button type="button" onClick={() => onOpenCreator(orgName.handle, "organization")} className="hover:text-accent hover:underline">
-                  {t("de {name}", { name: orgName.name })}
-                </button>
-              ) : (
-                members.slice(0, 3).map((m, i) => (
-                  <span key={m.id}>
-                    {i === 0 ? "de " : ", "}
-                    <button type="button" onClick={() => onOpenCreator(m.username, "user")} className="hover:text-accent hover:underline">
-                      {m.username}
-                    </button>
-                  </span>
-                ))
-              )}
-              <span>{t("· {downloads} descargas", { downloads: formatCount(project.downloads) })}</span>
+              <span>{t("{downloads} descargas", { downloads: formatCount(project.downloads) })}</span>
               <span>{t("· {followers} seguidores", { followers: formatCount(project.followers) })}</span>
               <span>{t("· actualizado hace {distanceToNow}", { distanceToNow: formatDistanceToNow(new Date(project.updated), { locale: dateLocale() }) })}</span>
             </div>
@@ -857,7 +849,14 @@ function ContentProjectView({
                   {c}
                 </span>
               ))}
-              {project.loaders.length > 0 && <span className="text-[10px] text-muted-foreground capitalize">{project.loaders.join(" · ")}</span>}
+              {project.loaders.length > 0 && (
+                <>
+                  {project.categories.length > 0 && <span className="mx-0.5 h-3.5 w-px bg-white/15" aria-hidden />}
+                  <span className="flex items-center gap-1.5 flex-wrap text-[10px] text-gray-200">
+                    <LoaderChips loaders={project.loaders} max={8} />
+                  </span>
+                </>
+              )}
             </div>
           </div>
           {folder ? (
@@ -924,7 +923,7 @@ function ContentProjectView({
             <div className="min-w-0 flex-1">
               <ModrinthSummary projectId={project.id} onOpenImage={setLightboxImage} actionsEl={actionsEl} showGallery={false} />
             </div>
-            <aside className="hidden lg:block w-60 shrink-0 space-y-4 text-xs pt-4">
+            <aside className="hidden md:block w-60 shrink-0 space-y-4 text-xs pt-4">
               <SideBlock title={t("Creadores")}>
                 {orgName && (
                   <button
@@ -933,7 +932,7 @@ function ContentProjectView({
                     className="w-full flex items-center gap-2 rounded-md p-1.5 hover:bg-white/10 text-left"
                   >
                     <Building2 className="h-4 w-4 text-muted-foreground" />
-                    <span className="truncate">{orgName.name}</span>
+                    <span className="truncate underline decoration-accent/60 underline-offset-2">{orgName.name}</span>
                   </button>
                 )}
                 {members.map((m) => (
@@ -945,7 +944,7 @@ function ContentProjectView({
                   >
                     <CreatorAvatar url={m.avatarUrl} name={m.username} kind="user" className="h-7 w-7" />
                     <span className="min-w-0">
-                      <span className="block truncate text-gray-100">{m.username}</span>
+                      <span className="block truncate text-gray-100 underline decoration-accent/60 underline-offset-2">{m.username}</span>
                       <span className="block truncate text-[10px] text-muted-foreground">{m.role}</span>
                     </span>
                   </button>
@@ -1011,11 +1010,13 @@ function ContentProjectView({
                             <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] text-gray-200 shrink-0">{v.versionType}</span>
                           )}
                         </span>
-                        <span className="block text-[11px] text-muted-foreground mt-0.5 truncate capitalize">
-                          {v.loaders.filter((l) => l !== "minecraft").join(", ")}
-                          {t("{value}Minecraft {join}", { value: v.loaders.length ? " · " : "", join: v.gameVersions.slice(0, 4).join(", ") })}
-                          {t("{value} · hace {distanceToNow} ·", { value: v.gameVersions.length > 4 ? "…" : "", distanceToNow: formatDistanceToNow(new Date(v.datePublished), { locale: dateLocale() }) })}
-                          {t("{downloads} descargas", { downloads: formatCount(v.downloads) })}
+                        <span className="mt-0.5 flex items-center gap-1.5 min-w-0 text-[11px] text-muted-foreground">
+                          <LoaderChips loaders={v.loaders.filter((l) => l !== "minecraft")} max={6} />
+                          <span className="truncate">
+                            {t("{value}Minecraft {join}", { value: "", join: v.gameVersions.slice(0, 4).join(", ") })}
+                            {t("{value} · hace {distanceToNow} ·", { value: v.gameVersions.length > 4 ? "…" : "", distanceToNow: formatDistanceToNow(new Date(v.datePublished), { locale: dateLocale() }) })}
+                            {t("{downloads} descargas", { downloads: formatCount(v.downloads) })}
+                          </span>
                         </span>
                       </span>
                       {selected && <Check className="h-4 w-4 text-accent shrink-0" />}
@@ -1070,7 +1071,7 @@ function ContentProjectView({
               t("Se instala la última versión compatible con cada instancia.")
             )
           }
-          onInstall={install}
+          onInstall={(inst) => installModrinthContent(project, inst, chosen)}
         />
       )}
       <ImageLightbox
@@ -1097,7 +1098,7 @@ function CreatorView({
   handle: string;
   prefer: "user" | "organization";
   onBack: () => void;
-  onOpenProject: (hit: ExploreHit) => void;
+  onOpenProject: (hit: ExploreHit, autoInstall?: boolean) => void;
 }) {
   const [view] = useExploreView();
   const [creator, setCreator] = useState<ExploreCreator | null | undefined>(undefined);
@@ -1177,7 +1178,7 @@ function CreatorView({
         )}
         <ResultsLayout view={view}>
           {shown.map((p) => (
-            <HitCard key={p.projectId} hit={{ ...p, author: creator.name }} onOpen={() => onOpenProject(p)} onOpenCreator={() => {}} />
+            <HitCard key={p.projectId} hit={{ ...p, author: creator.name }} onOpen={() => onOpenProject(p)} onInstallModpack={() => onOpenProject(p, true)} onOpenCreator={() => {}} />
           ))}
         </ResultsLayout>
         {shown.length === 0 && <p className="text-sm text-muted-foreground">{t("Sin proyectos públicos.")}</p>}

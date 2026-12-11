@@ -33,9 +33,10 @@ async function googleTranslate(text: string): Promise<string[] | null> {
   const api = (window as any).electronAPI;
   if (api?.translateGoogle) {
     try {
-      const r: { ok: boolean; status: number; segments?: string[] } = await api.translateGoogle({ text, target: getLanguage() });
+      const r: { ok: boolean; status: number; paused?: boolean; segments?: string[] } = await api.translateGoogle({ text, target: getLanguage() });
       if (!r.ok || !r.segments) {
-        if (r.status) console.warn(`[translate] Respuesta no-ok de Google Translate: HTTP ${r.status}`);
+        // Paused after a 429 (main.js says so once): nothing new to report.
+        if (r.status && !r.paused) console.warn(`[translate] Respuesta no-ok de Google Translate: HTTP ${r.status}`);
         return null;
       }
       return r.segments;
@@ -63,36 +64,79 @@ async function googleTranslate(text: string): Promise<string[] | null> {
 }
 
 const HTML_TAG_RE = /(<[^>]+>)/g;
+const HAS_LETTERS = /\p{L}/u;
+/** Characters per request: a long description goes in a handful of requests, not one per run. */
+const MAX_BATCH_CHARS = 3500;
+/** Descriptions already translated this session (reopening a project doesn't ask again). */
+const htmlCache = new Map<string, string>();
+const HTML_CACHE_MAX = 40;
 
 /**
  * Translates text that may have raw HTML tags embedded in it (common in mod
  * descriptions — badge rows, `<img>`/`<br>`, `<details>`...) without mangling
- * the markup. Splits on tag boundaries, translates only the text runs between
- * tags, and stitches the tags back in verbatim. A run that fails to translate
- * falls back to its original text rather than failing the whole description.
+ * the markup. Splits on tag boundaries and then into lines; only the lines
+ * with letters get translated (whitespace, `&nbsp;`, numbers… stay as they
+ * are), and the tags go back in verbatim.
+ *
+ * The lines travel together, one per line of a request (like
+ * translateLinesToAppLanguage): a CurseForge description is HTML with hundreds
+ * of tags, and one request per run between them got Google answering 429 to
+ * every one. A batch that fails (or comes back with a different line count)
+ * keeps its original text, and a failure stops the rest instead of insisting.
  */
 export async function translateHtmlAwareToAppLanguage(text: string): Promise<string | null> {
   if (!text.trim() || !shouldTranslateContent()) return null;
-  const parts = text.split(HTML_TAG_RE);
-  const isTag = (part: string) => /^<[^>]+>$/.test(part);
+  const cached = htmlCache.get(text);
+  if (cached !== undefined) return cached;
 
-  const translations = await Promise.all(
-    parts.map((part) => (isTag(part) || !part.trim() ? null : translateToAppLanguage(part)))
-  );
+  // Tags and line breaks are kept as they are; every other piece is a line of text.
+  const isTag = (piece: string) => /^<[^>]+>$/.test(piece);
+  const pieces = text.split(HTML_TAG_RE).flatMap((part) => (isTag(part) ? [part] : part.split(/(\n)/)));
+  const units: number[] = [];
+  pieces.forEach((piece, i) => {
+    // `&nbsp;`, `&amp;`… have letters but nothing to translate.
+    if (piece !== "\n" && !isTag(piece) && HAS_LETTERS.test(piece.replace(/&[a-z0-9#]+;/gi, ""))) units.push(i);
+  });
+  if (units.length === 0) return null;
 
-  if (translations.every((t) => t === null)) return null;
-  // Google trims leading/trailing whitespace off each translated run — reapply
-  // the original run's own whitespace envelope so blank lines between markdown
-  // blocks (e.g. before a heading) survive instead of collapsing into one line.
-  return parts
-    .map((part, i) => {
-      const translated = translations[i];
-      if (translated === null) return part;
-      const leading = part.match(/^\s*/)?.[0] ?? "";
-      const trailing = part.match(/\s*$/)?.[0] ?? "";
-      return leading + translated + trailing;
-    })
-    .join("");
+  const batches: number[][] = [];
+  let cur: number[] = [];
+  let size = 0;
+  for (const i of units) {
+    const len = pieces[i].trim().length + 1;
+    if (cur.length && size + len > MAX_BATCH_CHARS) {
+      batches.push(cur);
+      cur = [];
+      size = 0;
+    }
+    cur.push(i);
+    size += len;
+  }
+  if (cur.length) batches.push(cur);
+
+  const out = [...pieces];
+  let any = false;
+  // One after another: a rate limit stops the rest instead of failing them all.
+  for (const batch of batches) {
+    const segments = await googleTranslate(batch.map((i) => pieces[i].trim()).join("\n"));
+    if (!segments) break; // Google said no (429…): the rest stays in the original
+    const lines = segments.join("").split("\n").map((l) => l.trim());
+    if (lines.length !== batch.length) continue; // lines merged/split: this batch stays as it was
+    batch.forEach((i, k) => {
+      const translated = lines[k];
+      if (!translated) return;
+      // Google trims each line: put back the original's own whitespace.
+      const leading = pieces[i].match(/^\s*/)?.[0] ?? "";
+      const trailing = pieces[i].match(/\s*$/)?.[0] ?? "";
+      out[i] = leading + translated + trailing;
+      any = true;
+    });
+  }
+  if (!any) return null;
+  const result = out.join("");
+  if (htmlCache.size >= HTML_CACHE_MAX) htmlCache.delete(htmlCache.keys().next().value as string);
+  htmlCache.set(text, result);
+  return result;
 }
 
 /**

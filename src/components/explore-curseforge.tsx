@@ -21,24 +21,33 @@ import {
   useExploreView,
 } from "@/components/explore-ui";
 import { LoaderIcon } from "@/components/loader-icon";
+import { LoaderChips } from "@/components/loader-chips";
 import { InstallToInstanceDialog } from "@/components/install-to-instance-dialog";
+import { CurseForgeQuickInstall, installCurseForgeContent, TYPE_FOLDER } from "@/components/explore-install";
 import { categoryLabel } from "@/lib/content-categories";
-import { downloadInstanceFile, listInstanceFiles } from "@/services/electron";
-import { identifyModrinthFiles } from "@/services/modrinth";
+import {
+  discardCurseForgeModpack,
+  installCurseForgeModpack,
+  onModrinthInstallProgress,
+  type ModrinthInstallProgress,
+} from "@/services/electron";
+import { prepareCurseForgeModpack, type CfModpackPlan } from "@/services/curseforge-modpack";
+import { CurseForgeManualFilesDialog } from "@/components/curseforge-manual-files-dialog";
+import { useCustomInstances } from "@/hooks/use-custom-instances";
+import { iconToDataUrl, imageToDataUrl } from "@/lib/modrinth-banner";
+import { formatBytes } from "@/lib/format";
 import { getCurseForgeDetail, slugsOnModrinth } from "@/services/curseforge";
 import {
   cfExploreCategories,
   cfExploreFiles,
   cfExploreProject,
   cfExploreSearch,
-  cfLatestFileFor,
   type CfExploreFile,
   type CfExploreHit,
   type CfExploreProject,
   type CfExploreSort,
 } from "@/services/curseforge-explore";
 import { exploreGameVersions, formatCount, type ExploreType } from "@/services/modrinth-explore";
-import type { Modpack } from "@/services/github";
 import { cn } from "@/lib/utils";
 import { useTranslatedText } from "@/hooks/use-translated-text";
 
@@ -49,8 +58,9 @@ import { t, tn, tr, dateLocale, localeTag } from "@/i18n";
  * Function (services/curseforge-explore.ts). Mods/shaders/resource packs
  * install straight into one of your instances (required dependencies included).
  * Files whose author disabled third-party downloads are never fetched from
- * here: they link to CurseForge. CurseForge modpacks can't be installed as an
- * instance yet — if the same project is on Modrinth, it opens there.
+ * here: they link to CurseForge. Modpacks install as a private instance
+ * (services/curseforge-modpack.ts); their files that only CurseForge's site may
+ * serve are downloaded there by the player (CurseForgeManualFilesDialog).
  */
 
 export type CfTab = ExploreType | "home";
@@ -88,9 +98,7 @@ const TYPE_LABEL: Record<ExploreType, string> = {
   datapack: t("Data pack"),
 };
 
-const TYPE_FOLDER: Partial<Record<ExploreType, string>> = { mod: "mods", shader: "shaderpacks", resourcepack: "resourcepacks" };
-
-type View = { kind: "search" } | { kind: "project"; modId: number; type: ExploreType };
+type View = { kind: "search" } | { kind: "project"; modId: number; type: ExploreType; autoInstall?: boolean };
 
 export function CurseForgeExplore({
   tab,
@@ -114,12 +122,14 @@ export function CurseForgeExplore({
   }, [query]);
 
   return view.kind === "search" ? (
-    <CfSearchView tab={tab} onTab={onTab} query={query} onOpen={(h) => setStack((s) => [...s, { kind: "project", modId: h.modId, type: h.projectType }])} />
+    <CfSearchView tab={tab} onTab={onTab} query={query} onOpen={(h, autoInstall) => setStack((s) => [...s, { kind: "project", modId: h.modId, type: h.projectType, autoInstall }])} />
   ) : (
     <CfProjectView
       key={view.modId}
       modId={view.modId}
       type={view.type}
+      autoInstall={view.autoInstall}
+      onAutoInstallStarted={() => setStack((s) => s.map((v) => (v.kind === "project" ? { ...v, autoInstall: false } : v)))}
       onBack={() => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s))}
       onOpenInstance={onOpenInstance}
       onOpenModrinth={onOpenModrinth}
@@ -138,7 +148,7 @@ function CfSearchView({
   tab: ExploreType;
   onTab: (t: CfTab) => void;
   query: string;
-  onOpen: (hit: CfExploreHit) => void;
+  onOpen: (hit: CfExploreHit, autoInstall?: boolean) => void;
 }) {
   const [view, setView] = useExploreView();
   const [sort, setSort] = useState<CfExploreSort>("popularity");
@@ -281,7 +291,7 @@ function CfSearchView({
         <div className="p-4">
           <ResultsLayout view={view}>
             {hits.map((h) => (
-              <CfHitCard key={h.modId} hit={h} onOpen={() => onOpen(h)} />
+              <CfHitCard key={h.modId} hit={h} onOpen={() => onOpen(h)} onInstallModpack={() => onOpen(h, true)} />
             ))}
           </ResultsLayout>
           {hits.length < total && (
@@ -297,13 +307,18 @@ function CfSearchView({
   );
 }
 
-function CfHitCard({ hit, onOpen }: { hit: CfExploreHit; onOpen: () => void }) {
+function CfHitCard({ hit, onOpen, onInstallModpack }: { hit: CfExploreHit; onOpen: () => void; onInstallModpack: () => void }) {
   const description = useTranslatedText(hit.description);
   const [view] = useExploreView();
+  const [install, setInstall] = useState<"loading" | "open" | null>(null);
+  const isModpack = hit.projectType === "modpack";
   return (
+    <>
     <ExploreCard
       view={view}
       onOpen={onOpen}
+      onInstall={isModpack ? onInstallModpack : TYPE_FOLDER[hit.projectType] ? () => setInstall("loading") : undefined}
+      installBusy={install === "loading"}
       iconUrl={hit.iconUrl}
       title={hit.title}
       titleHoverClass="group-hover:text-[#F16436]"
@@ -313,6 +328,8 @@ function CfHitCard({ hit, onOpen }: { hit: CfExploreHit; onOpen: () => void }) {
       downloadsIconClass="text-[#F16436]"
       author={hit.author ? tr("de {author}", { author: <span className="text-gray-300 underline decoration-[#F16436]/60 underline-offset-2">{hit.author}</span> }) : undefined}
     />
+    {install && <CurseForgeQuickInstall hit={hit} onReady={() => setInstall("open")} onClose={() => setInstall(null)} />}
+    </>
   );
 }
 
@@ -325,17 +342,19 @@ const SECTIONS: { id: Section; label: string; icon: React.ComponentType<{ classN
   { id: "images", label: t("Imágenes"), icon: ImageIcon },
 ];
 
-const fileNameOf = (p: string) => (p.split("/").pop() ?? p).replace(/\.disabled$/i, "").toLowerCase();
-
 export function CfProjectView({
   modId,
   type,
+  autoInstall,
+  onAutoInstallStarted,
   onBack,
   onOpenInstance,
   onOpenModrinth,
 }: {
   modId: number;
   type: ExploreType;
+  autoInstall?: boolean;
+  onAutoInstallStarted?: () => void;
   onBack: () => void;
   onOpenInstance: (id: string) => void;
   onOpenModrinth: (projectId: string, type: ExploreType) => void;
@@ -367,15 +386,20 @@ export function CfProjectView({
       </div>
     );
   }
-  return <CfProjectPage project={project} onBack={onBack} onOpenInstance={onOpenInstance} onOpenModrinth={onOpenModrinth} />;
+  return <CfProjectPage project={project} autoInstall={autoInstall} onAutoInstallStarted={onAutoInstallStarted} onBack={onBack} onOpenInstance={onOpenInstance} onOpenModrinth={onOpenModrinth} />;
 }
 
 function CfProjectPage({
   project,
+  autoInstall,
+  onAutoInstallStarted,
   onBack,
+  onOpenInstance,
   onOpenModrinth,
 }: {
   project: CfExploreProject;
+  autoInstall?: boolean;
+  onAutoInstallStarted?: () => void;
   onBack: () => void;
   onOpenInstance: (id: string) => void;
   onOpenModrinth: (projectId: string, type: ExploreType) => void;
@@ -425,58 +449,119 @@ function CfProjectPage({
 
   const openOnCurseForge = () => project.pageUrl && window.open(project.pageUrl, "_blank");
 
-  /** Installs into one instance; true when it's there afterwards. */
-  const install = async (inst: Modpack): Promise<boolean> => {
-    if (!folder) return false;
+  // ── Modpacks: installed as a private instance (services/curseforge-modpack.ts) ──
+  const loadInstances = useCustomInstances((st) => st.loadInstances);
+  const [packBusy, setPackBusy] = useState(false);
+  const [packProgress, setPackProgress] = useState<ModrinthInstallProgress | null>(null);
+  const packFileRef = useRef<number | null>(null);
+  useEffect(
+    () =>
+      onModrinthInstallProgress((p) => {
+        if (packFileRef.current !== null && p.versionId === `cf:${packFileRef.current}`) setPackProgress(p);
+      }),
+    []
+  );
+  // Files only downloadable from CurseForge's site: the dialog waits for them.
+  const [manual, setManual] = useState<{ plan: CfModpackPlan; file: CfExploreFile } | null>(null);
+  const cleanError = (e: any, fallback: string) => e?.message?.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") || fallback;
+
+  const finishModpack = async (plan: CfModpackPlan, file: CfExploreFile, found: number[], useAlternative: number[] = []) => {
+    setManual(null);
+    setPackBusy(true);
+    packFileRef.current = file.fileId;
     try {
-      const loader = isMod ? inst.loaderType : null;
-      const main = chosen ?? (await cfLatestFileFor(project.modId, inst.minecraftVersion, loader));
-      if (!main) throw new Error((loader ? t("No hay ningún archivo para Minecraft {minecraftVersion} con {loader}.", { minecraftVersion: inst.minecraftVersion, loader: LOADER_LABEL[loader] ?? loader }) : t("No hay ningún archivo para Minecraft {minecraftVersion}.", { minecraftVersion: inst.minecraftVersion })));
-      if (!main.url) {
+      const banner = project.gallery[0];
+      const [iconDataUrl, bannerDataUrl] = await Promise.all([
+        project.iconUrl ? iconToDataUrl(project.iconUrl) : Promise.resolve(undefined),
+        banner ? imageToDataUrl(banner.rawUrl || banner.url) : Promise.resolve(null),
+      ]);
+      const foundSet = new Set(found);
+      const localFiles = plan.manual.filter((f) => foundSet.has(f.fileId)).map((f) => ({ fileId: f.fileId, path: f.path, sha1: f.sha1 }));
+      // Another version from Modrinth, where the player chose it: same folder, Modrinth's file.
+      const altSet = new Set(useAlternative);
+      const altDownloads = plan.manual
+        .filter((f) => !foundSet.has(f.fileId) && altSet.has(f.fileId) && f.alternative)
+        .map((f) => ({ path: `${f.path.split("/")[0]}/${f.alternative!.filename}`, url: f.alternative!.url, sha1: f.alternative!.sha1 }));
+      const left = plan.manual.filter((f) => !foundSet.has(f.fileId) && !(altSet.has(f.fileId) && f.alternative)).map((f) => f.title);
+      const meta = await installCurseForgeModpack({
+        token: plan.manifest.token,
+        name: project.title,
+        iconDataUrl,
+        bannerDataUrl,
+        modId: project.modId,
+        fileId: file.fileId,
+        versionName: file.name,
+        files: [...plan.downloads, ...altDownloads],
+        localFiles,
+      });
+      await loadInstances();
+      toast.success(t("{title} instalado como instancia privada.", { title: project.title }), {
+        action: { label: t("Abrir"), onClick: () => onOpenInstance(meta.id) },
+      });
+      const notInstalled = [...left, ...plan.skipped];
+      if (notInstalled.length > 0) {
+        toast.warning(
+          tn(
+            notInstalled.length,
+            "No se instaló {n} archivo del modpack: {list}. Puede que no arranque sin él.",
+            "No se instalaron {n} archivos del modpack: {list}. Puede que no arranque sin ellos.",
+            { list: notInstalled.slice(0, 8).join(", ") + (notInstalled.length > 8 ? "…" : "") }
+          ),
+          { duration: 15000 }
+        );
+      }
+    } catch (e: any) {
+      await discardCurseForgeModpack(plan.manifest.token).catch(() => {});
+      toast.error(cleanError(e, t("No se pudo instalar el modpack.")));
+    } finally {
+      setPackBusy(false);
+      setPackProgress(null);
+      packFileRef.current = null;
+    }
+  };
+
+  const installModpack = async () => {
+    setPackBusy(true);
+    setPackProgress(null);
+    try {
+      const all = chosen ? [chosen] : await cfExploreFiles(project.modId);
+      const file = chosen ?? all.find((f) => f.versionType === "release") ?? all[0];
+      if (!file) throw new Error(t("Este modpack no tiene archivos para instalar."));
+      if (!file.url) {
         toast.error(t("El autor de {title} no permite descargarlo fuera de CurseForge.", { title: project.title }), {
           action: project.pageUrl ? { label: t("Abrir en CurseForge"), onClick: openOnCurseForge } : undefined,
         });
-        return false;
+        return;
       }
-      const existing = await listInstanceFiles(inst.id);
-      const names = new Set(existing.filter((f) => f.path.startsWith(`${folder}/`)).map((f) => fileNameOf(f.path)));
-      // Already there: same file name, or the same project installed from Modrinth.
-      let present = names.has(main.fileName.toLowerCase());
-      if (!present && modrinthId) {
-        const matches = await identifyModrinthFiles(existing.map((f) => ({ path: f.path, sha1: f.sha1 })));
-        present = [...matches.values()].some((m) => m.projectId === modrinthId);
+      packFileRef.current = file.fileId;
+      const plan = await prepareCurseForgeModpack({ url: file.url, sha1: file.sha1, fileId: file.fileId });
+      if (plan.manual.length > 0) {
+        setManual({ plan, file });
+        return;
       }
-      if (present) {
-        notify.info(t("{title} ya está instalado en {name}.", { title: project.title, name: inst.name }));
-        return true;
-      }
-      await downloadInstanceFile(inst.id, `${folder}/${main.fileName}`, main.url, main.sha1 || undefined);
-      names.add(main.fileName.toLowerCase());
-
-      let deps = 0;
-      const blocked: string[] = [];
-      if (isMod) {
-        for (const depId of main.requiredModIds) {
-          const df = await cfLatestFileFor(depId, inst.minecraftVersion, loader);
-          if (!df || names.has(df.fileName.toLowerCase())) continue;
-          if (!df.url) {
-            blocked.push(df.fileName);
-            continue;
-          }
-          await downloadInstanceFile(inst.id, `mods/${df.fileName}`, df.url, df.sha1 || undefined);
-          names.add(df.fileName.toLowerCase());
-          deps++;
-        }
-      }
-      notify.success((deps ? tn(deps, "{title} instalado en {name} (+{n} dependencia).", "{title} instalado en {name} (+{n} dependencias).", { title: project.title, name: inst.name }) : t("{title} instalado en {name}.", { title: project.title, name: inst.name })));
-      if (blocked.length) {
-        toast.warning(tn(blocked.length, "Falta {n} dependencia que solo se puede bajar desde CurseForge: {list}.", "Faltan {n} dependencias que solo se pueden bajar desde CurseForge: {list}.", { list: blocked.join(", ") }));
-      }
-      return true;
+      await finishModpack(plan, file, []);
     } catch (e: any) {
-      toast.error(e?.message || t("No se pudo instalar."));
-      return false;
+      toast.error(cleanError(e, t("No se pudo instalar el modpack.")));
+    } finally {
+      setPackBusy(false);
     }
+  };
+
+  // Arrived from a card's "Instalar": start right away.
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!autoInstall || !isModpack || autoStarted.current) return;
+    autoStarted.current = true;
+    onAutoInstallStarted?.();
+    void installModpack();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoInstall]);
+
+  const packStage = (p: ModrinthInstallProgress | null) => {
+    if (!p) return t("Preparando…");
+    if (p.stage === "pack") return t("Descargando el modpack{value}", { value: p.total ? ` · ${formatBytes(p.done)} / ${formatBytes(p.total)}` : "" });
+    if (p.stage === "files") return t("Descargando archivos · {done} / {total}", { done: p.done, total: p.total }) + (p.current ? ` · ${p.current}` : "");
+    return t("Aplicando configuración…");
   };
 
   const gallery = project.gallery;
@@ -503,19 +588,7 @@ function CfProjectPage({
               </span>
             </div>
             <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground flex-wrap">
-              {project.authors.slice(0, 3).map((a, i) => (
-                <span key={a.name}>
-                  {i === 0 ? "de " : ", "}
-                  {a.url ? (
-                    <a href={a.url} target="_blank" rel="noreferrer" className="hover:text-[#F16436] hover:underline">
-                      {a.name}
-                    </a>
-                  ) : (
-                    a.name
-                  )}
-                </span>
-              ))}
-              <span>{t("· {downloads} descargas", { downloads: formatCount(project.downloads) })}</span>
+              <span>{t("{downloads} descargas", { downloads: formatCount(project.downloads) })}</span>
               {project.thumbsUp > 0 && <span>{t("· {thumbsUp} me gusta", { thumbsUp: formatCount(project.thumbsUp) })}</span>}
               {project.updated && <span>{t("· actualizado hace {distanceToNow}", { distanceToNow: formatDistanceToNow(new Date(project.updated), { locale: dateLocale() }) })}</span>}
             </div>
@@ -527,7 +600,12 @@ function CfProjectPage({
                 </span>
               ))}
               {project.loaders.length > 0 && (
-                <span className="text-[10px] text-muted-foreground">{project.loaders.map((l) => LOADER_LABEL[l] ?? l).join(" · ")}</span>
+                <>
+                  {project.categories.length > 0 && <span className="mx-0.5 h-3.5 w-px bg-white/15" aria-hidden />}
+                  <span className="flex items-center gap-1.5 flex-wrap text-[10px] text-gray-200">
+                    <LoaderChips loaders={project.loaders} max={8} />
+                  </span>
+                </>
               )}
             </div>
           </div>
@@ -535,16 +613,15 @@ function CfProjectPage({
           <div className="shrink-0 flex items-center gap-2">
             {isModpack ? (
               <>
-                {project.pageUrl && (
-                  <Button variant="outline" onClick={openOnCurseForge} className="h-10 gap-2 border-white/15 bg-white/[0.04]">
-                    <ExternalLink className="h-4 w-4" /> {t("Abrir en CurseForge")}
-                  </Button>
-                )}
                 {modrinthId && (
-                  <Button onClick={() => onOpenModrinth(modrinthId, "modpack")} className="h-10 px-5 bg-accent hover:bg-accent/90 text-accent-foreground font-bold shadow-lg">
+                  <Button variant="outline" onClick={() => onOpenModrinth(modrinthId, "modpack")} className="h-10 gap-2 border-white/15 bg-white/[0.04]" disabled={packBusy}>
                     {t("Ver en Modrinth")}
                   </Button>
                 )}
+                <Button onClick={installModpack} disabled={packBusy || !!manual} className="h-10 px-5 gap-2 bg-accent hover:bg-accent/90 text-accent-foreground font-bold shadow-lg">
+                  {packBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                  {t("Instalar")}
+                </Button>
               </>
             ) : folder ? (
               <Button onClick={() => setInstallOpen(true)} className="h-10 px-5 gap-2 bg-accent hover:bg-accent/90 text-accent-foreground font-bold shadow-lg">
@@ -560,13 +637,35 @@ function CfProjectPage({
             )}
           </div>
         </div>
-        {isModpack && (
-          <p className="relative px-5 pb-3 -mt-1 text-[11px] text-muted-foreground">
-            {modrinthId
-              ? t("Los modpacks de CurseForge aún no se instalan desde aquí, pero este también está en Modrinth.")
-              : t("Los modpacks de CurseForge aún no se instalan desde aquí. Puedes bajarlo en CurseForge e importarlo con Nueva instancia → Importar de CurseForge.")}
-          </p>
+        {isModpack && (packBusy || chosen) && (
+          <div className="relative px-5 pb-3 -mt-1">
+            {packBusy ? (
+              <>
+                <p className="text-[11px] text-muted-foreground truncate">{packStage(packProgress)}</p>
+                <div className="mt-1 h-1 rounded-full bg-white/10 overflow-hidden">
+                  <div
+                    className="h-full bg-accent transition-[width] duration-300"
+                    style={{ width: `${packProgress && packProgress.total > 0 ? Math.round((packProgress.done / packProgress.total) * 100) : 0}%` }}
+                  />
+                </div>
+              </>
+            ) : (
+              chosen && <p className="text-[11px] text-muted-foreground">{t("Se instalará {name}.", { name: chosen.name })}</p>
+            )}
+          </div>
         )}
+        <CurseForgeManualFilesDialog
+          open={!!manual}
+          token={manual?.plan.manifest.token ?? null}
+          files={manual?.plan.manual ?? []}
+          onCancel={() => {
+            if (manual) void discardCurseForgeModpack(manual.plan.manifest.token);
+            setManual(null);
+          }}
+          onInstall={(found, useAlternative) => {
+            if (manual) void finishModpack(manual.plan, manual.file, found, useAlternative);
+          }}
+        />
       </div>
 
       <div className="px-5 py-2.5 shrink-0 flex items-center gap-2 border-b border-white/5">
@@ -629,16 +728,16 @@ function CfProjectPage({
                 showGallery={false}
               />
             </div>
-            <aside className="hidden lg:block w-60 shrink-0 space-y-4 text-xs pt-4">
+            <aside className="hidden md:block w-60 shrink-0 space-y-4 text-xs pt-4">
               {project.authors.length > 0 && (
                 <SideBlock title={t("Autores")}>
                   {project.authors.map((a) =>
                     a.url ? (
                       <a key={a.name} href={a.url} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 text-gray-100 hover:text-[#F16436]">
-                        <ExternalLink className="h-3 w-3" /> {a.name}
+                        <ExternalLink className="h-3 w-3" /> <span className="underline decoration-[#F16436]/60 underline-offset-2">{a.name}</span>
                       </a>
                     ) : (
-                      <p key={a.name} className="text-gray-100">
+                      <p key={a.name} className="text-gray-100 underline decoration-[#F16436]/60 underline-offset-2">
                         {a.name}
                       </p>
                     )
@@ -708,10 +807,11 @@ function CfProjectPage({
                           )}
                           {!f.url && <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-300 shrink-0">{t("solo en CurseForge")}</span>}
                         </span>
-                        <span className="block text-[11px] text-muted-foreground mt-0.5 truncate">
-                          {f.loaders.map((l) => LOADER_LABEL[l] ?? l).join(", ")}
-                          {f.loaders.length ? " · " : ""}
-                          {t("{value}hace {distanceToNow} · {downloads} descargas", { value: f.gameVersions.length ? `Minecraft ${f.gameVersions.slice(0, 4).join(", ")}${f.gameVersions.length > 4 ? "…" : ""} · ` : "", distanceToNow: formatDistanceToNow(new Date(f.datePublished), { locale: dateLocale() }), downloads: formatCount(f.downloads) })}
+                        <span className="mt-0.5 flex items-center gap-1.5 min-w-0 text-[11px] text-muted-foreground">
+                          <LoaderChips loaders={f.loaders} max={6} />
+                          <span className="truncate">
+                            {t("{value}hace {distanceToNow} · {downloads} descargas", { value: f.gameVersions.length ? `Minecraft ${f.gameVersions.slice(0, 4).join(", ")}${f.gameVersions.length > 4 ? "…" : ""} · ` : "", distanceToNow: formatDistanceToNow(new Date(f.datePublished), { locale: dateLocale() }), downloads: formatCount(f.downloads) })}
+                          </span>
                         </span>
                       </span>
                       {selected && <Check className="h-4 w-4 text-accent shrink-0" />}
@@ -767,7 +867,7 @@ function CfProjectPage({
               t("Se instala el último archivo compatible con cada instancia.")
             )
           }
-          onInstall={install}
+          onInstall={(inst) => installCurseForgeContent(project, inst, chosen, modrinthId)}
         />
       )}
       <ImageLightbox

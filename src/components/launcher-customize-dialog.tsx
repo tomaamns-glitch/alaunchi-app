@@ -1,6 +1,6 @@
 import { Paintbrush } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { AdaptiveColorPanel, AnimatedBackgroundPanel, ChristmasPanel, GlassPanel, NotificationSoundPanel, ThemePanel } from "@/components/launcher-appearance";
+import { AdaptiveColorPanel, AnimatedBackgroundPanel, ChristmasPanel, GlassPanel, NotificationSoundPanel, SideNavPanel, ThemePanel } from "@/components/launcher-appearance";
 
 import { t } from "@/i18n";
 /** "Personalizar": the launcher's own look in one window, opened from the
@@ -18,6 +18,7 @@ export function LauncherCustomizeDialog({ open, onOpenChange }: { open: boolean;
         </DialogHeader>
         <div className="space-y-4">
           <ThemePanel />
+          <SideNavPanel />
           <ChristmasPanel />
           <GlassPanel />
           <AdaptiveColorPanel />

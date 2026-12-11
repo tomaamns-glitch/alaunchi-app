@@ -60,7 +60,7 @@ export function InviteBubbles() {
 
 /** The open invitation's card, floating above the bubble row (same spot as a
  *  chat window). */
-export function InviteCard() {
+export function InviteCard({ placement = "above" }: { placement?: "above" | "beside" } = {}) {
   const openKey = useInvites((s) => s.openKey);
   const invite = useInvites((s) => (s.openKey ? s.invites[s.openKey] : undefined));
   const busyKey = useInvites((s) => s.busyKey);
@@ -87,7 +87,7 @@ export function InviteCard() {
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 8, scale: 0.96 }}
           transition={{ duration: 0.15, ease: "easeOut" }}
-          className="absolute bottom-full left-0 mb-2 z-40 w-80 rounded-xl bg-card/95 backdrop-blur border border-white/10 shadow-2xl overflow-hidden"
+          className={`absolute left-0 ${placement === "beside" ? "bottom-0" : "bottom-full mb-2"} z-40 w-80 rounded-xl bg-card/95 backdrop-blur border border-white/10 shadow-2xl overflow-hidden`}
         >
           {invite.imageUrl && (
             <div className="pointer-events-none absolute inset-0 opacity-20">

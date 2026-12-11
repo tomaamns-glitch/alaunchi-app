@@ -45,6 +45,8 @@ import { useLocation } from "wouter";
 import { LoaderIcon } from "@/components/loader-icon";
 import { installFromRecipe } from "@/lib/instance-recipe";
 import { toast, notify } from "@/lib/toast";
+import { installDependenciesOfFile } from "@/lib/mod-dependencies";
+import type { ModrinthUpdate } from "@/services/modrinth";
 import { Input } from "@/components/ui/input";
 import {
   getConversationId,
@@ -91,6 +93,9 @@ interface ChatWindowProps {
    *  the carousel instance you're currently viewing, or {type:"general"} from
    *  anywhere else (the Hub, Friends, a public profile). */
   defaultMode: ChatMode;
+  /** "above" (default): over the footer button that opens it. "beside": its
+   *  bottom-left corner on the anchor — the sidebar puts it next to the bar. */
+  placement?: "above" | "beside";
 }
 
 const tapHover = { whileHover: { scale: 1.08 }, whileTap: { scale: 0.9 } };
@@ -124,7 +129,7 @@ function isNearBottom(el: HTMLDivElement): boolean {
 /** Floating chat panel — the contact rail on the left and the selected
  *  conversation: head/alias/status/playtime up top, messages, an input. Not a
  *  modal dialog: a click outside it, on the chat button or on the X closes it. */
-export function ChatWindow({ myUuid, myUsername, defaultMode }: ChatWindowProps) {
+export function ChatWindow({ myUuid, myUsername, defaultMode, placement = "above" }: ChatWindowProps) {
   const panelOpen = useChatHeads((s) => s.panelOpen);
   const openUuid = useChatHeads((s) => s.openUuid);
   const chatIndex = useChatHeads((s) => s.chatIndex);
@@ -359,14 +364,19 @@ export function ChatWindow({ myUuid, myUsername, defaultMode }: ChatWindowProps)
     refreshInstalledSkinHashes().catch(() => {});
   }, [refreshInstalledSkinHashes]);
 
+  // Keyed by the set of instances, NOT by visibleMessages: that array is new on every
+  // render, and refreshing sets state (another render) — it used to re-list every
+  // instance's files, emotes, schematics and screenshots in a loop for as long as the
+  // chat was open, which kept main busy and made installing from the chat crawl.
+  const sharedModpackKey = Array.from(
+    new Set(visibleMessages.filter((m) => m.content?.modpackId).map((m) => m.content!.modpackId as string))
+  )
+    .sort()
+    .join("\n");
   useEffect(() => {
-    const modpackIds = new Set(
-      visibleMessages.filter((m) => m.content?.modpackId).map((m) => m.content!.modpackId as string)
-    );
-    modpackIds.forEach((id) => {
-      refreshInstalledHashes(id).catch(() => {});
-    });
-  }, [visibleMessages, refreshInstalledHashes]);
+    if (!sharedModpackKey) return;
+    for (const id of sharedModpackKey.split("\n")) refreshInstalledHashes(id).catch(() => {});
+  }, [sharedModpackKey, refreshInstalledHashes]);
 
   const handleSend = () => {
     if (!draft.trim() || !displayUuid) return;
@@ -425,7 +435,7 @@ export function ChatWindow({ myUuid, myUsername, defaultMode }: ChatWindowProps)
           exit={{ opacity: 0, y: 8, scale: 0.96 }}
           transition={{ duration: 0.15, ease: "easeOut" }}
           style={{ left: panelShift }}
-          className="absolute bottom-full left-0 mb-2 z-40 flex w-[52rem] max-w-[calc(100vw-24px)] h-[30rem] rounded-md bg-background/60 backdrop-blur-xl border border-transparent shadow-[0_8px_24px_rgba(0,0,0,0.35)] overflow-hidden"
+          className={`absolute left-0 ${placement === "beside" ? "bottom-0" : "bottom-full mb-2"} z-40 flex w-[52rem] max-w-[calc(100vw-24px)] h-[30rem] rounded-md bg-background/60 backdrop-blur-xl border border-transparent shadow-[0_8px_24px_rgba(0,0,0,0.35)] overflow-hidden`}
         >
           <ChatContactRail
             myUuid={myUuid}
@@ -945,14 +955,40 @@ export function SharedContentCard({
 
   const allMyInstances = [...catalogModpacks.filter((p) => p.installed), ...customInstances];
 
-  const installInto = async (targetId: string, targetName: string, url: string, sha1: string, fileName: string) => {
+  const installInto = async (
+    targetId: string,
+    targetName: string,
+    url: string,
+    sha1: string,
+    fileName: string,
+    /** The Modrinth version resolved for this instance (compatibility picker), if any. */
+    resolved?: ModrinthUpdate
+  ) => {
     setInstalling(true);
     try {
       if (content.category === "schematics") {
         const folder = content.schematicSource === "worldedit" ? "config/worldedit/schematics" : "schematics";
         await downloadInstanceFile(targetId, `${folder}/${fileName}`, url, sha1);
       } else {
-        await downloadInstanceFile(targetId, `${content.category}/${fileName}`, url, sha1);
+        const path = `${content.category}/${fileName}`;
+        const isContent = content.category === "mods" || content.category === "shaderpacks" || content.category === "resourcepacks";
+        // Same mod/pack already there under another name (the other site's copy…): not twice.
+        const r = await downloadInstanceFile(targetId, path, url, sha1, { dedupe: isContent });
+        if (r.skipped) {
+          notify.info(t("{title} ya está instalado en {name}.", { title: content.displayName, name: targetName }));
+          onInstalled();
+          setShowPicker(false);
+          return;
+        }
+        // Its required dependencies follow in the background (with their own notice).
+        const target = allMyInstances.find((p) => p.id === targetId);
+        if (content.category === "mods" && target) {
+          void installDependenciesOfFile(
+            target,
+            { path, sha1 },
+            resolved ? { projectId: content.modrinthProjectId ?? null, version: resolved } : null
+          );
+        }
       }
       notify.success(t("{displayName} instalado en {targetName}.", { displayName: content.displayName, targetName }));
       onInstalled();
@@ -1096,7 +1132,7 @@ export function SharedContentCard({
                       key={c.pack.id}
                       type="button"
                       onClick={() =>
-                        installInto(c.pack.id, c.pack.name, c.resolvedVersion.url, c.resolvedVersion.sha1, c.resolvedVersion.filename)
+                        installInto(c.pack.id, c.pack.name, c.resolvedVersion.url, c.resolvedVersion.sha1, c.resolvedVersion.filename, c.resolvedVersion)
                       }
                       className="w-full flex items-center gap-2 text-left px-2.5 py-1.5 text-xs text-gray-200 hover:bg-white/5 transition-colors"
                     >

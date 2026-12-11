@@ -97,3 +97,64 @@ export function ChatButton() {
     </>
   );
 }
+
+/** The chat's row in the app's sidebar (components/app-sidebar.tsx): same
+ *  toggle as the footer's button, laid out like the bar's items — the icon
+ *  stays put while the bar opens and the label fades in. Pending invitations
+ *  stack above it as bubbles; their card opens beside the bar (the sidebar
+ *  renders it, next to the ChatWindow). */
+export function SidebarChatButton({ collapsed }: { collapsed: boolean }) {
+  const panelOpen = useChatHeads((s) => s.panelOpen);
+  const openPanel = useChatHeads((s) => s.openPanel);
+  const minimizeChat = useChatHeads((s) => s.minimizeChat);
+  const unread = useChatHeads((s) =>
+    Object.values(s.chatIndex).reduce((total, entry) => total + (entry.unreadCount || 0), 0)
+  );
+  const invites = useBarInvites();
+
+  return (
+    // These toggle their popups themselves: not an "outside" click for them.
+    <div data-keep-popups-open className="space-y-1">
+      {invites.length > 0 && (
+        // 36px bubbles centred in the 44px folded row.
+        <div className="flex flex-col items-start gap-1 pl-1">
+          <InviteBubbles />
+        </div>
+      )}
+      <button
+        type="button"
+        onClick={() => (panelOpen ? minimizeChat() : openPanel())}
+        aria-label={t("Chat")}
+        aria-expanded={panelOpen}
+        className={`group relative w-full h-10 flex items-center gap-3 rounded-md pl-[13px] pr-3 text-sm whitespace-nowrap transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
+          panelOpen ? "bg-accent/15 text-accent font-medium" : "text-gray-300 hover:bg-white/[0.06] hover:text-white"
+        }`}
+      >
+        <span className="relative shrink-0">
+          <ChatGlyph
+            active={unread > 0}
+            className={`h-[18px] w-[18px] ${panelOpen ? "" : "text-gray-400 group-hover:text-white"}`}
+          />
+          <AnimatePresence>
+            {unread > 0 && (
+              <motion.span
+                initial={{ opacity: 0, scale: 0.4 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.4 }}
+                transition={{ duration: 0.15 }}
+                className="absolute z-[2] -top-2 -right-2.5 min-w-[16px] h-4 px-1 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-bold leading-none border border-background"
+              >
+                {unread > 99 ? "99+" : unread}
+              </motion.span>
+            )}
+          </AnimatePresence>
+        </span>
+        <span
+          className={`flex-1 min-w-0 truncate text-left transition-opacity duration-150 ${collapsed ? "opacity-0" : "opacity-100 delay-75"}`}
+        >
+          {t("Chat")}
+        </span>
+      </button>
+    </div>
+  );
+}

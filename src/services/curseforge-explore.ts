@@ -275,6 +275,8 @@ interface CfFileRaw {
   downloadCount?: number;
   downloadUrl: string | null;
   isAvailable?: boolean;
+  /** The modpack's server files: never what a player installs. */
+  isServerPack?: boolean;
   gameVersions?: string[];
   hashes?: Array<{ value: string; algo: number }>;
   dependencies?: Array<{ modId: number; relationType: number }>;
@@ -314,7 +316,7 @@ export async function cfExploreFiles(
       pageSize: 50,
     });
     return (data ?? [])
-      .filter((f) => f.isAvailable !== false)
+      .filter((f) => f.isAvailable !== false && f.isServerPack !== true)
       .sort((a, b) => Date.parse(b.fileDate) - Date.parse(a.fileDate))
       .map(mapFile);
   } catch (e) {

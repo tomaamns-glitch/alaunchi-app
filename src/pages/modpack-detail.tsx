@@ -1,4 +1,5 @@
 import { Hint } from "@/components/hint";
+import { CurseForgeBrandLogo, ModrinthLogo, SourceLogo } from "@/components/explore-ui";
 import { memo, useDeferredValue, useEffect, useLayoutEffect, useState, useCallback, useRef, useMemo } from "react";
 import { useLocation, useParams } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
@@ -6,7 +7,6 @@ import { createPortal } from "react-dom";
 import { useModpacks } from "@/hooks/use-modpacks";
 import { useCustomInstances } from "@/hooks/use-custom-instances";
 import { InstanceSettingsDialog } from "@/components/instance-settings-dialog";
-import { ModLibraryDialog } from "@/components/mod-library-dialog";
 import { FlipList } from "@/components/flip-list";
 import { ShareImageDialog, type ShareableImage } from "@/components/share-image-dialog";
 import { ShareInstanceDialog } from "@/components/share-instance-dialog";
@@ -22,11 +22,14 @@ import {
   isLibraryProjectId,
   isLibraryVersionId,
   libraryBuildAsUpdate,
-  libraryMatch,
   libraryModIdOf,
   libraryProjectDetail,
   libraryVersionsFor,
+  libraryProjectId,
   compatibleBuild,
+  subscribeLibraryMods,
+  type LibraryBuild,
+  type LibraryMod,
 } from "@/services/mod-library";
 import { InstanceProgressChip } from "@/components/instance-progress-chip";
 import { useInstanceProgress } from "@/hooks/use-instance-progress";
@@ -48,7 +51,6 @@ import {
   ArrowUp,
   AlertTriangle,
   Layers,
-  Library,
   Check,
   X,
   Loader2,
@@ -100,7 +102,6 @@ import {
   latestCurseForgeVersion,
   listCurseForgeVersions,
   searchCurseForge,
-  slugsOnModrinth,
   modrinthTwins,
   curseForgeIconsBySlug,
   type CurseForgeMatch,
@@ -118,7 +119,6 @@ import {
   getProjectFlags,
   getProjectDetail,
   getProjectAuthor,
-  getProjectInfo,
   getProjectsInfo,
   getRequiredDependencies,
   getVersionsByIds,
@@ -194,8 +194,10 @@ import {
   type ScreenshotFile,
   type ContentClassification,
   getDeclaredModDeps,
+  getModJarIds,
   type DeclaredModDeps,
 } from "@/services/electron";
+import { announceDependencyProblems, installRequiredDependencies, normName, type InstalledDependency } from "@/lib/mod-dependencies";
 import { ImageLightbox, listNav } from "@/components/image-lightbox";
 import { resolveContentConflict, resolveNoIdentityConflict, type ConflictResolution } from "@/lib/content-conflict";
 import { translateHtmlAwareToAppLanguage } from "@/services/translate";
@@ -210,6 +212,9 @@ import { EmotePreviewDialog } from "@/components/emote-preview-dialog";
 import { useSchematicPreview } from "@/hooks/use-schematic-preview";
 import { useSchematicResources } from "@/hooks/use-schematic-resources";
 import { SchematicViewer3D } from "@/components/schematic-viewer-3d";
+import { getSchematicThumbnail } from "@/lib/schematic-thumbnail";
+import type { Resources, Structure } from "deepslate";
+import { resourcesForStructure } from "@/lib/schematic-mod-resources";
 import {
   searchSchematicsOnline,
   getSchematicPostDetail,
@@ -299,10 +304,12 @@ const VERSION_TYPE_META: Record<"release" | "beta" | "alpha", { letter: string; 
 /** Hides X-ray-named content from the add-content search when the pack has
  *  antiXray enabled — matches "xray" as a substring, case-insensitive, so
  *  "yumpXray" is caught too, not just an exact "xray" name. */
-/** A search result: from Modrinth, or (`curseforge` set, projectId "cf:<id>")
- *  a CurseForge project that isn't on Modrinth, offered as a fallback. */
+/** A search result: from Modrinth, (`curseforge` set, projectId "cf:<id>") a
+ *  CurseForge project that isn't on Modrinth, or (`alaunchi` set, projectId
+ *  "lib:<id>") one of ALaunchi's own mods with a build for this instance. */
 type SearchHit = ModrinthSearchHit & {
   curseforge?: CurseForgeSearchHit;
+  alaunchi?: { mod: LibraryMod; build: LibraryBuild };
   /** A Modrinth project that's also on CurseForge (shown once, installed from Modrinth). */
   alsoOnCurseForge?: boolean;
 };
@@ -388,6 +395,8 @@ interface MissingDep {
 const DEP_SUBSTITUTES: Record<string, string[]> = {
   // Origins has no NeoForge build for several MC versions; NeoOrigins takes its place.
   origins: ["neoorigins", "neo-origins"],
+  // Fabric mods on (Neo)Forge through Sinytra Connector get Fabric API from its port.
+  "fabric-api": ["forgified-fabric-api"],
 };
 
 /** Yellow warning next to a mod's name when some of its required dependencies
@@ -533,9 +542,63 @@ const SCHEMATIC_TYPE: Record<string, string> = {
   nbt: t("Archivo .nbt (estructura)"),
 };
 
+/** The schematic's thumbnail (a render of the structure, made once and cached),
+ *  only asked for once the row is on screen; the generic icon until then, or
+ *  for good if the file is too big or unreadable. */
+function SchematicThumb({
+  modpackId,
+  file,
+  mcVersion,
+  resources,
+}: {
+  modpackId: string;
+  file: SchematicFile;
+  mcVersion: string | undefined;
+  resources: Resources | null;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  const [src, setSrc] = useState<string | null>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || visible) return;
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) setVisible(true);
+    }, { rootMargin: "200px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [visible]);
+
+  useEffect(() => {
+    setSrc(null);
+    if (!visible || !resources || !mcVersion) return;
+    let cancelled = false;
+    void getSchematicThumbnail({ modpackId, path: file.path, size: file.size, sha1: file.sha1 }, mcVersion, resources).then((url) => {
+      if (!cancelled) setSrc(url);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [visible, resources, mcVersion, modpackId, file.path, file.size, file.sha1]);
+
+  return (
+    <div ref={ref} className="h-11 w-11 rounded shrink-0 bg-black/30 flex items-center justify-center overflow-hidden">
+      {src ? (
+        <img src={src} alt="" draggable={false} className="h-full w-full object-contain p-0.5 animate-in fade-in duration-300" />
+      ) : (
+        <Box className="h-5 w-5 text-muted-foreground" />
+      )}
+    </div>
+  );
+}
+
 /** One installed schematic, laid out like a mod/shader row (InstalledContentRow):
  *  icon, name + format, the file's path in mono, and the same action capsule. */
 function SchematicRow({
+  modpackId,
+  mcVersion,
+  resources,
   file,
   busy,
   onOpen,
@@ -544,6 +607,9 @@ function SchematicRow({
   onShare,
   onRename,
 }: {
+  modpackId: string;
+  mcVersion: string | undefined;
+  resources: Resources | null;
   file: SchematicFile;
   busy: boolean;
   onOpen: () => void;
@@ -559,9 +625,7 @@ function SchematicRow({
     <ContentContextMenu onSave={onSave} onShare={onShare} onRename={onRename}>
     <div className="flex items-center gap-3 px-3 py-2.5 text-xs bg-card/50 rounded-md w-full [content-visibility:auto] [contain-intrinsic-size:auto_66px] relative border border-accent/15 hover:border-accent/35 transition-colors before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:content-[''] before:bg-[linear-gradient(to_right,transparent,hsl(var(--accent)/0.55),transparent)]">
       <div onClick={onOpen} className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer">
-        <div className="h-11 w-11 rounded shrink-0 bg-black/30 flex items-center justify-center">
-          <Box className="h-5 w-5 text-muted-foreground" />
-        </div>
+        <SchematicThumb modpackId={modpackId} file={file} mcVersion={mcVersion} resources={resources} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 min-w-0">
             <p className="text-gray-100 font-medium text-base truncate">{name}</p>
@@ -993,9 +1057,6 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
   // Files Modrinth and the library don't know, identified on CurseForge by
   // fingerprint (display only: name, icon, link — no updates/downloads yet).
   const [curseforgeMatches, setCurseforgeMatches] = useState<Map<string, CurseForgeMatch>>(new Map());
-  // CurseForge mods installed this session: their dependencies are installed
-  // in the background and mustn't loop back into installing them again.
-  const cfInstalledRef = useRef(new Set<number>());
   const [updates, setUpdates] = useState<Map<string, ModrinthUpdate>>(new Map());
   // Where each identified project runs (client/server) and what its author
   // declares (AI, telemetry, paid features) — by projectId, one batched
@@ -1307,6 +1368,21 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
   const schematicMcVersion = schematicsOpen || selectedSchematic ? pack?.minecraftVersion : undefined;
   const { resources: schematicResources, progress: schematicProgress, error: schematicResourcesError } =
     useSchematicResources(schematicMcVersion);
+  // The open schematic's resources: vanilla + its modded blocks from this
+  // instance's mods/ jars. Tied to the structure so a stale set is never shown.
+  const [schematicViewerRes, setSchematicViewerRes] = useState<{ structure: Structure; resources: Resources } | null>(null);
+  useEffect(() => {
+    if (!schematicResources || !selectedSchematicStructure) return;
+    let cancelled = false;
+    void resourcesForStructure(schematicResources, id, selectedSchematicStructure).then((resources) => {
+      if (!cancelled) setSchematicViewerRes({ structure: selectedSchematicStructure, resources });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [schematicResources, selectedSchematicStructure, id]);
+  const schematicViewerResources =
+    schematicViewerRes && schematicViewerRes.structure === selectedSchematicStructure ? schematicViewerRes.resources : null;
 
   // Debounced search — fires as soon as the online sub-tab opens (an empty query
   // returns a general "browse latest" feed rather than nothing) and again whenever
@@ -1442,7 +1518,10 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
   // Mods opened from another mod's Dependencias tab, so "back" returns to the
   // mod you came from instead of all the way to the list.
   const [modHistory, setModHistory] = useState<string[]>([]);
-  const [libraryOpen, setLibraryOpen] = useState(false);
+  // ALaunchi's own mods (services/mod-library.ts): searched locally, shown first
+  // among the add-content results, like a third site next to Modrinth and CurseForge.
+  const [libraryMods, setLibraryMods] = useState<LibraryMod[]>([]);
+  useEffect(() => subscribeLibraryMods(setLibraryMods, () => setLibraryMods([])), []);
   const [shareImage, setShareImage] = useState<ShareableImage | null>(null);
   const [shareContent, setShareContent] = useState<ContentToShare | null>(null);
   // "Cambiar nombre" on an emote / schematic: its name is its file's name.
@@ -1960,77 +2039,76 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
     return () => observer.disconnect();
   }, [searchMode, hasMoreResults, loadMoreResults]);
 
-  /** Resolves and installs a newly-installed mod's required dependencies,
-   *  transitively (a dependency can itself have required dependencies), with
-   *  a visited-set guard against cycles. Never touches a dependency that's
-   *  already installed — mandatory (pack-shipped) or optional — which is what
-   *  makes "never override the modpack's mandatory version" automatic rather
-   *  than a special case. Uses a local snapshot of what's installed instead of
-   *  re-reading React state mid-loop, since state updates from setOptionalContent
-   *  below won't be visible to the next iteration synchronously. */
-  const autoInstallDependencies = async (rootVersion: ModrinthUpdate, rootProjectId: string) => {
-    if (!pack) return;
-    const known = new Set<string>();
-    for (const row of rowsFor("mods")) {
-      const pid = modrinthMatches.get(row.path)?.projectId;
-      if (pid) known.add(pid);
-    }
-    known.add(rootProjectId);
-
-    const visited = new Set<string>([rootProjectId]);
-    const queue: ModrinthUpdate[] = [rootVersion];
-    let installedCount = 0;
-
-    while (queue.length > 0) {
-      const version = queue.shift()!;
-      const requiredIds = Array.from(
-        new Set(
-          version.dependencies
-            .filter((d) => d.dependencyType === "required" && d.projectId)
-            .map((d) => d.projectId as string)
-        )
-      );
-      for (const depId of requiredIds) {
-        if (visited.has(depId)) continue;
-        visited.add(depId);
-        if (known.has(depId)) continue; // already covered — mandatory or optional, leave it alone
-
-        const latest = await getLatestVersion(depId, pack.loaderType, pack.minecraftVersion, "mods");
-        if (!latest) continue; // no version compatible with this instance — skip silently
-        const info = await getProjectInfo(depId);
-        if (!info) continue;
-
-        const newPath = `mods/${latest.filename}`;
-        try {
-          await downloadInstanceFile(pack.id, newPath, latest.url, latest.sha1);
-        } catch {
-          continue; // don't let one failed dependency abort the rest
-        }
-        known.add(depId);
-        installedCount++;
-
-        setOptionalContent((prev) => ({
-          ...prev,
-          mods: [...prev.mods, { path: newPath, size: latest.size, sha1: latest.sha1 }],
-        }));
-        setModrinthMatches((prev) => {
-          const next = new Map(prev);
-          next.set(newPath, {
-            title: info.title,
-            iconUrl: info.iconUrl,
-            projectId: depId,
-            versionId: latest.versionId,
-            versionNumber: latest.versionNumber,
-          });
-          return next;
+  /** A dependency lib/mod-dependencies.ts just downloaded: its row, without reloading the list. */
+  const addInstalledDependencyRow = (dep: InstalledDependency) => {
+    setOptionalContent((prev) =>
+      prev.mods.some((f) => f.path === dep.path)
+        ? prev
+        : { ...prev, mods: [...prev.mods, { path: dep.path, size: dep.size, sha1: dep.sha1 }] }
+    );
+    setModrinthMatches((prev) => {
+      const next = new Map(prev);
+      next.set(dep.path, {
+        title: dep.title,
+        iconUrl: dep.iconUrl,
+        projectId: dep.projectId,
+        versionId: dep.versionId,
+        versionNumber: dep.versionNumber,
+      });
+      return next;
+    });
+    const cf = dep.curseforge;
+    if (cf) {
+      setCurseforgeMatches((prev) => {
+        const next = new Map(prev);
+        next.set(dep.path, {
+          modId: cf.modId,
+          fileId: cf.fileId,
+          title: dep.title,
+          iconUrl: dep.iconUrl,
+          versionName: dep.versionNumber,
+          pageUrl: cf.pageUrl,
+          slug: cf.slug,
+          environment: [],
+          requiredModIds: cf.requiredModIds,
+          optionalModIds: [],
         });
+        return next;
+      });
+    }
+  };
 
-        queue.push(latest);
-      }
+  /** Installs a just-installed mod's required dependencies (and theirs), from Modrinth or
+   *  CurseForge, in the background. What the instance already has — under ANY name: the
+   *  other site's copy, a pack-shipped (mandatory) jar, a jar neither site knows — is left
+   *  alone, which is also what keeps the modpack's own versions from being overridden.
+   *  Reads the instance from disk (lib/mod-dependencies.ts), never this page's state:
+   *  that one lags behind installs still running. */
+  const installDependenciesOf = async (version: ModrinthUpdate, projectId: string) => {
+    if (!pack) return;
+    const modrinthIds = version.dependencies
+      .filter((d) => d.dependencyType === "required" && d.projectId)
+      .map((d) => d.projectId as string);
+    const cfModIds = version.curseforgeRequiredModIds ?? [];
+    if (modrinthIds.length === 0 && cfModIds.length === 0) return;
+    const cfModId = curseForgeModIdOf(projectId);
+    const report = await installRequiredDependencies(
+      pack,
+      {
+        modrinthIds,
+        cfModIds,
+        self: {
+          modrinthId: cfModId ? null : projectId,
+          cfModId,
+          slug: cfModId ? cachedCurseForgeProject(cfModId)?.slug : null,
+        },
+      },
+      { onInstalled: addInstalledDependencyRow }
+    );
+    if (report.installed.length > 0) {
+      notify.info(tn(report.installed.length, "{n} dependencia instalada automáticamente.", "{n} dependencias instaladas automáticamente."));
     }
-    if (installedCount > 0) {
-      notify.info(tn(installedCount, "{n} dependencia instalada automáticamente.", "{n} dependencias instaladas automáticamente."));
-    }
+    announceDependencyProblems(report);
   };
 
   /** Downloads a chosen version into the instance — replacing an existing file, or a fresh install
@@ -2057,10 +2135,16 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
     try {
       const newPath = `${c}/${version.filename}`;
       if (isFresh) {
-        await downloadInstanceFile(pack.id, newPath, version.url, version.sha1);
+        // `dedupe`: the same mod already in the folder under another name (the other
+        // site's copy, a pack-shipped jar…) isn't added a second time.
+        const r = await downloadInstanceFile(pack.id, newPath, version.url, version.sha1, { dedupe: true });
+        if (r.skipped) {
+          if (!quiet) notify.info(t("{title} ya está instalado en {name}.", { title: matchInfo.title, name: pack.name }));
+          return true;
+        }
         setOptionalContent((prev) => ({
           ...prev,
-          [c]: [...prev[c], { path: newPath, size: version.size, sha1: version.sha1 }],
+          [c]: [...prev[c].filter((f) => f.path !== newPath), { path: newPath, size: version.size, sha1: version.sha1 }],
         }));
       } else {
         // A disabled mod stays disabled after updating it.
@@ -2110,7 +2194,6 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
       // immediately; any dependencies it needs install in the background.
       const cfModId = curseForgeModIdOf(matchInfo.projectId);
       if (cfModId) {
-        cfInstalledRef.current.add(cfModId);
         const known = curseforgeMatches.get(path);
         setCurseforgeMatches((prev) => {
           const next = new Map(prev);
@@ -2130,10 +2213,8 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
           });
           return next;
         });
-        if (c === "mods" && version.curseforgeRequiredModIds?.length) {
-          void installCurseForgeDependencies(version.curseforgeRequiredModIds, new Set([cfModId]));
-        }
-      } else if (c === "mods") void autoInstallDependencies(version, matchInfo.projectId);
+      }
+      if (c === "mods") void installDependenciesOf(version, matchInfo.projectId);
       return true;
     } catch (e: any) {
       toast.error(e?.message || t("Error al instalar."));
@@ -2206,45 +2287,14 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
     return handleInstallVersion(c, busyKey, version, { title: cf.title, iconUrl: cf.iconUrl, projectId: curseForgeProjectId(cf.modId) });
   };
 
-  /** Required dependencies of a CurseForge mod that aren't installed yet:
-   *  from Modrinth if the same project (slug) is there, else from CurseForge. */
-  const installCurseForgeDependencies = async (modIds: number[], seen: Set<number>) => {
-    if (!pack) return;
-    const installedCf = new Set([...curseforgeMatches.values()].map((m) => m.modId));
-    for (const id of cfInstalledRef.current) installedCf.add(id);
-    const installedTitles = new Set([...modrinthMatches.values()].map((m) => normTitle(m.title)));
-    const installedModrinth = new Set([...modrinthMatches.values()].map((m) => m.projectId));
-    const pending = modIds.filter((id) => !seen.has(id) && !installedCf.has(id));
-    if (pending.length === 0) return;
-    let projects: Map<number, CurseForgeSearchHit>;
-    try {
-      projects = await curseForgeProjects(pending);
-    } catch {
-      toast.error(t("No se pudieron comprobar las dependencias en CurseForge."));
-      return;
-    }
-    const onModrinth = await slugsOnModrinth([...projects.values()].map((p) => p.slug));
-    for (const dep of projects.values()) {
-      if (seen.has(dep.modId) || installedTitles.has(normTitle(dep.title))) continue;
-      seen.add(dep.modId);
-      const modrinthId = onModrinth.get(dep.slug.toLowerCase());
-      if (modrinthId) {
-        if (installedModrinth.has(modrinthId)) continue;
-        const version = await getLatestVersion(modrinthId, pack.loaderType, pack.minecraftVersion, "mods").catch(() => null);
-        if (version) {
-          await handleInstallVersion("mods", `search:${modrinthId}`, version, { title: dep.title, iconUrl: dep.iconUrl, projectId: modrinthId });
-          continue;
-        }
-      }
-      if (installedCf.has(dep.modId)) continue;
-      await installFromCurseForge("mods", dep, `search:cf:${dep.modId}`);
-    }
-  };
-
   const handleInstallFromSearch = async (hit: SearchHit) => {
     if (!pack) return;
     if (hit.curseforge) {
       await installFromCurseForge(activeCategory, hit.curseforge, `search:${hit.projectId}`);
+      return;
+    }
+    if (hit.alaunchi) {
+      await handleInstallVersion(activeCategory, `search:${hit.projectId}`, libraryBuildAsUpdate(hit.alaunchi.mod, hit.alaunchi.build), hit);
       return;
     }
     const version = await getLatestVersion(hit.projectId, pack.loaderType, pack.minecraftVersion, activeCategory);
@@ -2499,25 +2549,51 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unresolvedIdsByPath]);
 
-  /** The installed file that fulfils a dependency: same project, or the same slug on the other site. */
+  // The mod ids each jar declares itself (fabric.mod.json, mods.toml…), from main (cached
+  // there): a dependency is also fulfilled by a jar neither site recognises, or whose
+  // project has another slug, as long as it declares the dependency's id.
+  const [jarIdsByPath, setJarIdsByPath] = useState<Record<string, string[]>>({});
+  useEffect(() => {
+    if (!id || !pack?.installed) return;
+    let cancelled = false;
+    getModJarIds(id).then((found) => {
+      if (!cancelled) setJarIdsByPath(found);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, pack?.installed, modPaths]);
+  const installedByJarId = useMemo(() => {
+    const listed = new Set(modPaths);
+    const out = new Map<string, string>();
+    for (const [diskPath, ids] of Object.entries(jarIdsByPath)) {
+      const path = diskPath.endsWith(DISABLED_SUFFIX) ? diskPath.slice(0, -DISABLED_SUFFIX.length) : diskPath;
+      if (!listed.has(path)) continue;
+      for (const jarId of ids) if (!out.has(normName(jarId))) out.set(normName(jarId), path);
+    }
+    return out;
+  }, [jarIdsByPath, modPaths]);
+
+  /** The installed file that fulfils a dependency: same project, the same slug on the other
+   *  site, or a jar that declares that mod id. */
   const installedPathFor = useCallback(
     (pid: string) => {
       const direct = installedModByProject.get(pid);
       if (direct) return direct;
       const slug = depProjectInfo[pid]?.slug?.toLowerCase();
       if (!slug) return undefined;
-      const same = installedBySlug.get(slug);
+      const same = installedBySlug.get(slug) ?? installedByJarId.get(normName(slug));
       if (same) return same;
       // A port that replaces the original under another id (NeoOrigins for Origins on NeoForge).
       for (const sub of DEP_SUBSTITUTES[slug] ?? []) {
-        const bySlug = installedBySlug.get(sub);
+        const bySlug = installedBySlug.get(sub) ?? installedByJarId.get(normName(sub));
         if (bySlug) return bySlug;
         const byFile = modPaths.find((p) => fileName(p).toLowerCase().replace(/_/g, "-").startsWith(`${sub}-`));
         if (byFile) return byFile;
       }
       return undefined;
     },
-    [installedModByProject, installedBySlug, depProjectInfo, modPaths]
+    [installedModByProject, installedBySlug, installedByJarId, depProjectInfo, modPaths]
   );
 
   // Required dependencies that no installed mod provides, per mod. Can't see a dependency shipped
@@ -3904,7 +3980,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                     )}
                     {isLibraryProjectId(selectedMatch.projectId) ? (
                       <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                        <Library className="h-3.5 w-3.5 text-accent" /> {t("Biblioteca de mods del grupo")}
+                        <SourceLogo source="alaunchi" className="h-3.5 w-3.5" /> {t("Mod de ALaunchi")}
                       </div>
                     ) : null}
                     {/* Downloads and tags live in the left card (modInfo), or above the tabs when there's no room. */}
@@ -4649,18 +4725,6 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                             {schematicOnlineMode ? t("Ver instalados") : t("Buscar online")}
                           </Button>
                         )}
-                        {!emotesOpen && !schematicsOpen && !otherSectionOpen && !contentLocked && effectiveCategory === "mods" && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setLibraryOpen(true)}
-                            title={t("Biblioteca de mods del grupo")}
-                            className="gap-1.5 font-semibold"
-                          >
-                            <Library className="h-3.5 w-3.5" />
-                            {t("Biblioteca")}
-                          </Button>
-                        )}
                       </div>
                     )}
                     </motion.div>
@@ -4677,7 +4741,7 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                         exit={{ opacity: 0, height: 0, marginTop: -12 }}
                         transition={{ duration: 0.2, ease: "easeOut" }}
                         // -5px out (on the clipping box, so hover backgrounds at the ends aren't cut):
-                        // keeps "Nombre" under "Mods" and "Actualizar todo" under "Biblioteca".
+                        // keeps "Nombre" under "Mods" and "Actualizar todo" under the last button.
                         className="overflow-hidden -mx-[5px]"
                       >
                       <div
@@ -4767,7 +4831,28 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
 
                 {searchMode &&
                   (() => {
-                    const results = searchQuery.trim() ? searchResults : popularResults;
+                    const siteResults = searchQuery.trim() ? searchResults : popularResults;
+                    // ALaunchi's mods first: only mods, and only without a genre filter (they have no categories).
+                    const q = searchQuery.trim().toLowerCase();
+                    const alaunchiResults: SearchHit[] =
+                      effectiveCategory !== "mods" || genreFilter || !pack
+                        ? []
+                        : libraryMods.flatMap((mod) => {
+                            const build = compatibleBuild(mod, pack.minecraftVersion, pack.loaderType);
+                            if (!build) return [];
+                            if (q && !mod.name.toLowerCase().includes(q) && !mod.description.toLowerCase().includes(q)) return [];
+                            if (pack.antiXray && /xray/i.test(mod.name)) return [];
+                            return [{
+                              projectId: libraryProjectId(mod.id),
+                              title: mod.name,
+                              description: mod.description,
+                              iconUrl: mod.icon || null,
+                              downloads: 0,
+                              follows: 0,
+                              alaunchi: { mod, build },
+                            }];
+                          });
+                    const results = alaunchiResults.length ? [...alaunchiResults, ...siteResults] : siteResults;
                     const CategoryIcon = CATEGORY_META[effectiveCategory].icon;
                     return (
                     <div className="flex flex-col gap-3">
@@ -4831,6 +4916,10 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                                   <div className="min-w-0 flex-1">
                                     <div className="flex items-center gap-2 min-w-0">
                                       <p className="text-gray-100 font-semibold text-lg truncate">{hit.title}</p>
+                                      {/* Where it comes from: results of both sites are mixed, and each keeps its credit. */}
+                                      <span className="shrink-0" title={hit.alaunchi ? t("Mod de ALaunchi") : hit.curseforge ? t("CurseForge") : t("Modrinth")}>
+                                        <SourceLogo source={hit.alaunchi ? "alaunchi" : hit.curseforge ? "curseforge" : "modrinth"} className="h-3.5 w-3.5" />
+                                      </span>
                                     </div>
                                     <p className="text-muted-foreground text-sm">{hit.description}</p>
                                   </div>
@@ -4966,6 +5055,9 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                           {schematics.map((sch) => (
                             <SchematicRow
                               key={sch.path}
+                              modpackId={pack?.id ?? id ?? ""}
+                              mcVersion={pack?.minecraftVersion}
+                              resources={schematicResources}
                               file={sch}
                               busy={busyPaths.has(sch.path)}
                               onOpen={() => setSelectedSchematic(sch)}
@@ -5264,42 +5356,6 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
       <ShareInstanceDialog instance={sharingInstance ? pack : null} onOpenChange={(o) => !o && setSharingInstance(false)} />
       <DuplicateInstanceDialog instance={duplicatingInstance ? pack : null} onOpenChange={(o) => !o && setDuplicatingInstance(false)} />
 
-      {pack.installed && (
-        <ModLibraryDialog
-          open={libraryOpen}
-          onOpenChange={setLibraryOpen}
-          pack={pack}
-          installedMods={[
-            ...(content?.mods ?? []).map((f) => ({ path: f.path, sha1: f.sha1, mandatory: f.required !== false })),
-            ...optionalContent.mods.map((f) => ({ path: f.path, sha1: f.sha1, mandatory: false })),
-          ]}
-          onInstall={async (mod, build, replacePath) => {
-            const newPath = `mods/${build.fileName}`;
-            if (replacePath) await updateInstanceFile(pack.id, diskPath(replacePath), newPath, build.downloadUrl, build.sha1);
-            else await downloadInstanceFile(pack.id, newPath, build.downloadUrl, build.sha1);
-            forgetDisabled(replacePath);
-            const file = { path: newPath, size: build.size, sha1: build.sha1 };
-            setOptionalContent((prev) => ({
-              ...prev,
-              mods: [...prev.mods.filter((f) => f.path !== file.path && f.path !== replacePath), file],
-            }));
-            // Identified straight away: icon, name and its detail page like any Modrinth mod.
-            setModrinthMatches((prev) => {
-              const next = new Map(prev);
-              if (replacePath) next.delete(replacePath);
-              next.set(newPath, libraryMatch(mod, build));
-              return next;
-            });
-            if (replacePath) {
-              setUpdates((prev) => {
-                const next = new Map(prev);
-                next.delete(replacePath);
-                return next;
-              });
-            }
-          }}
-        />
-      )}
 
       <AlertDialog open={!!depDeleteConfirm} onOpenChange={(open) => !open && setDepDeleteConfirm(null)}>
         <AlertDialogContent>
@@ -5475,10 +5531,10 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                 <AlertTriangle className="h-7 w-7 text-amber-400" />
                 <p className="max-w-sm text-sm text-gray-200">{schematicResourcesError}</p>
               </div>
-            ) : schematicResources && selectedSchematicStructure ? (
+            ) : schematicViewerResources && selectedSchematicStructure ? (
               <SchematicViewer3D
                 structure={selectedSchematicStructure}
-                resources={schematicResources}
+                resources={schematicViewerResources}
                 width={560}
                 height={420}
                 className="cursor-grab active:cursor-grabbing"
@@ -5493,6 +5549,8 @@ export function ModpackManager({ embeddedId, slots }: { embeddedId?: string; slo
                       : schematicProgress?.stage === "extracting"
                       ? `Extrayendo modelos y texturas… ${schematicProgress.progress}%`
                       : t("Preparando modelos y texturas…")
+                    : selectedSchematicStructure
+                    ? t("Cargando bloques de mods…")
                     : t("Cargando esquema…")}
                 </span>
               </div>

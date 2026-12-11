@@ -3,6 +3,7 @@ import { Hint } from "@/components/hint";
 import { CuriositiesCard } from "@/components/curiosities-card";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useLocation } from "wouter";
+import { useSideNavOn } from "@/lib/side-nav";
 import { AnimatePresence, motion } from "framer-motion";
 import { useDismissOnOutsideClick } from "@/hooks/use-dismiss-on-outside-click";
 import { Box, ChevronDown, Compass, Plus, SlidersHorizontal } from "lucide-react";
@@ -58,6 +59,7 @@ function compareMcVersionsDesc(a: string, b: string): number {
 }
 
 export default function Hub() {
+  const sideNavOnForAccount = useSideNavOn();
   const [curseForgeOpen, setCurseForgeOpen] = useState(false);
   const { isAuthenticated, username, uuid } = useAuth();
   const [, setLocation] = useLocation();
@@ -77,6 +79,7 @@ export default function Hub() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   const [view, setView] = useState<HubView>({ kind: "all" });
+  const sideNavSlotOn = useSideNavOn();
   const [search, setSearch] = useState("");
   // Toolbar: sort and layout are remembered; the filters start clear every time.
   const [sort, setSort] = useState<HubSort>(() => {
@@ -325,7 +328,9 @@ export default function Hub() {
             {/* Importar, Explorar and Nueva instancia; search, filters and tile size are in the toolbar below. */}
             <div className="flex flex-col items-end gap-1 shrink-0">
               <div className="flex items-center gap-3">
-                {/* Explorar: Modrinth content and creators (pages/explore.tsx). */}
+                {/* Explorar: Modrinth content and creators (pages/explore.tsx).
+                    With the sidebar on it's there instead. */}
+                {!sideNavSlotOn && (
                 <Button
                   variant="outline"
                   className="h-11 px-5 gap-2.5 text-sm font-semibold [&_svg]:size-5 border-white/10"
@@ -333,6 +338,7 @@ export default function Hub() {
                 >
                   <Compass className="h-5 w-5" /> {t("Explorar")}
                 </Button>
+                )}
                 {/* The page's only colored button. Split: the name creates an
                     instance, the arrow on its right opens the other ways in
                     (importar de CurseForge). */}
@@ -453,8 +459,10 @@ export default function Hub() {
             transform keeps `fixed` descendants relative to the footer, as the blur did. */}
         <div aria-hidden className="absolute inset-0 -z-10 bg-gray-500/10 backdrop-blur-xl" />
         <div className="flex items-center gap-1">
-          <AccountMenuButton uuid={uuid} username={username} />
-          {uuid && (
+          {/* With the sidebar on, your account button lives at its bottom (lib/side-nav.ts). */}
+          {!sideNavOnForAccount && <AccountMenuButton uuid={uuid} username={username} />}
+          {/* With the sidebar on, the chat opens from there too. */}
+          {uuid && !sideNavOnForAccount && (
             <div className="relative">
               <ChatButton />
               <ChatWindow myUuid={uuid} myUsername={username ?? ""} defaultMode={{ type: "general" }} />

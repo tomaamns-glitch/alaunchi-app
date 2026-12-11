@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useSideNav } from "@/lib/side-nav";
 import { useLocation } from "wouter";
 import { Users } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
@@ -34,7 +35,8 @@ export default function Friends() {
               }
               onChat={(id) => {
                 openChat(id);
-                setLocation("/hub");
+                // With the sidebar on, the chat opens right here.
+                if (!useSideNav.getState().enabled) setLocation("/hub");
               }}
             />
           </div>

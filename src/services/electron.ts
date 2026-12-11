@@ -192,6 +192,20 @@ export async function curseForgeFingerprints(modpackId: string, paths: string[])
   return eAPI.curseForgeFingerprints({ modpackId, paths });
 }
 
+/** CurseForge fingerprints of objects already in a modpack's release (by sha256), for
+ *  carried-forward publish entries that predate the CurseForge gate. Throws if a
+ *  published object can't be read; `missing` = not in the release at all. */
+export async function curseForgeFingerprintObjects(args: {
+  owner: string;
+  repo: string;
+  tag: string;
+  token: string;
+  hashes: string[];
+}): Promise<{ fingerprints: Record<string, number>; missing: string[] }> {
+  if (!isElectron) throw new Error(t("Publicar solo funciona en la app de escritorio."));
+  return eAPI.curseForgeFingerprintObjects(args);
+}
+
 export async function deleteInstanceFile(modpackId: string, path: string): Promise<void> {
   if (isElectron) await eAPI.deleteInstanceFile({ modpackId, path });
 }
@@ -226,8 +240,42 @@ export async function renameInstanceFile(modpackId: string, path: string, newNam
   }
 }
 
-export async function downloadInstanceFile(modpackId: string, path: string, url: string, sha1?: string): Promise<void> {
-  if (isElectron) await eAPI.downloadInstanceFile({ modpackId, path, url, sha1 });
+/** What a download with `dedupe` found instead of writing the file. */
+export interface InstanceDownloadResult {
+  /** Not written: "same-file" = those exact bytes are already in the folder;
+   *  "same-mod" = a jar there already declares the same mod id (the other site's
+   *  copy, another version…). */
+  skipped?: "same-file" | "same-mod";
+  /** The file that was already there (relative to the instance). */
+  existingPath?: string;
+  modIds?: string[];
+}
+
+/**
+ * Downloads a brand-new file into the instance. With `dedupe` (for content: mods,
+ * shaders, resource packs) main drops it when the folder already has it — same bytes
+ * under any name, or for mods a jar declaring the same mod id — and says so.
+ */
+export async function downloadInstanceFile(
+  modpackId: string,
+  path: string,
+  url: string,
+  sha1?: string,
+  opts: { dedupe?: boolean } = {}
+): Promise<InstanceDownloadResult> {
+  if (!isElectron) return {};
+  const r = await eAPI.downloadInstanceFile({ modpackId, path, url, sha1, dedupe: !!opts.dedupe });
+  return r?.skipped ? { skipped: r.skipped, existingPath: r.existingPath, modIds: r.modIds } : {};
+}
+
+/** Top-level mod ids every jar of an instance declares (on or off), by its path on disk. */
+export async function getModJarIds(modpackId: string): Promise<Record<string, string[]>> {
+  if (!isElectron) return {};
+  try {
+    return (await eAPI.getModJarIds({ modpackId })) ?? {};
+  } catch {
+    return {};
+  }
 }
 
 /** Adds a server to an instance's Multijugador list (its servers.dat).
@@ -258,6 +306,13 @@ export async function readInstanceFile(modpackId: string, path: string): Promise
   if (!isElectron) throw new Error(t("Solo disponible en la app de escritorio."));
   const { base64 } = await eAPI.readInstanceFile({ modpackId, path });
   return base64;
+}
+
+/** Downloads a mod/shader/resource pack from an allowed CDN (Modrinth, CurseForge,
+ *  Firebase Storage) through the main process — CurseForge's CDN has no CORS. */
+export async function fetchContentBytes(url: string, sha1?: string | null): Promise<Uint8Array> {
+  if (!isElectron) throw new Error(t("Solo disponible en la app de escritorio."));
+  return eAPI.fetchContentBytes({ url, sha1: sha1 || undefined });
 }
 
 /** Opens an installed instance's folder in the OS file explorer. */
@@ -457,6 +512,14 @@ export interface SchematicAssetsBundle {
 export async function getSchematicAssets(mcVersion: string): Promise<SchematicAssetsBundle> {
   if (!isElectron) return { blockstates: {}, models: {}, textures: {} };
   return eAPI.getSchematicAssets({ mcVersion });
+}
+
+/** Blockstates/models/textures of modded blocks (ids "ns:name"), read from the
+ *  jars in the instance's mods/ folder. Same shape as the vanilla bundle; empty
+ *  for blocks no installed mod provides. */
+export async function getSchematicModAssets(modpackId: string, blocks: string[]): Promise<SchematicAssetsBundle> {
+  if (!isElectron || blocks.length === 0) return { blockstates: {}, models: {}, textures: {} };
+  return eAPI.getSchematicModAssets({ modpackId, blocks });
 }
 
 export interface SchematicAssetsProgress {
@@ -840,6 +903,54 @@ export async function changeModrinthModpackVersion(args: {
 }): Promise<Record<string, any>> {
   if (!isElectron) throw new Error(t("Solo disponible en la app de escritorio."));
   return eAPI.changeModrinthModpackVersion(args);
+}
+
+/** A CurseForge modpack zip, downloaded and read (step 1 of its install; see
+ *  services/curseforge-modpack.ts). `token` names it for the next steps. */
+export interface CurseForgeModpackManifest {
+  token: string;
+  name: string | null;
+  version: string | null;
+  minecraftVersion: string;
+  loaderType: "forge" | "neoforge" | "fabric" | "vanilla";
+  loaderVersion?: string;
+  files: Array<{ projectID: number; fileID: number; required: boolean }>;
+}
+
+export async function readCurseForgeModpack(args: { url: string; sha1: string | null; fileId: number }): Promise<CurseForgeModpackManifest> {
+  if (!isElectron) throw new Error(t("Solo disponible en la app de escritorio."));
+  return eAPI.readCurseForgeModpack(args);
+}
+
+/** fileIds of a prepared modpack found on disk (Descargas, or picked when `pick`), sha1-checked. */
+export async function locateCurseForgeFiles(args: {
+  token: string;
+  files: Array<{ fileId: number; fileName: string; sha1: string }>;
+  pick?: boolean;
+}): Promise<number[]> {
+  if (!isElectron) return [];
+  return eAPI.locateCurseForgeFiles(args);
+}
+
+export async function discardCurseForgeModpack(token: string): Promise<void> {
+  if (isElectron) await eAPI.discardCurseForgeModpack({ token });
+}
+
+export async function installCurseForgeModpack(args: {
+  token: string;
+  name: string;
+  iconDataUrl?: string;
+  bannerDataUrl?: string | null;
+  modId: number;
+  fileId: number;
+  versionName: string;
+  files: Array<{ path: string; url: string; sha1: string | null }>;
+  localFiles: Array<{ fileId: number; path: string; sha1: string }>;
+}): Promise<{ id: string; name: string }> {
+  if (!isElectron) throw new Error(t("Solo disponible en la app de escritorio."));
+  const meta = await eAPI.installCurseForgeModpack(args);
+  prepareInstanceInBackground(meta);
+  return meta;
 }
 
 export function onModrinthInstallProgress(callback: (p: ModrinthInstallProgress) => void): () => void {

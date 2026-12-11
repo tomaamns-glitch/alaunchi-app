@@ -1,6 +1,7 @@
 import { Hint } from "@/components/hint";
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
+import { useSideNavOn } from "@/lib/side-nav";
 import { useAuth } from "@/hooks/use-auth";
 import { useModpacks } from "@/hooks/use-modpacks";
 import { Button } from "@/components/ui/button";
@@ -17,7 +18,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { toast, notify } from "@/lib/toast";
-import { ChevronRight, Flag, Library, Package, Plus, Server, Trash, Loader2 } from "lucide-react";
+import { ChevronRight, Flag, Package, Plus, Server, Trash, Loader2 } from "lucide-react";
+import { ALaunchiLogo } from "@/components/source-logos";
 import { isModLibraryOwner } from "@/services/mod-library";
 import { isModerator } from "@/lib/moderation";
 import { createModpack, deleteModpack, type NewModpackData } from "@/services/github";
@@ -44,6 +46,7 @@ export default function Admin() {
   const { isAuthenticated, uuid, username, email } = useAuth();
   const isAdmin = useIsAdmin();
   const [, setLocation] = useLocation();
+  const sideNavOn = useSideNavOn();
   const { modpacks, loadModpacks } = useModpacks();
 
   const [showNewDialog, setShowNewDialog] = useState(false);
@@ -127,15 +130,18 @@ export default function Admin() {
                   {tn(modpacks.length, "{n} instancia online en tu repositorio", "{n} instancias online en tu repositorio")}
                 </p>
               </div>
-              <Button variant="outline" className="shrink-0" onClick={() => setLocation("/servers")}>
-                <Server className="mr-2 h-4 w-4" /> {t("Servers")}
-              </Button>
-              {isModLibraryOwner(uuid) && (
-                <Button variant="outline" className="shrink-0" onClick={() => setLocation("/admin/library")}>
-                  <Library className="mr-2 h-4 w-4" /> {t("Biblioteca de mods")}
+              {/* Servers, Mods de ALaunchi and Reportes are in the sidebar when it's on (lib/side-nav.ts). */}
+              {!sideNavOn && (
+                <Button variant="outline" className="shrink-0" onClick={() => setLocation("/servers")}>
+                  <Server className="mr-2 h-4 w-4" /> {t("Servers")}
                 </Button>
               )}
-              {isModerator(uuid) && (
+              {!sideNavOn && isModLibraryOwner(uuid) && (
+                <Button variant="outline" className="shrink-0" onClick={() => setLocation("/admin/library")}>
+                  <ALaunchiLogo className="mr-2 h-4 w-4" /> {t("Mods de ALaunchi")}
+                </Button>
+              )}
+              {!sideNavOn && isModerator(uuid) && (
                 <Button variant="outline" className="shrink-0" onClick={() => setLocation("/admin/reports")}>
                   <Flag className="mr-2 h-4 w-4" /> {t("Reportes")}
                 </Button>

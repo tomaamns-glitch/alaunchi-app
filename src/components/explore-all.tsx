@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownWideNarrow, Download, Gamepad2, Layers, Loader2, Tag } from "lucide-react";
 import { categoryIcon, mergeSiteCategories, type MergedCategory } from "@/lib/content-categories";
 import { LoaderIcon } from "@/components/loader-icon";
+import { CurseForgeQuickInstall, ModrinthQuickInstall, TYPE_FOLDER } from "@/components/explore-install";
 import { Button } from "@/components/ui/button";
 import { ProjectIcon } from "@/components/admin-modrinth-browser";
 import {
@@ -21,6 +22,8 @@ import { exploreCategories, exploreGameVersions, exploreSearch, formatCount, typ
 import { cfExploreCategories, cfExploreSearch, type CfExploreHit } from "@/services/curseforge-explore";
 import { cn } from "@/lib/utils";
 import { useTranslatedText } from "@/hooks/use-translated-text";
+import { ALaunchiModCard, filterAlaunchiMods, useAlaunchiMods } from "@/components/explore-alaunchi";
+import { ALaunchiLogo } from "@/components/source-logos";
 
 import { localeTag, t, tr } from "@/i18n";
 /**
@@ -29,6 +32,8 @@ import { localeTag, t, tr } from "@/i18n";
  * interleaves them (by downloads when that's the sort); a project published on
  * both under the same slug shows once, from Modrinth, marked as on both.
  * If CurseForge fails (no session…), Modrinth's results still show.
+ * In Mods, ALaunchi's own mods (few, already in memory) go first, filtered by
+ * the same search, version and loader; a category filter leaves them out.
  */
 
 export type AllTab = ExploreType | "home";
@@ -98,12 +103,14 @@ export function AllSearchView({
   query,
   onOpenModrinth,
   onOpenCurseForge,
+  onOpenALaunchi,
 }: {
   tab: ExploreType;
   onTab: (t: AllTab) => void;
   query: string;
-  onOpenModrinth: (hit: ExploreHit) => void;
-  onOpenCurseForge: (hit: CfExploreHit) => void;
+  onOpenModrinth: (hit: ExploreHit, autoInstall?: boolean) => void;
+  onOpenCurseForge: (hit: CfExploreHit, autoInstall?: boolean) => void;
+  onOpenALaunchi: (modId: string) => void;
 }) {
   const [sort, setSort] = useState<AllSort>("downloads");
   const [view, setView] = useExploreView();
@@ -198,7 +205,20 @@ export function AllSearchView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, query, sort, gameVersion, loader, category]);
 
-  const total = (mrState?.total ?? 0) + (cfState?.total ?? 0);
+  const alaunchiMods = useAlaunchiMods(true);
+  const alaunchiHits = useMemo(
+    () =>
+      tab !== "mod" || category !== "any"
+        ? []
+        : filterAlaunchiMods(alaunchiMods ?? [], {
+            query,
+            gameVersion: gameVersion === "any" ? null : gameVersion,
+            loader: loader === "any" ? null : loader,
+          }),
+    [alaunchiMods, tab, category, query, gameVersion, loader]
+  );
+
+  const total = (mrState?.total ?? 0) + (cfState?.total ?? 0) + alaunchiHits.length;
   const more = (!!mrState && mrState.offset < mrState.total) || (!!cfState && cfState.offset < cfState.total);
 
   return (
@@ -233,16 +253,15 @@ export function AllSearchView({
               onChange={setCategory}
               options={[{ id: "any", label: t("Todas las categorías") }, ...categories.map((c) => ({ id: c.key, label: c.label }))]}
               optionIcon={(id) => {
-                const c = categories.find((x) => x.key === id);
                 const Icon = categoryIcon(id);
-                return (
-                  <span className="flex items-center gap-1">
-                    <Icon className="h-3.5 w-3.5 text-accent" />
-                    {/* Which site has it, when only one does. */}
-                    {c && c.modrinth === null && <CurseForgeBrandLogo className="h-2.5 w-2.5" />}
-                    {c && c.curseForgeId === null && <ModrinthLogo className="h-2.5 w-2.5" />}
-                  </span>
-                );
+                return <Icon className="h-3.5 w-3.5 text-accent" />;
+              }}
+              // Which site has it, when only one does.
+              optionSuffix={(id) => {
+                const c = categories.find((x) => x.key === id);
+                if (c?.modrinth === null) return <CurseForgeBrandLogo className="h-2.5 w-2.5" />;
+                if (c?.curseForgeId === null) return <ModrinthLogo className="h-2.5 w-2.5" />;
+                return null;
               }}
             />
           )}
@@ -269,6 +288,11 @@ export function AllSearchView({
                   <CurseForgeBrandLogo className="h-3 w-3" /> {formatCount(cfState.total)}
                 </span>
               )}
+              {alaunchiHits.length > 0 && (
+                <span className="flex items-center gap-1 tabular-nums">
+                  <ALaunchiLogo className="h-3 w-3" /> {alaunchiHits.length}
+                </span>
+              )}
               <span className="h-3.5 w-px bg-white/15" aria-hidden />
             </ResultCount>
             )}
@@ -281,17 +305,25 @@ export function AllSearchView({
 
       {error ? (
         <p className="p-8 text-center text-sm text-red-400">{error}</p>
-      ) : hits.length === 0 && loading ? (
+      ) : hits.length === 0 && alaunchiHits.length === 0 && loading ? (
         <div className="flex items-center justify-center py-20 text-muted-foreground">
           <Loader2 className="h-5 w-5 animate-spin mr-2" /> {t("Buscando en Modrinth y CurseForge…")}
         </div>
-      ) : hits.length === 0 ? (
+      ) : hits.length === 0 && alaunchiHits.length === 0 ? (
         <p className="p-8 text-center text-sm text-muted-foreground">{t("Nada coincide con esa búsqueda.")}</p>
       ) : (
         <div className="p-4">
           <ResultsLayout view={view}>
+            {alaunchiHits.map((mod) => (
+              <ALaunchiModCard key={`lib:${mod.id}`} mod={mod} onOpen={() => onOpenALaunchi(mod.id)} />
+            ))}
             {hits.map((h) => (
-              <AllHitCard key={h.key} item={h} onOpen={() => (h.source === "modrinth" ? onOpenModrinth(h.hit) : onOpenCurseForge(h.hit))} />
+              <AllHitCard
+                key={h.key}
+                item={h}
+                onOpen={() => (h.source === "modrinth" ? onOpenModrinth(h.hit) : onOpenCurseForge(h.hit))}
+                onInstallModpack={() => (h.source === "modrinth" ? onOpenModrinth(h.hit, true) : onOpenCurseForge(h.hit, true))}
+              />
             ))}
           </ResultsLayout>
           {more && (
@@ -307,15 +339,20 @@ export function AllSearchView({
   );
 }
 
-function AllHitCard({ item, onOpen }: { item: AllHit; onOpen: () => void }) {
+function AllHitCard({ item, onOpen, onInstallModpack }: { item: AllHit; onOpen: () => void; onInstallModpack: () => void }) {
   const h = item.hit;
   const isMr = item.source === "modrinth";
   const description = useTranslatedText(h.description);
   const [view] = useExploreView();
+  const [install, setInstall] = useState<"loading" | "open" | null>(null);
+  const isModpack = h.projectType === "modpack";
   return (
+    <>
     <ExploreCard
       view={view}
       onOpen={onOpen}
+      onInstall={isModpack ? onInstallModpack : TYPE_FOLDER[h.projectType] ? () => setInstall(isMr ? "open" : "loading") : undefined}
+      installBusy={install === "loading"}
       iconUrl={h.iconUrl}
       title={h.title}
       description={description}
@@ -330,5 +367,12 @@ function AllHitCard({ item, onOpen }: { item: AllHit; onOpen: () => void }) {
         </span>
       }
     />
+    {install &&
+      (item.source === "modrinth" ? (
+        <ModrinthQuickInstall hit={item.hit} onClose={() => setInstall(null)} />
+      ) : (
+        <CurseForgeQuickInstall hit={item.hit} onReady={() => setInstall("open")} onClose={() => setInstall(null)} />
+      ))}
+    </>
   );
 }

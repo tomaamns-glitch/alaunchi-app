@@ -1,6 +1,7 @@
 import { ChristmasLights } from "@/components/christmas-decorations";
 import { useEffect, useState } from "react";
 import { useParams } from "wouter";
+import { useSideNavOn } from "@/lib/side-nav";
 import { AlertTriangle, ArrowUpCircle, Loader2, Sparkles, Users } from "lucide-react";
 import { findPackSource, useCarouselModpacks, useModpacks } from "@/hooks/use-modpacks";
 import { fetchSnapshot, type SnapshotManifest } from "@/services/github";
@@ -19,7 +20,7 @@ import { ChatButton } from "@/components/chat-button";
 import { ChatWindow } from "@/components/chat-window";
 import { useAuth } from "@/hooks/use-auth";
 import { useHeaderOverlay } from "@/hooks/use-chat-heads";
-import type { ChatMode } from "@/lib/instance-context";
+import { usePublishChatMode, type ChatMode } from "@/lib/instance-context";
 import { FooterPanelButton } from "@/components/footer-panel-button";
 import { useOnlinePanels, useWideLayout } from "@/lib/online-panels";
 
@@ -47,6 +48,7 @@ function easedFade(direction: "right" | "top", peak: number, span: number): stri
 const BANNER_SHADE = [easedFade("right", 0.9, 60), easedFade("top", 0.45, 70)].join(", ");
 
 export default function OnlineInstance() {
+  const sideNavOnForAccount = useSideNavOn();
   const { id } = useParams<{ id: string }>();
   const modpacks = useCarouselModpacks();
   const catalogLoaded = useModpacks((s) => s.loaded);
@@ -88,6 +90,10 @@ export default function OnlineInstance() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pack?.id, pack?.version, pack?.repoUrl]);
+
+  // The sidebar's chat (lib/side-nav.ts) follows this page's instance too —
+  // same context as the footer's below (past instances → general).
+  usePublishChatMode(pack && !pack.outOfNetwork ? { type: "carousel", pack } : { type: "general" });
 
   if (!pack && !catalogLoaded) {
     return (
@@ -264,8 +270,10 @@ export default function OnlineInstance() {
             transform keeps `fixed` descendants relative to the footer, as the blur did. */}
         <div aria-hidden className="absolute inset-0 -z-10 bg-gray-500/10 backdrop-blur-xl" />
         <div className="flex items-center gap-1">
-          <AccountMenuButton uuid={uuid} username={username} />
-          {uuid && (
+          {/* With the sidebar on, your account button lives at its bottom (lib/side-nav.ts). */}
+          {!sideNavOnForAccount && <AccountMenuButton uuid={uuid} username={username} />}
+          {/* With the sidebar on, the chat opens from there too. */}
+          {uuid && !sideNavOnForAccount && (
             <div className="relative">
               <ChatButton />
               <ChatWindow myUuid={uuid} myUsername={username ?? ""} defaultMode={viewContext} />

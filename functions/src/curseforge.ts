@@ -48,6 +48,36 @@ function throttle(uid: string) {
   }
 }
 
+// Short in-memory cache per instance: Explorar repeats the same searches
+// (one per chosen category, every page revisit) and CurseForge's answers barely
+// change in minutes. Lists that almost never change live longer.
+const CACHE_TTL_MS = 5 * 60_000;
+const LONG_TTL_MS = 6 * 60 * 60_000;
+const LONG_TTL_OPS = new Set(["categories", "minecraftVersions", "modloaders", "modloader"]);
+// Never cached: the fingerprint lookup feeds the distribution gate, and a
+// download URL is only asked for right before downloading.
+const UNCACHED_OPS = new Set(["fingerprints", "downloadUrl"]);
+const CACHE_MAX_ENTRIES = 500;
+const CACHE_MAX_BYTES = 512 * 1024;
+const cache = new Map<string, { at: number; ttl: number; value: unknown }>();
+
+function cacheGet(key: string): unknown | undefined {
+  const hit = cache.get(key);
+  if (!hit) return undefined;
+  if (Date.now() - hit.at > hit.ttl) {
+    cache.delete(key);
+    return undefined;
+  }
+  return hit.value;
+}
+
+function cacheSet(key: string, ttl: number, value: unknown, bytes: number) {
+  if (bytes > CACHE_MAX_BYTES) return;
+  cache.delete(key);
+  cache.set(key, { at: Date.now(), ttl, value });
+  if (cache.size > CACHE_MAX_ENTRIES) cache.delete(cache.keys().next().value!);
+}
+
 // ── validation helpers ──────────────────────────────────────────────────────
 
 function int(v: unknown, name: string, { min = 0, max = 2 ** 31 - 1, optional = false } = {}): number | undefined {
@@ -122,6 +152,7 @@ const OPS: Record<string, (p: Record<string, unknown>) => Request> = {
 
   mod: (p) => ({ method: "GET", path: `/v1/mods/${int(p.modId, "modId")}` }),
 
+  // allowModDistribution comes from here: the gate relies on it, so "mods" is cached briefly too (5 min).
   mods: (p) => ({ method: "POST", path: "/v1/mods", body: { modIds: intList(p.modIds, "modIds", 100), filterPcOnly: true } }),
 
   description: (p) => ({ method: "GET", path: `/v1/mods/${int(p.modId, "modId")}/description` }),
@@ -168,7 +199,8 @@ const OPS: Record<string, (p: Record<string, unknown>) => Request> = {
 };
 
 export const curseforge = onCall(
-  { memory: "256MiB", timeoutSeconds: 30, invoker: "public", secrets: [CURSEFORGE_API_KEY] },
+  // maxInstances caps what the per-instance throttle can't (and the bill).
+  { memory: "256MiB", timeoutSeconds: 30, maxInstances: 10, invoker: "public", secrets: [CURSEFORGE_API_KEY] },
   async (req) => {
     const uid = req.auth?.uid;
     if (!uid) throw new HttpsError("unauthenticated", "Inicia sesión en ALaunchi para usar CurseForge.");
@@ -176,8 +208,13 @@ export const curseforge = onCall(
     const build = typeof op === "string" && Object.prototype.hasOwnProperty.call(OPS, op) ? OPS[op] : null;
     if (!build) throw new HttpsError("invalid-argument", "Operación de CurseForge desconocida.");
     const p = params && typeof params === "object" && !Array.isArray(params) ? (params as Record<string, unknown>) : {};
-    throttle(uid);
     const r = build(p);
+    const cacheKey = UNCACHED_OPS.has(op as string) ? null : `${r.method} ${r.path} ${r.body ? JSON.stringify(r.body) : ""}`;
+    if (cacheKey) {
+      const hit = cacheGet(cacheKey);
+      if (hit !== undefined) return hit;
+    }
+    throttle(uid);
 
     let res: Response;
     try {
@@ -209,6 +246,14 @@ export const curseforge = onCall(
       throw new HttpsError("unavailable", `CurseForge respondió ${res.status}.`);
     }
     // /description returns { data: "<html>" }, the rest { data, pagination? }.
-    return await res.json();
+    const text = await res.text();
+    let json: unknown;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      throw new HttpsError("unavailable", "CurseForge devolvió una respuesta no válida.");
+    }
+    if (cacheKey) cacheSet(cacheKey, LONG_TTL_OPS.has(op as string) ? LONG_TTL_MS : CACHE_TTL_MS, json, text.length);
+    return json;
   }
 );

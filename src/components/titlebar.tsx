@@ -10,6 +10,7 @@ import { getLastViewPath } from "@/lib/last-view";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useCarouselModpacks, useModpacks } from "@/hooks/use-modpacks";
 import { useAuth } from "@/hooks/use-auth";
+import { useSideNav } from "@/lib/side-nav";
 import { ONLINE_DRAWER_AVAILABLE, useOnlineViewMode } from "@/lib/online-view-mode";
 
 import { t } from "@/i18n";
@@ -107,6 +108,9 @@ export function Titlebar() {
   // something to show — otherwise that spot is just the app's logo. Dev
   // builds always show it, so the empty online view stays reachable.
   const hasCarousel = useCarouselModpacks().length > 0 || import.meta.env.DEV;
+  // With the sidebar on (lib/side-nav.ts) Inicio and Mis instancias are in it:
+  // the left button is only "Volver", and on those two pages just the logo.
+  const sideNavOn = useSideNav((s) => s.enabled) && isAuthenticated;
 
   useEffect(() => {
     if (!isElectron) return;
@@ -134,7 +138,7 @@ export function Titlebar() {
         {/* December: a string of lights along the bottom edge (lib/christmas.ts). */}
         <ChristmasLights />
         <div className="flex items-center gap-1 px-2">
-          {onHub && !hasCarousel ? (
+          {(onHub && !hasCarousel) || (sideNavOn && !showBack) || (sideNavOn && onHub) ? (
             <div className="h-7 w-7 flex items-center justify-center" data-tour="titlebar-carousel">
               <img src="./logo.png" alt={t("ALaunchi")} className="h-5 w-5 object-contain" draggable={false} />
             </div>
@@ -167,7 +171,7 @@ export function Titlebar() {
           <AppUpdateBanner />
           {/* ADMIN: only for creators (GitHub repo + tokens verified in Ajustes), on
               every view. Servers lives inside the admin panel. */}
-          {isAdmin && (
+          {isAdmin && !sideNavOn && (
             <>
               <button
                 onClick={() => setLocation("/admin")}

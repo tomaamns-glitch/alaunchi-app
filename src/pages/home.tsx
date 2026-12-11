@@ -3,6 +3,7 @@ import { CuriositiesCard } from "@/components/curiosities-card";
 import { useAuth } from "@/hooks/use-auth";
 import { useModpacks } from "@/hooks/use-modpacks";
 import { useLocation } from "wouter";
+import { useSideNavOn } from "@/lib/side-nav";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -47,7 +48,7 @@ import { ChangelogSidePanel } from "@/components/changelog-side-panel";
 import { ActivityButton } from "@/components/activity-button";
 import { ChatWindow } from "@/components/chat-window";
 import { ChatButton } from "@/components/chat-button";
-import type { ChatMode } from "@/lib/instance-context";
+import { usePublishChatMode, type ChatMode } from "@/lib/instance-context";
 import { useChatHeads, useHeaderOverlay } from "@/hooks/use-chat-heads";
 import { findPackSource, requirePackSource, useCarouselModpacks } from "@/hooks/use-modpacks";
 import { reportCaughtError } from "@/services/error-reporter";
@@ -532,6 +533,7 @@ type JavaInstallStage = "idle" | "fetching" | "downloading" | "extracting" | "do
 const NO_PACKS: Modpack[] = [];
 
 export default function Home() {
+  const sideNavOnForAccount = useSideNavOn();
   const { isAuthenticated, username, uuid } = useAuth();
   const [, setLocation] = useLocation();
   const { loadModpacks, loading, error: modpacksError } = useModpacks();
@@ -655,6 +657,8 @@ export default function Home() {
     !drawerView && currentPack && !currentPack.outOfNetwork
       ? { type: "carousel", pack: currentPack }
       : { type: "general" };
+  // The sidebar's chat (lib/side-nav.ts) follows the carousel too.
+  usePublishChatMode(viewContext);
 
   useEffect(() => {
     if (currentPack) localStorage.setItem(CAROUSEL_POSITION_KEY, currentPack.id);
@@ -955,8 +959,10 @@ export default function Home() {
           {/* Always here — the account menu (Skin, Ajustes…) and your chats
               don't need a selected modpack. */}
           <div className="flex items-center gap-1">
-            <AccountMenuButton uuid={uuid} username={username} />
-            {uuid && (
+            {/* With the sidebar on, your account button lives at its bottom (lib/side-nav.ts). */}
+            {!sideNavOnForAccount && <AccountMenuButton uuid={uuid} username={username} />}
+            {/* With the sidebar on, the chat opens from there too. */}
+            {uuid && !sideNavOnForAccount && (
               <div className="relative">
                 <ChatButton />
                 <ChatWindow myUuid={uuid} myUsername={username ?? ""} defaultMode={viewContext} />

@@ -4,6 +4,8 @@ import { fetchSnapshot, type Modpack } from "@/services/github";
 import { findPackSource } from "@/hooks/use-modpacks";
 import { resolveContentConflict } from "@/lib/content-conflict";
 import type { FavoriteEntry } from "@/services/favorites";
+import { installDependenciesOfFile } from "@/lib/mod-dependencies";
+import { t } from "@/i18n";
 
 export type InstallOutcome =
   | { kind: "installed" }
@@ -63,10 +65,14 @@ export async function installFavoriteInto(target: Modpack, favorite: FavoriteEnt
   });
 
   const write = async (existingPath?: string): Promise<InstallOutcome> => {
-    await downloadInstanceFile(target.id, targetPath, update.url, update.sha1);
+    // Replacing another version: that one is the "duplicate", so no dedupe then.
+    const r = await downloadInstanceFile(target.id, targetPath, update.url, update.sha1, { dedupe: !existingPath });
+    if (r.skipped) return { kind: "skipped", reason: t("Ya está instalado (como {file}).", { file: r.existingPath?.split("/").pop() ?? "" }) };
     if (existingPath && existingPath !== targetPath) {
       await deleteInstanceFile(target.id, existingPath).catch(() => {});
     }
+    // Its required dependencies follow in the background (from Modrinth or CurseForge).
+    if (favorite.category === "mods") void installDependenciesOfFile(target, { path: targetPath, sha1: update.sha1 }, { projectId: favorite.projectId, version: update });
     return { kind: "installed" };
   };
 

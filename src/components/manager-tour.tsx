@@ -176,7 +176,7 @@ const PRIVATE_STEPS: TourStep[] = [
     chapter: CH_ADD,
     target: "manager-install",
     title: t("Instalar desde Modrinth"),
-    body: t("Busca mods, shaders o resource packs y se instalan con un clic, con sus dependencias. En los mods tienes además la Biblioteca de mods del grupo."),
+    body: t("Busca mods, shaders o resource packs y se instalan con un clic, con sus dependencias. En los mods salen también los mods de ALaunchi."),
   },
   {
     chapter: CH_ADD,
@@ -218,7 +218,7 @@ const ONLINE_STEPS: TourStep[] = [
     title: t("Contenido opcional"),
     body: (
       <>
-        {tr("Lo opcional es tuyo: puedes {b} cuando quieras, y añadir más con el botón de instalar, la Biblioteca o arrastrando el archivo a esta ventana. Lo que añadas no afecta a los demás.", { b: b(t("desactivarlo, actualizarlo o quitarlo")) })}
+        {tr("Lo opcional es tuyo: puedes {b} cuando quieras, y añadir más con el botón de instalar o arrastrando el archivo a esta ventana. Lo que añadas no afecta a los demás.", { b: b(t("desactivarlo, actualizarlo o quitarlo")) })}
       </>
     ),
     sample: <MandatoryOptionalSample />,

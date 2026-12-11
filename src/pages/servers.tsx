@@ -1,6 +1,7 @@
 import { Hint } from "@/components/hint";
 import { useEffect, useState } from "react";
 import {
+  Activity,
   ArrowUp,
   Download,
   File as FileIcon,
@@ -15,10 +16,13 @@ import {
   Plus,
   RefreshCw,
   Server as ServerIcon,
+  TerminalSquare,
   Trash2,
   Unplug,
   Upload,
+  Users,
 } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
 import {
   connectServer,
@@ -35,6 +39,7 @@ import {
   parentPath,
   readServerTextFile,
   renameServerPath,
+  setServerDathost,
   uploadServerFile,
   writeServerTextFile,
   type ServerEntry,
@@ -43,6 +48,8 @@ import {
 import { NewServerDialog } from "@/components/new-server-dialog";
 import { ServerModsDialog } from "@/components/server-mods-dialog";
 import { ConfigEditorDialog } from "@/components/config-editor-dialog";
+import { DathostLinkDialog, DathostMark, DathostStatusBar, useDathostStatus } from "@/components/dathost-panel";
+import { DathostConsole, DathostPlayers, DathostResources } from "@/components/dathost-tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -117,6 +124,14 @@ function PromptDialog({
   );
 }
 
+type DathostTab = "files" | "console" | "players" | "resources";
+const DATHOST_TABS: { id: DathostTab; label: string; icon: typeof FolderOpen }[] = [
+  { id: "files", label: "Archivos", icon: FolderOpen },
+  { id: "console", label: "Consola", icon: TerminalSquare },
+  { id: "players", label: "Jugadores", icon: Users },
+  { id: "resources", label: "Recursos", icon: Activity },
+];
+
 export default function Servers() {
   const [servers, setServers] = useState<ServerEntry[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -137,10 +152,23 @@ export default function Servers() {
   const [editingFileSaving, setEditingFileSaving] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
   const [modsOpen, setModsOpen] = useState(false);
+  const [dathostLinkTarget, setDathostLinkTarget] = useState<ServerEntry | null>(null);
 
   const selectedServer = servers.find((s) => s.id === selectedId) ?? null;
+  const dathostId = selectedServer?.dathostServerId ?? null;
+  const dathost = useDathostStatus(dathostId);
+  const [dathostTab, setDathostTab] = useState<DathostTab>("files");
+  useEffect(() => setDathostTab("files"), [selectedId, dathostId]);
 
   const refreshServers = () => listServers().then(setServers).catch(() => {});
+  const replaceServer = (updated: ServerEntry) => setServers((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+  const unlinkDathost = async (server: ServerEntry) => {
+    try {
+      replaceServer(await setServerDathost(server.id, null));
+    } catch (e: any) {
+      toast.error(e?.message || t("No se pudo desenlazar."));
+    }
+  };
   useEffect(() => {
     refreshServers();
   }, []);
@@ -362,6 +390,13 @@ export default function Servers() {
                         <div className="text-xs font-medium truncate">{server.name}</div>
                         <div className="text-[10px] text-muted-foreground truncate">{server.host}</div>
                       </div>
+                      {server.dathostServerId && (
+                        <Hint label={t("Enlazado con DatHost")}>
+                          <span className="shrink-0">
+                            <DathostMark className="h-3.5 w-3.5 text-[9px]" />
+                          </span>
+                        </Hint>
+                      )}
                       <Badge variant="secondary" className="text-[9px] shrink-0 uppercase">
                         {server.protocol}
                       </Badge>
@@ -398,6 +433,10 @@ export default function Servers() {
                             <Pencil className="mr-2 h-3.5 w-3.5" />
                             {t("Editar")}
                           </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => setDathostLinkTarget(server)}>
+                            <DathostMark className="mr-2 h-3.5 w-3.5 text-[9px]" />
+                            {server.dathostServerId ? t("Cambiar servidor de DatHost") : t("Enlazar con DatHost")}
+                          </DropdownMenuItem>
                           <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeleteTarget(server)}>
                             <Trash2 className="mr-2 h-3.5 w-3.5" />
                             {t("Eliminar")}
@@ -412,7 +451,42 @@ export default function Servers() {
           </aside>
 
           <div className="flex-1 min-w-0 rounded-md border border-transparent bg-gray-500/10 backdrop-blur-md flex flex-col overflow-hidden">
-            {!selectedServer ? (
+            {/* DatHost power + status: independent of the FTP connection (works even if it fails). */}
+            {selectedServer?.dathostServerId && (
+              <>
+                <DathostStatusBar key={`${selectedServer.id}:${selectedServer.dathostServerId}`} server={selectedServer} state={dathost} onUnlink={() => unlinkDathost(selectedServer)} />
+                <div className="flex items-center gap-1 px-3 pt-2 border-b border-white/10 shrink-0">
+                  {DATHOST_TABS.map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setDathostTab(tab.id)}
+                      className={cn(
+                        "flex items-center gap-1.5 px-3 pb-2 pt-1 text-xs font-semibold border-b-2 -mb-px transition-colors",
+                        dathostTab === tab.id ? "border-accent text-white" : "border-transparent text-muted-foreground hover:text-white"
+                      )}
+                    >
+                      <tab.icon className="h-3.5 w-3.5" />
+                      {t(tab.label)}
+                      {tab.id === "players" && !!dathost.status?.on && (
+                        <span className="rounded-full bg-white/10 px-1.5 text-[10px] tabular-nums">{dathost.status.playersOnline}</span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            {selectedServer?.dathostServerId && dathostTab !== "files" ? (
+              <div className="flex-1 min-h-[420px] flex flex-col">
+                {dathostTab === "console" ? (
+                  <DathostConsole serverId={selectedServer.dathostServerId} on={!!dathost.status?.on && !dathost.status.booting} />
+                ) : dathostTab === "players" ? (
+                  <DathostPlayers serverId={selectedServer.dathostServerId} status={dathost.status} onChanged={dathost.refresh} />
+                ) : (
+                  <DathostResources serverId={selectedServer.dathostServerId} status={dathost.status} />
+                )}
+              </div>
+            ) : !selectedServer ? (
               <div className="flex-1 flex flex-col items-center justify-center gap-2 text-center text-muted-foreground">
                 <ServerIcon className="h-8 w-8" />
                 <p className="text-sm">{t("Elige un servidor de la lista, o añade uno nuevo.")}</p>
@@ -553,6 +627,7 @@ export default function Servers() {
           onChanged={() => loadDirectory(selectedServer.id, currentPath)}
         />
       )}
+      <DathostLinkDialog server={dathostLinkTarget} onOpenChange={(o) => !o && setDathostLinkTarget(null)} onLinked={replaceServer} />
       <NewServerDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}

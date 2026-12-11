@@ -117,8 +117,15 @@ export function ContentCard({ content, target }: { content: SharedContent; targe
             ? "config/worldedit/schematics"
             : "schematics"
           : content.category;
-      await downloadInstanceFile(target.modpackId, `${folder}/${content.fileName}`, content.downloadUrl, content.sha1);
+      // Same mod/pack already there under another name: not a second copy.
+      const r = await downloadInstanceFile(target.modpackId, `${folder}/${content.fileName}`, content.downloadUrl, content.sha1, {
+        dedupe: LOCKABLE.has(content.category),
+      });
       target.onInstalled(content.sha1);
+      if (r.skipped) {
+        notify.info(t("{title} ya está instalado en {name}.", { title: content.displayName, name: target.name }));
+        return;
+      }
       notify.success(t("{displayName} instalado en {name}", { displayName: content.displayName, name: target.name }), { description: AFTER_INSTALL[content.category] });
     } catch (e: any) {
       toast.error(t("No se pudo instalar"), { description: e?.message });

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Check, Download, Library, Loader2, Package, RefreshCw, Search } from "lucide-react";
+import { ALaunchiLogo } from "@/components/source-logos";
 import { toast } from "@/lib/toast";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -43,8 +44,8 @@ type Status =
   | { kind: "update"; oldPath: string }
   | { kind: "install" };
 
-/** The instance manager's "Biblioteca" — like the Modrinth install browser, but
- *  for the group's own mods (services/mod-library.ts). Only builds for the
+/** "Mods de ALaunchi" picker (servers' mod list) — like the Modrinth install browser, but
+ *  for ALaunchi's own mods (services/mod-library.ts). Only builds for the
  *  instance's exact Minecraft version + loader can be installed. */
 const INSTANCE_VERBS = { install: "Instalar", installed: "Instalado", done: "instalado" };
 
@@ -70,7 +71,7 @@ export function ModLibraryDialog({
     }
     return subscribeLibraryMods(setMods, () => {
       setMods([]);
-      toast.error(t("No se pudo cargar la biblioteca de mods."));
+      toast.error(t("No se pudieron cargar los mods de ALaunchi."));
     });
   }, [open]);
 
@@ -174,7 +175,7 @@ export function ModLibraryDialog({
       <DialogContent className="sm:max-w-2xl h-[80vh] flex flex-col gap-4">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Library className="h-5 w-5 text-accent" /> {t("Biblioteca de mods")}
+            <ALaunchiLogo className="h-5 w-5" /> {t("Mods de ALaunchi")}
           </DialogTitle>
           <DialogDescription className="flex items-center gap-1.5">
             {subtitle ?? t("Mods del grupo para {name}", { name: pack.name })} · {pack.minecraftVersion}

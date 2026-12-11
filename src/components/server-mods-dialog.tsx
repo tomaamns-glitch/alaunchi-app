@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Download, Library, Loader2, Package, Search } from "lucide-react";
+import { Check, Download, Loader2, Package, Search } from "lucide-react";
+import { ALaunchiLogo } from "@/components/source-logos";
 import { toast, notify } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -287,7 +288,7 @@ export function ServerModsDialog({
               disabled={!ready}
               onClick={() => setLibraryOpen(true)}
             >
-              <Library className="mr-1.5 h-3.5 w-3.5" /> {t("Biblioteca")}
+              <ALaunchiLogo className="mr-1.5 h-3.5 w-3.5" /> {t("Mods de ALaunchi")}
             </Button>
           </div>
 

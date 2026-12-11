@@ -8,6 +8,7 @@ import { useCustomInstances } from "@/hooks/use-custom-instances";
 import { useModpacks } from "@/hooks/use-modpacks";
 import type { Modpack } from "@/services/github";
 import { cn } from "@/lib/utils";
+import { getMySource, sameRepo } from "@/lib/sources";
 import { t, tn } from "@/i18n";
 
 const LOADER_NAME: Record<string, string> = { fabric: "Fabric", forge: "Forge", neoforge: "NeoForge", quilt: "Quilt", vanilla: "Vanilla" };
@@ -60,17 +61,21 @@ export function InstallToInstanceDialog({
 
   const rows = useMemo(() => {
     const all: Modpack[] = [...custom, ...online.filter((p) => p.installed)];
+    // Same rule as the manager (and main.js' content locks): the creator's own
+    // instances and private ones are never locked.
+    const myRepo = getMySource()?.repoUrl;
+    const isLocked = (p: Modpack) => !!p.lockContent && p.source !== "custom" && !sameRepo(p.repoUrl, myRepo);
     const loaderList = loaders.filter((l) => l !== "minecraft");
     return all
       .map((p) => {
         let reason: string | null = null;
-        if (p.lockContent) reason = t("El creador ha bloqueado su contenido");
+        if (isLocked(p)) reason = t("El creador ha bloqueado su contenido");
         else if (isMod && (!p.loaderType || p.loaderType === "vanilla")) reason = t("Sin modloader");
         else if (isMod && loaderList.length > 0 && !loaderList.includes(p.loaderType))
           reason = t("No hay versión para {loader}", { loader: LOADER_NAME[p.loaderType] ?? p.loaderType });
         else if (gameVersions.length > 0 && !gameVersions.includes(p.minecraftVersion))
           reason = t("No hay versión para Minecraft {v}", { v: p.minecraftVersion });
-        return { pack: p, reason };
+        return { pack: p, reason, locked: isLocked(p) };
       })
       .sort((a, b) => Number(!!a.reason) - Number(!!b.reason) || a.pack.name.localeCompare(b.pack.name));
   }, [custom, online, isMod, loaders, gameVersions]);
@@ -89,7 +94,9 @@ export function InstallToInstanceDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg border-white/15 bg-gray-950/80 backdrop-blur-xl p-0 gap-0 overflow-hidden">
+      {/* The app's glass panel (bg-gray-950 is navy: it looked like Medianoche on the default theme). */}
+      <DialogContent className="max-w-lg border-transparent bg-gray-500/15 backdrop-blur-xl shadow-[0_8px_24px_rgba(0,0,0,0.35)] text-foreground sm:rounded-md p-0 gap-0 overflow-hidden">
+        <div aria-hidden className="pointer-events-none absolute top-0 inset-x-0 h-px bg-[linear-gradient(to_right,transparent,hsl(var(--accent)/0.8),transparent)]" />
         <DialogHeader className="px-5 pt-5 pb-4 border-b border-white/10 text-left">
           <div className="flex items-center gap-3">
             <ProjectIcon url={iconUrl} title={title} className="h-11 w-11 rounded-md shrink-0" />
@@ -107,7 +114,7 @@ export function InstallToInstanceDialog({
         </DialogHeader>
 
         <div className="max-h-[55vh] overflow-y-auto p-2 [scrollbar-width:thin]">
-          {rows.map(({ pack, reason }) => {
+          {rows.map(({ pack, reason, locked }) => {
             const st = state[pack.id];
             return (
               <div
@@ -129,7 +136,7 @@ export function InstallToInstanceDialog({
                   <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground truncate">
                     {reason ? (
                       <>
-                        {pack.lockContent && <Lock className="h-3 w-3 shrink-0" />}
+                        {locked && <Lock className="h-3 w-3 shrink-0" />}
                         {reason}
                       </>
                     ) : (

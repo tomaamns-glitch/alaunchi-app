@@ -13,7 +13,10 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
 import { LoaderIcon } from "@/components/loader-icon";
-import { AdminModrinthBrowser, ModrinthGlyph, ProjectIcon, type PresentProject } from "@/components/admin-modrinth-browser";
+import { AdminModrinthBrowser, ProjectIcon, type PresentProject } from "@/components/admin-modrinth-browser";
+import { SOURCE_NAME, SourceLogo } from "@/components/source-logos";
+import { cfFingerprint, isCfCheckable } from "@/lib/cf-fingerprint";
+import { curseForgeProjectId, curseForgeProjects, curseForgeVersionId, resolveCurseForgeFiles } from "@/services/curseforge";
 import { toast, notify } from "@/lib/toast";
 import {
   AlertTriangle,
@@ -44,7 +47,7 @@ import {
   Link2,
   Ban,
   Send,
-  Library,
+  Check,
 } from "lucide-react";
 import {
   fetchSnapshot,
@@ -58,7 +61,7 @@ import {
   type PublishProgress,
 } from "@/services/github";
 import { identifyModrinthFiles, getVersionsByIds, getProjectInfo, categoryOf, type ModrinthMatch, type ModrinthVersionDependency } from "@/services/modrinth";
-import { downloadDependencies, planProjects, sha1Hex, versionLabel, type ModrinthDownload, type PackTarget } from "@/lib/admin-modrinth";
+import { downloadDependencies, planProjects, sha1Hex, sourceOfProjectId, versionLabel, type ModrinthDownload, type PackTarget } from "@/lib/admin-modrinth";
 import { getMySource } from "@/lib/sources";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { formatBytes } from "@/lib/format";
@@ -80,15 +83,7 @@ import {
 import { sendInvite, cancelInvite, subscribePendingInvites, updatePendingInviteCodes, type PendingInvite } from "@/services/invites";
 import { getInstanceAccentColor } from "@/lib/instance-color";
 import { PlayerPicker, Head } from "@/components/player-picker";
-import { ModLibraryDialog } from "@/components/mod-library-dialog";
-import {
-  isLibraryProjectId,
-  libraryMatch,
-  librarySha1Index,
-  subscribeLibraryMods,
-  type LibraryBuild,
-  type LibraryMod,
-} from "@/services/mod-library";
+import { libraryMatch, librarySha1Index, subscribeLibraryMods, type LibraryMod } from "@/services/mod-library";
 
 import { t, tn } from "@/i18n";
 // Minecraft instance top-level folders. When the picked/dropped folder's own name
@@ -138,6 +133,10 @@ interface Row {
   required: boolean;
   /** sha1 when known: from the manifest, or computed from the staged file. */
   sha1?: string;
+  /** CurseForge fingerprint (jars/zips): from the manifest, or computed from the staged file. */
+  cfFingerprint?: number;
+  /** Published as a CurseForge reference: which file it is, without asking. */
+  cfFile?: { modId: number; fileId: number };
 }
 
 interface FolderEntry {
@@ -208,7 +207,15 @@ async function walkDroppedEntry(entry: any, basePath: string): Promise<WalkedFil
   return nested.flat();
 }
 
-/** Only content Modrinth can know about is worth hashing/looking up. */
+/** What the manifest already says about a published file on CurseForge. */
+function cfOf(e: SnapshotEntry): Pick<Row, "cfFingerprint" | "cfFile"> {
+  return {
+    cfFingerprint: e.cfFingerprint,
+    cfFile: e.source?.type === "curseforge" ? { modId: e.source.modId, fileId: e.source.fileId } : undefined,
+  };
+}
+
+/** Only content the sites can know about is worth hashing/looking up. */
 const isIdentifiable = (path: string) => categoryOf(path) !== null;
 
 const GLASS = "rounded-md border border-transparent bg-gray-500/10 backdrop-blur-md";
@@ -264,14 +271,19 @@ export default function AdminModpack() {
   // files downloaded through the browser, the resulting per-row identification
   // and each identified version's dependency list.
   const [fileSha1, setFileSha1] = useState<Map<File, string>>(new Map());
+  const [fileFp, setFileFp] = useState<Map<File, number>>(new Map());
+  // CurseForge identification (by fingerprint, or the manifest's reference),
+  // and its page links, by projectId ("cf:<modId>").
+  const [cfMatches, setCfMatches] = useState<Map<string, ModrinthMatch>>(new Map());
+  const [cfPages, setCfPages] = useState<Map<string, string>>(new Map());
+  const cfLookupCache = useRef(new Map<number, { modId: number; fileId: number } | null>());
   const [knownMatches, setKnownMatches] = useState<Map<string, ModrinthMatch>>(new Map());
   const [matches, setMatches] = useState<Map<string, ModrinthMatch>>(new Map());
   const [versionDeps, setVersionDeps] = useState<Map<string, ModrinthVersionDependency[]>>(new Map());
   const [missingInfo, setMissingInfo] = useState<Map<string, { title: string; iconUrl: string | null }>>(new Map());
   const [browserOpen, setBrowserOpen] = useState(false);
-  const [libraryOpen, setLibraryOpen] = useState(false);
-  // The group's mod library (services/mod-library.ts), live: identifies its jars
-  // in the file list and feeds "Añadir desde la biblioteca".
+  // ALaunchi's own mods (services/mod-library.ts), live: identifies their jars
+  // in the file list and feeds the ALaunchi source of "Añadir contenido".
   const [libraryMods, setLibraryMods] = useState<LibraryMod[]>([]);
   useEffect(() => subscribeLibraryMods(setLibraryMods, () => setLibraryMods([])), []);
   const [addingDeps, setAddingDeps] = useState<string | null>(null);
@@ -363,12 +375,12 @@ export default function AdminModpack() {
     for (const e of existing) {
       const required = requiredOverrides.get(e.path) ?? (e.required !== false);
       if (removedPaths.has(e.path)) {
-        out.push({ key: e.path, path: e.path, size: e.size, status: "removed", required, sha1: e.sha1 });
+        out.push({ key: e.path, path: e.path, size: e.size, status: "removed", required, sha1: e.sha1, ...cfOf(e) });
       } else if (stagedReplacements.has(e.path)) {
         const file = stagedReplacements.get(e.path)!;
-        out.push({ key: e.path, path: e.path, size: file.size, status: "replaced", required, sha1: fileSha1.get(file) });
+        out.push({ key: e.path, path: e.path, size: file.size, status: "replaced", required, sha1: fileSha1.get(file), cfFingerprint: fileFp.get(file) });
       } else {
-        out.push({ key: e.path, path: e.path, size: e.size, status: "unchanged", required, sha1: e.sha1 });
+        out.push({ key: e.path, path: e.path, size: e.size, status: "unchanged", required, sha1: e.sha1, ...cfOf(e) });
       }
     }
     for (const a of stagedAdds) {
@@ -381,10 +393,11 @@ export default function AdminModpack() {
         editable: a.editable,
         required: a.required,
         sha1: fileSha1.get(a.file),
+        cfFingerprint: fileFp.get(a.file),
       });
     }
     return out.sort((x, y) => x.path.localeCompare(y.path));
-  }, [existing, removedPaths, stagedReplacements, stagedAdds, requiredOverrides, fileSha1]);
+  }, [existing, removedPaths, stagedReplacements, stagedAdds, requiredOverrides, fileSha1, fileFp]);
 
   const currentLevel = useMemo(() => buildLevel(rows, currentFolder), [rows, currentFolder]);
 
@@ -400,8 +413,15 @@ export default function AdminModpack() {
     let cancelled = false;
     (async () => {
       const computed = new Map<File, string>();
-      for (const f of pending) computed.set(f, await sha1Hex(await f.arrayBuffer()));
-      if (!cancelled) setFileSha1((prev) => new Map([...prev, ...computed]));
+      const fps = new Map<File, number>();
+      for (const f of pending) {
+        const buf = await f.arrayBuffer();
+        computed.set(f, await sha1Hex(buf));
+        if (isCfCheckable(f.name)) fps.set(f, cfFingerprint(buf));
+      }
+      if (cancelled) return;
+      setFileSha1((prev) => new Map([...prev, ...computed]));
+      if (fps.size > 0) setFileFp((prev) => new Map([...prev, ...fps]));
     })();
     return () => {
       cancelled = true;
@@ -430,8 +450,62 @@ export default function AdminModpack() {
 
   const activeRows = rows.filter((r) => r.status !== "removed");
 
-  // Library jars, for display only — kept out of `matches`, which feeds the
-  // Modrinth-only dependency lookups below.
+  // 2b. CurseForge: what Modrinth doesn't know. Published references say which
+  // file they are; anything else is looked up by fingerprint (cached per fingerprint).
+  const cfKey = rows
+    .filter((r) => isIdentifiable(r.path) && (r.cfFile || typeof r.cfFingerprint === "number"))
+    .map((r) => `${r.key}:${r.cfFile?.fileId ?? r.cfFingerprint}`)
+    .join("|");
+  useEffect(() => {
+    const candidates = rows.filter((r) => isIdentifiable(r.path) && (r.cfFile || typeof r.cfFingerprint === "number"));
+    if (candidates.length === 0) return;
+    let cancelled = false;
+    (async () => {
+      const cache = cfLookupCache.current;
+      const toAsk = [...new Set(candidates.filter((r) => !r.cfFile && !cache.has(r.cfFingerprint!)).map((r) => r.cfFingerprint!))];
+      if (toAsk.length > 0) {
+        try {
+          const refs = await resolveCurseForgeFiles(toAsk);
+          for (const fp of toAsk) {
+            const ref = refs.get(fp);
+            cache.set(fp, ref ? { modId: ref.modId, fileId: ref.fileId } : null);
+          }
+        } catch (e) {
+          console.warn("[admin] No se pudo identificar en CurseForge:", e);
+        }
+      }
+      const fileOf = new Map<string, { modId: number; fileId: number }>();
+      for (const r of candidates) {
+        const f = r.cfFile ?? cache.get(r.cfFingerprint!) ?? null;
+        if (f) fileOf.set(r.key, f);
+      }
+      if (fileOf.size === 0) return;
+      const projects = await curseForgeProjects([...fileOf.values()].map((f) => f.modId)).catch(() => new Map());
+      if (cancelled) return;
+      const out = new Map<string, ModrinthMatch>();
+      const pages = new Map<string, string>();
+      for (const [key, f] of fileOf) {
+        const p = projects.get(f.modId);
+        const row = candidates.find((r) => r.key === key)!;
+        out.set(key, {
+          title: p?.title ?? row.path.split("/").pop()!,
+          iconUrl: p?.iconUrl ?? null,
+          projectId: curseForgeProjectId(f.modId),
+          versionId: curseForgeVersionId(f.fileId),
+          versionNumber: row.path.split("/").pop()!.replace(/\.(jar|zip)$/i, ""),
+        });
+        if (p?.pageUrl) pages.set(curseForgeProjectId(f.modId), p.pageUrl);
+      }
+      setCfMatches(out);
+      setCfPages((prev) => new Map([...prev, ...pages]));
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cfKey]);
+
+  // ALaunchi's own mods, by sha1.
   const libraryMatches = useMemo(() => {
     const index = librarySha1Index(libraryMods);
     const out = new Map<string, ModrinthMatch>();
@@ -441,22 +515,26 @@ export default function AdminModpack() {
     }
     return out;
   }, [rows, matches, libraryMods]);
-  /** What a row is, for display: its Modrinth project, else its library mod. */
-  const matchFor = (key: string) => matches.get(key) ?? libraryMatches.get(key);
+  /** What a row is: its Modrinth project, else its CurseForge one, else its ALaunchi mod. */
+  const matchFor = (key: string) => matches.get(key) ?? cfMatches.get(key) ?? libraryMatches.get(key);
 
-  // What each Modrinth project in the update is, and where.
+  // What each project in the update is (from any source), and where.
   const presentProjects = useMemo(() => {
     const out = new Map<string, PresentProject & { row: Row }>();
     for (const r of activeRows) {
-      const m = matches.get(r.key);
+      const m = matchFor(r.key);
       if (m) out.set(m.projectId, { versionId: m.versionId, versionNumber: m.versionNumber, path: r.path, row: r });
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [matches, rows]);
+  }, [matches, cfMatches, libraryMatches, rows]);
 
-  // 3. Dependencies of every identified version, in one request.
-  const versionIdsKey = Array.from(presentProjects.values()).map((p) => p.versionId).sort().join(",");
+  // 3. Dependencies of every Modrinth version, in one request.
+  const versionIdsKey = Array.from(presentProjects.entries())
+    .filter(([projectId]) => sourceOfProjectId(projectId) === "modrinth")
+    .map(([, p]) => p.versionId)
+    .sort()
+    .join(",");
   useEffect(() => {
     const ids = versionIdsKey ? versionIdsKey.split(",") : [];
     const missing = ids.filter((v) => !versionDeps.has(v));
@@ -483,14 +561,14 @@ export default function AdminModpack() {
     const requiredBy = new Map<string, string[]>();
     const conflicts: { a: string; b: string }[] = [];
     for (const [projectId, p] of presentProjects) {
-      const title = matches.get(p.row.key)?.title ?? projectId;
+      const title = matchFor(p.row.key)?.title ?? projectId;
       for (const d of versionDeps.get(p.versionId) ?? []) {
         if (!d.projectId || d.projectId === projectId) continue;
         if (d.dependencyType === "required") {
           requiredBy.set(d.projectId, [...(requiredBy.get(d.projectId) ?? []), title]);
         } else if (d.dependencyType === "incompatible" && presentProjects.has(d.projectId)) {
           const other = presentProjects.get(d.projectId)!;
-          conflicts.push({ a: title, b: matches.get(other.row.key)?.title ?? d.projectId });
+          conflicts.push({ a: title, b: matchFor(other.row.key)?.title ?? d.projectId });
         }
       }
     }
@@ -498,7 +576,8 @@ export default function AdminModpack() {
       .filter(([projectId]) => !presentProjects.has(projectId))
       .map(([projectId, by]) => ({ projectId, requiredBy: by }));
     return { requiredBy, missingDeps, conflicts };
-  }, [presentProjects, versionDeps, matches]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [presentProjects, versionDeps]);
 
   useEffect(() => {
     const unknown = missingDeps.map((d) => d.projectId).filter((p) => !missingInfo.has(p));
@@ -704,43 +783,6 @@ export default function AdminModpack() {
         .map((a) => (swapAdd.has(a.id) ? { ...a, file: swapAdd.get(a.id)! } : a)),
       ...additions,
     ]);
-  };
-
-  /** "Añadir desde la biblioteca": downloads the jar and stages it like a file
-   *  added by hand, swapping out another build of the same library mod. */
-  const stageLibraryBuild = async (_mod: LibraryMod, build: LibraryBuild, replacePath?: string) => {
-    const res = await fetch(build.downloadUrl);
-    if (!res.ok) throw new Error(t("No se pudo descargar {fileName} (HTTP {status}).", { fileName: build.fileName, status: res.status }));
-    const file = new File([await res.blob()], build.fileName, { type: "application/java-archive" });
-    const path = `mods/${build.fileName}`;
-    setFileSha1((prev) => new Map(prev).set(file, build.sha1));
-
-    if (replacePath && replacePath !== path) {
-      const old = rows.find((r) => r.path === replacePath);
-      if (old?.status === "added") setStagedAdds((prev) => prev.filter((a) => a.id !== old.addId));
-      else if (old) {
-        setRemovedPaths((prev) => new Set(prev).add(replacePath));
-        setStagedReplacements((prev) => {
-          const next = new Map(prev);
-          next.delete(replacePath);
-          return next;
-        });
-      }
-    }
-    if (existingPaths.has(path)) {
-      setStagedReplacements((prev) => new Map(prev).set(path, file));
-      setRemovedPaths((prev) => {
-        const next = new Set(prev);
-        next.delete(path);
-        return next;
-      });
-      return;
-    }
-    setStagedAdds((prev) =>
-      prev.some((a) => a.path === path)
-        ? prev.map((a) => (a.path === path ? { ...a, file } : a))
-        : [...prev, { id: crypto.randomUUID(), path, file, editable: false, required: true }]
-    );
   };
 
   const handleAddMissingDeps = async (projectIds: string[]) => {
@@ -1325,8 +1367,8 @@ export default function AdminModpack() {
                     ))}
                   </div>
                   {identifiedCount > 0 && (
-                    <span className="text-[11px] text-muted-foreground flex items-center gap-1" title={t("Archivos reconocidos por su hash en Modrinth")}>
-                      <ModrinthGlyph className="h-3 w-3 text-[#1bd96a]" />
+                    <span className="text-[11px] text-muted-foreground flex items-center gap-1" title={t("Archivos reconocidos en Modrinth, CurseForge o entre los mods de ALaunchi")}>
+                      <Check className="h-3 w-3 text-accent" />
                       {tn(identifiedCount, "{n} identificado", "{n} identificados")}
                     </span>
                   )}
@@ -1337,16 +1379,7 @@ export default function AdminModpack() {
                       disabled={publishing}
                       className="h-8 bg-accent hover:bg-accent/90 text-accent-foreground font-bold"
                     >
-                      <ModrinthGlyph className="mr-1.5 h-4 w-4" /> {t("Añadir desde Modrinth")}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setLibraryOpen(true)}
-                      disabled={publishing}
-                      className="h-8 border-white/10"
-                    >
-                      <Library className="mr-1.5 h-3.5 w-3.5" /> {t("Biblioteca")}
+                      <Plus className="mr-1.5 h-4 w-4" /> {t("Añadir contenido")}
                     </Button>
                     <Button size="sm" variant="outline" className="h-8 border-white/10" disabled={publishing} onClick={() => filesInputRef.current?.click()}>
                       <FilePlus className="mr-1.5 h-3.5 w-3.5" /> {t("Archivos")}
@@ -1448,7 +1481,7 @@ export default function AdminModpack() {
                     <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-2 text-center px-6">
                       <UploadCloud className="h-7 w-7" />
                       <p className="text-sm">{t("Este modpack no tiene archivos todavía.")}</p>
-                      <p className="text-xs">{t("Arrastra aquí la carpeta de la instancia, súbela con \"Carpeta\" o añade mods desde Modrinth.")}</p>
+                      <p className="text-xs">{t("Arrastra aquí la carpeta de la instancia, súbela con \"Carpeta\" o añade mods desde Modrinth, CurseForge o ALaunchi.")}</p>
                     </div>
                   ) : currentLevel.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-2">
@@ -1499,21 +1532,27 @@ export default function AdminModpack() {
                             const row = entry.row;
                             const meta = statusMeta[row.status];
                             const match = matchFor(row.key);
-                            const fromLibrary = isLibraryProjectId(match?.projectId);
+                            const source = match ? sourceOfProjectId(match.projectId) : null;
+                            const pageUrl =
+                              source === "modrinth"
+                                ? `https://modrinth.com/project/${match!.projectId}`
+                                : source === "curseforge"
+                                  ? cfPages.get(match!.projectId)
+                                  : undefined;
                             const neededBy = match ? requiredBy.get(match.projectId) : undefined;
                             const hashing = isIdentifiable(row.path) && !row.sha1 && row.status !== "unchanged" && row.status !== "removed";
                             return (
                               <div key={row.key} className={cn("flex items-center gap-3 px-3 py-2 text-xs rounded-lg w-full border transition-colors", meta.rowClass)}>
-                                {match && fromLibrary ? (
-                                  <span title={t("Biblioteca de mods")} className="shrink-0">
+                                {match && !pageUrl ? (
+                                  <span title={t("Mod de ALaunchi")} className="shrink-0">
                                     <ProjectIcon url={match.iconUrl} title={match.title} className="h-9 w-9" />
                                   </span>
                                 ) : match ? (
                                   <a
-                                    href={`https://modrinth.com/project/${match.projectId}`}
+                                    href={pageUrl}
                                     target="_blank"
                                     rel="noreferrer"
-                                    title={t("Ver en Modrinth")}
+                                    title={t("Ver en {source}", { source: SOURCE_NAME[source!] })}
                                     className="shrink-0"
                                   >
                                     <ProjectIcon url={match.iconUrl} title={match.title} className="h-9 w-9" />
@@ -1537,12 +1576,10 @@ export default function AdminModpack() {
                                         <span className={cn("text-sm font-medium truncate", row.status === "removed" ? meta.textClass : "text-gray-100")}>
                                           {match.title}
                                         </span>
+                                        <span className="shrink-0" title={SOURCE_NAME[source!]}>
+                                          <SourceLogo source={source!} className="h-3 w-3" />
+                                        </span>
                                         <span className="text-[10px] text-muted-foreground shrink-0 truncate max-w-[10rem]">{versionLabel(match.versionNumber)}</span>
-                                        {fromLibrary && (
-                                          <span className="shrink-0 flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-accent/15 text-accent">
-                                            <Library className="h-2.5 w-2.5" /> {t("Biblioteca")}
-                                          </span>
-                                        )}
                                       </div>
                                       <p className="font-mono text-[10.5px] text-muted-foreground truncate select-text">{entry.name}</p>
                                     </>
@@ -2084,21 +2121,9 @@ export default function AdminModpack() {
         onOpenChange={setBrowserOpen}
         target={packTarget}
         present={presentForBrowser}
+        libraryMods={libraryMods}
         onAdd={stageModrinthDownloads}
       />
-      {pack && (
-        <ModLibraryDialog
-          open={libraryOpen}
-          onOpenChange={setLibraryOpen}
-          pack={pack}
-          subtitle={t("Añadir al modpack {name}", { name: pack.name })}
-          verbs={{ install: t("Añadir"), installed: t("En el modpack"), done: t("añadido a la actualización") }}
-          installedMods={activeRows
-            .filter((r) => r.path.startsWith("mods/"))
-            .map((r) => ({ path: r.path, sha1: r.sha1, mandatory: false }))}
-          onInstall={stageLibraryBuild}
-        />
-      )}
     </div>
   );
 }

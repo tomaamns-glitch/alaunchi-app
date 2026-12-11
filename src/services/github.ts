@@ -1,6 +1,7 @@
 import { resolveModrinthFiles } from "./modrinth";
 import { CfNotDistributableError, resolveCurseForgeFiles } from "./curseforge";
 import { cfFingerprint, isCfCheckable } from "@/lib/cf-fingerprint";
+import { curseForgeFingerprintObjects } from "./electron";
 
 import { t } from "@/i18n";
 export interface Modpack {
@@ -567,8 +568,27 @@ export async function publishModpackUpdate(
   }
   // Same for CurseForge, by fingerprint (it has no sha1 lookup). A file whose
   // author forbids third-party distribution blocks the publish: it can't be
-  // uploaded and can't be linked. Carried-forward entries are only checked if
-  // an earlier publish stored their fingerprint. Throws if CurseForge can't be asked.
+  // uploaded and can't be linked. Carried-forward entries from publishes made
+  // before this gate have no fingerprint yet: it's computed once from their
+  // published object (local cache, or downloaded from the release) and stored
+  // in the manifest, so they're checked too. Throws if CurseForge can't be asked.
+  const legacy = unchangedEntries.filter(
+    (e) => !e.source && typeof e.cfFingerprint !== "number" && e.size > 0 && isCfCheckable(e.path)
+  );
+  if (legacy.length > 0) {
+    onProgress({ stage: "hashing", done: files.length, total: files.length, currentFile: t("Revisando archivos ya publicados…") });
+    const { fingerprints } = await curseForgeFingerprintObjects({
+      owner,
+      repo,
+      tag: `${modpackId}-objects`,
+      token,
+      hashes: legacy.map((e) => e.hash),
+    });
+    for (const e of legacy) {
+      const fp = fingerprints[e.hash];
+      if (typeof fp === "number") e.cfFingerprint = fp;
+    }
+  }
   const cfCheck = [...entries, ...unchangedEntries].filter((e) => !e.source && typeof e.cfFingerprint === "number" && e.size > 0);
   if (cfCheck.length > 0) {
     onProgress({ stage: "hashing", done: files.length, total: files.length, currentFile: t("Buscando en CurseForge…") });

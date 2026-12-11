@@ -41,8 +41,8 @@ export async function callCurseForgeRaw<T = any>(
   return data as any;
 }
 
-/** A local file CurseForge recognised by its fingerprint. Display-only for
- *  now: the launcher doesn't update or download CurseForge files yet. */
+/** A local file CurseForge recognised by its fingerprint (the manager shows
+ *  it, offers its updates and resolves its dependencies from it). */
 export interface CurseForgeMatch {
   modId: number;
   fileId: number;
@@ -237,16 +237,49 @@ export async function searchCurseForge(
  *  project id: the same project is then installed from Modrinth. Most projects
  *  published on both sites keep the slug. Never throws (empty map). */
 export async function slugsOnModrinth(slugs: string[]): Promise<Map<string, string>> {
+  const projects = await modrinthProjectsBySlug(slugs);
+  return new Map([...projects].map(([slug, p]) => [slug, p.id]));
+}
+
+interface ModrinthProjectLite {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  icon_url: string | null;
+  downloads: number;
+  followers: number;
+  game_versions?: string[];
+  loaders?: string[];
+}
+
+// Per session: lowercased slug → Modrinth project (null = Modrinth has none with that slug).
+const modrinthBySlug = new Map<string, ModrinthProjectLite | null>();
+
+/** Modrinth's /projects for these slugs, lowercased slug → project. Never throws (empty map). */
+async function modrinthProjectsBySlug(slugs: string[]): Promise<Map<string, ModrinthProjectLite>> {
   const unique = [...new Set(slugs.filter(Boolean).map((s) => s.toLowerCase()))];
   if (unique.length === 0) return new Map();
-  try {
-    const res = await fetch(`https://api.modrinth.com/v2/projects?ids=${encodeURIComponent(JSON.stringify(unique))}`);
-    if (!res.ok) return new Map();
-    const data: Array<{ id: string; slug: string }> = await res.json();
-    return new Map(data.map((p) => [p.slug.toLowerCase(), p.id]));
-  } catch {
-    return new Map();
+  const ask = unique.filter((s) => !modrinthBySlug.has(s));
+  for (let i = 0; i < ask.length; i += 100) {
+    const chunk = ask.slice(i, i + 100);
+    try {
+      const res = await fetch(`https://api.modrinth.com/v2/projects?ids=${encodeURIComponent(JSON.stringify(chunk))}`);
+      if (!res.ok) continue;
+      const data: ModrinthProjectLite[] = await res.json();
+      const found = new Map(data.map((p) => [p.slug.toLowerCase(), p]));
+      // A project can also answer to its id; only a real slug match counts.
+      for (const s of chunk) modrinthBySlug.set(s, found.get(s) ?? null);
+    } catch {
+      // Not remembered: offline now doesn't mean "not on Modrinth".
+    }
   }
+  const out = new Map<string, ModrinthProjectLite>();
+  for (const s of unique) {
+    const p = modrinthBySlug.get(s);
+    if (p) out.set(s, p);
+  }
+  return out;
 }
 
 // Per session: lowercased slug → CurseForge logo (null = not on CurseForge / no logo).
@@ -296,40 +329,22 @@ export interface ModrinthTwin {
 /** The Modrinth projects with these slugs (lowercased slug → project), with whether they fit the
  *  instance. Never throws (empty map). */
 export async function modrinthTwins(slugs: string[], loader: string, gameVersion: string, isMod: boolean): Promise<Map<string, ModrinthTwin>> {
-  const unique = [...new Set(slugs.filter(Boolean).map((s) => s.toLowerCase()))];
-  if (unique.length === 0) return new Map();
-  try {
-    const res = await fetch(`https://api.modrinth.com/v2/projects?ids=${encodeURIComponent(JSON.stringify(unique))}`);
-    if (!res.ok) return new Map();
-    const data: Array<{
-      id: string;
-      slug: string;
-      title: string;
-      description: string;
-      icon_url: string | null;
-      downloads: number;
-      followers: number;
-      game_versions?: string[];
-      loaders?: string[];
-    }> = await res.json();
-    return new Map(
-      data.map((p) => [
-        p.slug.toLowerCase(),
-        {
-          projectId: p.id,
-          slug: p.slug,
-          title: p.title,
-          description: p.description,
-          iconUrl: p.icon_url,
-          downloads: p.downloads,
-          follows: p.followers,
-          compatible: (p.game_versions ?? []).includes(gameVersion) && (!isMod || (p.loaders ?? []).includes(loader)),
-        },
-      ])
-    );
-  } catch {
-    return new Map();
-  }
+  const projects = await modrinthProjectsBySlug(slugs);
+  return new Map(
+    [...projects].map(([slug, p]) => [
+      slug,
+      {
+        projectId: p.id,
+        slug: p.slug,
+        title: p.title,
+        description: p.description,
+        iconUrl: p.icon_url,
+        downloads: p.downloads,
+        follows: p.followers,
+        compatible: (p.game_versions ?? []).includes(gameVersion) && (!isMod || (p.loaders ?? []).includes(loader)),
+      },
+    ])
+  );
 }
 
 /** A concrete CurseForge file to install. */

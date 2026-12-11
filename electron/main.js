@@ -17,7 +17,9 @@ const ftp = require("basic-ftp");
 const SftpClient = require("ssh2-sftp-client");
 const { readNbt, writeNbt, NBT } = require("./nbt");
 const { createDiscordPresence } = require("./discord-rpc");
-const { detectCrash, diagnoseInstance, disableShaders, jarProvides, readDeclaredDeps } = require("./crash-diagnosis");
+const { cfFingerprint } = require("./cf-fingerprint");
+const { detectCrash, diagnoseInstance, disableShaders, jarProvides, jarOwnIds, readDeclaredDeps } = require("./crash-diagnosis");
+const { createContentDedupe } = require("./content-dedupe");
 const { tm, setMainLanguage, getMainLanguage, systemLanguage, LANGUAGES } = require("./i18n");
 
 const execAsync = promisify(exec);
@@ -2427,6 +2429,10 @@ function assertInside(base, p) {
 const TRANSLATE_LANGS = new Set(["es", "en", "ja"]);
 let translateActive = 0;
 const translateWaiting = [];
+// After a real 429 (it came back twice), nothing goes to Google for a while: every request that
+// was queued behind it would only get another 429 — a CurseForge description used to log dozens.
+const TRANSLATE_PAUSE_MS = 5 * 60_000;
+let translatePausedUntil = 0;
 async function withTranslateSlot(fn) {
   if (translateActive >= 3) await new Promise((r) => translateWaiting.push(r));
   translateActive++;
@@ -2440,7 +2446,10 @@ async function withTranslateSlot(fn) {
 ipcMain.handle("translate:google", async (_event, { text, target }) => {
   if (typeof text !== "string" || !text.trim() || text.length > 20000) return { ok: false, status: 0 };
   if (!TRANSLATE_LANGS.has(target)) return { ok: false, status: 0 };
+  if (Date.now() < translatePausedUntil) return { ok: false, status: 429, paused: true };
   return withTranslateSlot(async () => {
+    // Paused while this one waited for its turn.
+    if (Date.now() < translatePausedUntil) return { ok: false, status: 429, paused: true };
     try {
       const ask = () =>
         fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${target}&dt=t`, {
@@ -2453,6 +2462,14 @@ ipcMain.handle("translate:google", async (_event, { text, target }) => {
       if (res.status === 429) {
         await new Promise((r) => setTimeout(r, 1500));
         res = await ask();
+      }
+      if (res.status === 429) {
+        // Another request may have started the pause already: say it once.
+        if (Date.now() >= translatePausedUntil) {
+          console.warn(`[translate] Google respondió 429: sin traducciones durante ${TRANSLATE_PAUSE_MS / 60_000} min`);
+        }
+        translatePausedUntil = Date.now() + TRANSLATE_PAUSE_MS;
+        return { ok: false, status: 429, paused: true };
       }
       if (!res.ok) {
         console.warn(`[translate] Google respondió ${res.status}`);
@@ -2993,9 +3010,10 @@ function readMrpack(packPath) {
   };
 }
 
-/** Downloads files of an .mrpack under `root`, in parallel; every failure is
- *  collected before giving up so the error lists all of them at once. */
-async function downloadMrpackFiles(files, root, send) {
+/** Downloads files of an .mrpack (or a CurseForge modpack, with its own host
+ *  check) under `root`, in parallel; every failure is collected before giving
+ *  up so the error lists all of them at once. */
+async function downloadMrpackFiles(files, root, send, isAllowed = isAllowedMrpackUrl) {
   let done = 0;
   const failures = [];
   send({ stage: "files", done, total: files.length });
@@ -3011,7 +3029,7 @@ async function downloadMrpackFiles(files, root, send) {
         continue;
       }
       await fs.mkdir(path.dirname(dest), { recursive: true });
-      const mirrors = (f.downloads || []).filter(isAllowedMrpackUrl);
+      const mirrors = (f.downloads || []).filter(isAllowed);
       let ok = false;
       for (const mirror of mirrors) {
         try {
@@ -3094,6 +3112,242 @@ ipcMain.handle("modrinth:install-modpack", async (event, { url, sha1, name, icon
     throw e;
   } finally {
     await fs.rm(packPath, { force: true }).catch(() => {});
+  }
+});
+
+// ── CurseForge modpacks ─────────────────────────────────────────────────────
+// A CurseForge modpack is a zip with manifest.json (Minecraft + loader, and the
+// projectID/fileID of every file) plus an overrides folder. The file list only
+// has ids, so the install goes in two steps with the renderer in between:
+//   1. curseforge:read-modpack downloads the zip and returns its manifest.
+//   2. The renderer resolves the ids through our Cloud Function (download URLs,
+//      sha1, folder by project class). Files whose author forbids third-party
+//      downloads come back without a URL: the player gets them from
+//      CurseForge's site by hand, and curseforge:locate-files finds them in
+//      Descargas (or a picked file), checking their sha1.
+//   3. curseforge:install-modpack downloads the rest from CurseForge's CDN only
+//      and creates a custom instance, like a Modrinth modpack.
+const CF_PACK_TTL_MS = 2 * 60 * 60_000;
+const cfPacks = new Map(); // token -> { packPath, overridesDir, at, local: Map<fileId, absPath>, minecraftVersion, loaderType, loaderVersion, name }
+const CF_CONTENT_DIRS = new Set(["mods", "resourcepacks", "shaderpacks"]);
+const CF_MODLOADERS = { forge: "forge", neoforge: "neoforge", fabric: "fabric" };
+
+function dropCfPack(token) {
+  const pack = cfPacks.get(token);
+  if (!pack) return;
+  cfPacks.delete(token);
+  fs.rm(pack.packPath, { force: true }).catch(() => {});
+}
+function cfPackFor(token) {
+  for (const [t, p] of cfPacks) if (Date.now() - p.at > CF_PACK_TTL_MS) dropCfPack(t);
+  const pack = typeof token === "string" ? cfPacks.get(token) : null;
+  if (!pack) throw new Error(tm("La preparación del modpack caducó. Vuelve a pulsar Instalar."));
+  return pack;
+}
+
+/** "mods/x.jar" with a known content folder and a plain file name, or throws. */
+function assertCfContentPath(rel) {
+  const parts = typeof rel === "string" ? rel.split("/") : [];
+  const name = parts[1] || "";
+  if (parts.length !== 2 || !CF_CONTENT_DIRS.has(parts[0]) || !name || name === "." || name === ".." || /[\\:*?"<>|\0]/.test(name)) {
+    throw new Error(tm("Ruta de archivo no válida en el modpack: {path}", { path: String(rel) }));
+  }
+  return rel;
+}
+
+/** CurseForge's download URLs can carry spaces in the file name; Node wants them encoded. */
+const cfCdnHref = (url) => (isCurseForgeCdnUrl(url) ? new URL(url).href : null);
+/** A modpack file's source: CurseForge's CDN, or Modrinth's when the exact same
+ *  file (same sha1) is there and its author forbids other apps on CurseForge. */
+const isCfModpackFileUrl = (url) => isCurseForgeCdnUrl(url) || isModrinthCdnUrl(url);
+const cfModpackFileHref = (url) => (isCfModpackFileUrl(url) ? new URL(url).href : null);
+
+ipcMain.handle("curseforge:read-modpack", async (event, { url, sha1, fileId }) => {
+  const href = cfCdnHref(url);
+  if (!href) throw new Error(tm("Enlace de modpack no válido."));
+  const send = (data) => {
+    if (!event.sender.isDestroyed()) event.sender.send("modrinth:install-progress", { versionId: `cf:${fileId}`, ...data });
+  };
+  await fs.mkdir(CACHE_DIR, { recursive: true });
+  const token = crypto.randomBytes(12).toString("hex");
+  const packPath = path.join(CACHE_DIR, `cf-modpack-${token}.zip`);
+  try {
+    send({ stage: "pack", done: 0, total: 0 });
+    await downloadMrpack(href, sha1 || null, packPath, (done, total) => send({ stage: "pack", done, total }));
+    const zip = new AdmZip(packPath);
+    const entry = zip.getEntry("manifest.json");
+    if (!entry) throw new Error(tm("El archivo no es un modpack de CurseForge (falta manifest.json)."));
+    const manifest = JSON.parse(entry.getData().toString("utf8"));
+    const minecraftVersion = manifest?.minecraft?.version;
+    if (typeof minecraftVersion !== "string" || !minecraftVersion) throw new Error(tm("El modpack no indica la versión de Minecraft."));
+    const loaders = Array.isArray(manifest.minecraft.modLoaders) ? manifest.minecraft.modLoaders : [];
+    const loader = loaders.find((l) => l?.primary) ?? loaders[0];
+    let loaderType = "vanilla";
+    let loaderVersion;
+    if (loader && typeof loader.id === "string") {
+      // "neoforge-21.1.218", "forge-47.2.0", "fabric-0.15.11"
+      const dash = loader.id.indexOf("-");
+      const kind = (dash > 0 ? loader.id.slice(0, dash) : loader.id).toLowerCase();
+      if (kind === "quilt") throw new Error(tm("Este modpack usa Quilt, que ALaunchi no admite."));
+      if (!CF_MODLOADERS[kind]) throw new Error(tm("Este modpack usa un loader que ALaunchi no admite: {loader}", { loader: loader.id }));
+      loaderType = CF_MODLOADERS[kind];
+      loaderVersion = dash > 0 ? loader.id.slice(dash + 1) : undefined;
+    }
+    const files = (Array.isArray(manifest.files) ? manifest.files : [])
+      .filter((f) => f && Number.isInteger(f.projectID) && Number.isInteger(f.fileID) && f.projectID > 0 && f.fileID > 0)
+      .map((f) => ({ projectID: f.projectID, fileID: f.fileID, required: f.required !== false }));
+    const overridesDir = typeof manifest.overrides === "string" && manifest.overrides && !manifest.overrides.includes("..") ? manifest.overrides : "overrides";
+    cfPacks.set(token, { packPath, overridesDir, at: Date.now(), local: new Map(), minecraftVersion, loaderType, loaderVersion, name: manifest.name });
+    return {
+      token,
+      name: typeof manifest.name === "string" ? manifest.name : null,
+      version: typeof manifest.version === "string" ? manifest.version : null,
+      minecraftVersion,
+      loaderType,
+      loaderVersion,
+      files,
+    };
+  } catch (e) {
+    await fs.rm(packPath, { force: true }).catch(() => {});
+    throw e;
+  }
+});
+
+/**
+ * Finds files of a prepared modpack that the player downloaded by hand from
+ * CurseForge: in Descargas by file name (also the browser's "name (1).jar"), or
+ * in files they pick. Only a file with the expected sha1 counts. Returns the
+ * fileIds found so far (this and earlier calls).
+ */
+ipcMain.handle("curseforge:locate-files", async (event, { token, files, pick }) => {
+  const pack = cfPackFor(token);
+  const wanted = (Array.isArray(files) ? files : [])
+    .filter((f) => f && Number.isInteger(f.fileId) && typeof f.fileName === "string" && typeof f.sha1 === "string" && /^[a-f0-9]{40}$/i.test(f.sha1))
+    .slice(0, 1000)
+    .filter((f) => !pack.local.has(f.fileId));
+  if (wanted.length > 0) {
+    let candidates = [];
+    if (pick) {
+      const win = BrowserWindow.fromWebContents(event.sender);
+      const res = await dialog.showOpenDialog(win, {
+        title: tm("Elige los archivos descargados de CurseForge"),
+        properties: ["openFile", "multiSelections"],
+        filters: [{ name: tm("Mods y packs"), extensions: ["jar", "zip"] }],
+      });
+      if (!res.canceled) candidates = res.filePaths;
+    } else {
+      const dir = app.getPath("downloads");
+      const byName = new Map(wanted.map((f) => [f.fileName.toLowerCase(), f]));
+      let names = [];
+      try {
+        names = await fs.readdir(dir);
+      } catch {}
+      for (const n of names) {
+        const lower = n.toLowerCase();
+        // "x.jar", or the browser's "x (1).jar" when it was downloaded twice.
+        const plain = lower.replace(/ \(\d+\)(\.[^.]+)$/, "$1");
+        if (byName.has(lower) || byName.has(plain)) candidates.push(path.join(dir, n));
+      }
+    }
+    const bySha1 = new Map(wanted.map((f) => [f.sha1.toLowerCase(), f]));
+    await mapLimit(candidates, 2, async (abs) => {
+      try {
+        const st = await fs.stat(abs);
+        if (!st.isFile() || st.size > 2 * 1024 * 1024 * 1024) return;
+        const f = bySha1.get(await cachedSha1(abs, st));
+        if (f) pack.local.set(f.fileId, abs);
+      } catch {
+        /* unreadable or gone: not found */
+      }
+    });
+  }
+  return [...pack.local.keys()];
+});
+
+ipcMain.handle("curseforge:discard-modpack", async (_, { token }) => {
+  dropCfPack(token);
+});
+
+ipcMain.handle("curseforge:install-modpack", async (event, { token, name, iconDataUrl, bannerDataUrl, modId, fileId, versionName, files, localFiles }) => {
+  const pack = cfPackFor(token);
+  const send = (data) => {
+    if (!event.sender.isDestroyed()) event.sender.send("modrinth:install-progress", { versionId: `cf:${fileId}`, ...data });
+  };
+  // Downloads: CurseForge's or Modrinth's CDN only, each checked against its sha1.
+  const downloads = (Array.isArray(files) ? files : []).map((f) => {
+    const href = cfModpackFileHref(f?.url);
+    if (!href) throw new Error(tm("Enlace no válido en el modpack: {path}", { path: String(f?.path) }));
+    const sha1 = typeof f.sha1 === "string" && /^[a-f0-9]{40}$/i.test(f.sha1) ? f.sha1.toLowerCase() : null;
+    return { path: assertCfContentPath(f.path), downloads: [href], hashes: sha1 ? { sha1 } : {} };
+  });
+  // Files the player got by hand: only ones curseforge:locate-files verified.
+  const locals = (Array.isArray(localFiles) ? localFiles : []).map((f) => {
+    const abs = pack.local.get(f?.fileId);
+    if (!abs) throw new Error(tm("Falta un archivo descargado a mano: {path}", { path: String(f?.path) }));
+    return { abs, path: assertCfContentPath(f.path), sha1: typeof f.sha1 === "string" ? f.sha1.toLowerCase() : null };
+  });
+
+  let instanceDir = null;
+  try {
+    const zip = new AdmZip(pack.packPath);
+    const id = await generateInstanceId(name || "modpack");
+    instanceDir = path.join(CUSTOM_INSTANCES_DIR, id);
+    await fs.mkdir(instanceDir, { recursive: true });
+
+    await downloadMrpackFiles(downloads, instanceDir, send, isCfModpackFileUrl);
+
+    for (const f of locals) {
+      const dest = safeJoin(instanceDir, f.path);
+      await fs.mkdir(path.dirname(dest), { recursive: true });
+      await fs.copyFile(f.abs, dest);
+      // It could have changed since it was found.
+      if (f.sha1 && (await hashFileSha1(dest)) !== f.sha1) {
+        throw new Error(tm("{name} ha cambiado desde que se encontró. Vuelve a descargarlo.", { name: path.basename(f.abs) }));
+      }
+    }
+
+    send({ stage: "overrides", done: 0, total: 0 });
+    const prefix = `${pack.overridesDir.replace(/\/+$/, "")}/`;
+    for (const entry of zip.getEntries()) {
+      if (entry.isDirectory || !entry.entryName.startsWith(prefix)) continue;
+      const rel = entry.entryName.slice(prefix.length);
+      if (!rel) continue;
+      const dest = safeJoin(instanceDir, rel);
+      await fs.mkdir(path.dirname(dest), { recursive: true });
+      await fs.writeFile(dest, entry.getData());
+    }
+    for (const sub of ["mods", "resourcepacks", "shaderpacks"]) await fs.mkdir(path.join(instanceDir, sub), { recursive: true });
+
+    const meta = {
+      id,
+      name: name || (typeof pack.name === "string" && pack.name) || id,
+      version: "1",
+      minecraftVersion: pack.minecraftVersion,
+      loaderType: pack.loaderType,
+      loaderVersion: pack.loaderVersion,
+      iconDataUrl: typeof iconDataUrl === "string" && iconDataUrl.startsWith("data:image/") ? iconDataUrl : undefined,
+      bannerDataUrl:
+        typeof bannerDataUrl === "string" && bannerDataUrl.startsWith("data:image/") && bannerDataUrl.length <= MAX_INSTANCE_IMAGE
+          ? bannerDataUrl
+          : undefined,
+      bannerChecked: true,
+      installedAt: Date.now(),
+      source: "custom",
+      importedFrom: {
+        type: "curseforge",
+        modId: Number.isInteger(modId) ? modId : undefined,
+        fileId: Number.isInteger(fileId) ? fileId : undefined,
+        versionName: typeof versionName === "string" ? versionName.slice(0, 200) : undefined,
+      },
+    };
+    // Written last: an instance only exists for the app once it's complete.
+    await fs.writeFile(path.join(instanceDir, "alaunchi-meta.json"), JSON.stringify(meta, null, 2));
+    console.info(`[curseforge] Instalado "${meta.name}" ${versionName || ""} → ${id} (${downloads.length} + ${locals.length} a mano)`);
+    dropCfPack(token);
+    return meta;
+  } catch (e) {
+    if (instanceDir) await fs.rm(instanceDir, { recursive: true, force: true }).catch(() => {});
+    throw e;
   }
 });
 
@@ -3989,42 +4243,7 @@ ipcMain.handle("mc:list-instance-files", async (_, { modpackId }) => {
 const CF_FINGERPRINT_MAX_BYTES = 512 * 1024 * 1024;
 const cfFingerprintCache = new Map(); // absPath -> { size, mtimeMs, fp }
 
-function curseForgeFingerprint(buf) {
-  const norm = Buffer.allocUnsafe(buf.length);
-  let len = 0;
-  for (let i = 0; i < buf.length; i++) {
-    const b = buf[i];
-    if (b !== 9 && b !== 10 && b !== 13 && b !== 32) norm[len++] = b;
-  }
-  const m = 0x5bd1e995;
-  let h = (1 ^ len) >>> 0;
-  let i = 0;
-  let rest = len;
-  while (rest >= 4) {
-    let k = norm[i] | (norm[i + 1] << 8) | (norm[i + 2] << 16) | (norm[i + 3] << 24);
-    k = Math.imul(k, m);
-    k ^= k >>> 24;
-    k = Math.imul(k, m);
-    h = Math.imul(h, m) ^ k;
-    i += 4;
-    rest -= 4;
-  }
-  switch (rest) {
-    case 3:
-      h ^= norm[i + 2] << 16;
-    // falls through
-    case 2:
-      h ^= norm[i + 1] << 8;
-    // falls through
-    case 1:
-      h ^= norm[i];
-      h = Math.imul(h, m);
-  }
-  h ^= h >>> 13;
-  h = Math.imul(h, m);
-  h ^= h >>> 15;
-  return h >>> 0;
-}
+const curseForgeFingerprint = cfFingerprint;
 
 /** { [relPath]: fingerprint } for content files of an instance. A disabled mod
  *  is asked for by its enabled name ("mods/x.jar") and read from x.jar.disabled. */
@@ -4063,6 +4282,67 @@ ipcMain.handle("curseforge:fingerprints", async (_, { modpackId, paths }) => {
     }
   });
   return out;
+});
+
+/**
+ * Fingerprints of objects already published in a modpack's release (by sha256),
+ * for the CurseForge publish gate: entries carried forward from a publish made
+ * before the gate existed have no cfFingerprint, and without one a jar whose
+ * author forbids third-party distribution would stay re-hosted forever. Reads
+ * the local object cache, downloading (and sha256-checking) what isn't there.
+ * Returns { fingerprints: {hash: fp}, missing: [hashes not in the release] } —
+ * missing ones are left to the publish's own "missing objects" check. Throws if
+ * a present object can't be fetched: "couldn't check" must block the publish.
+ */
+ipcMain.handle("curseforge:fingerprint-objects", async (_, { owner, repo, tag, token, hashes }) => {
+  const NAME_RE = /^[A-Za-z0-9._-]{1,100}$/;
+  if (!NAME_RE.test(owner || "") || !NAME_RE.test(repo || "") || typeof tag !== "string" || !tag || tag.length > 200) {
+    throw new Error(tm("Repositorio no válido."));
+  }
+  if (typeof token !== "string" || !token) throw new Error(tm("Falta el token de GitHub."));
+  const wanted = [...new Set(Array.isArray(hashes) ? hashes : [])].filter((h) => typeof h === "string" && HASH_RE.test(h)).slice(0, 5000);
+  const fingerprints = {};
+  const missing = [];
+  if (wanted.length === 0) return { fingerprints, missing };
+
+  const headers = { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "User-Agent": "ALaunchi/1.0" };
+  // The tag lookup only embeds the first assets; page through the assets endpoint.
+  const release = await fetchJson(`https://api.github.com/repos/${owner}/${repo}/releases/tags/${encodeURIComponent(tag)}`, headers);
+  const assetByName = new Map();
+  for (let page = 1; page <= 100; page++) {
+    const assets = await fetchJson(`https://api.github.com/repos/${owner}/${repo}/releases/${release.id}/assets?per_page=100&page=${page}`, headers);
+    if (!Array.isArray(assets)) break;
+    for (const a of assets) assetByName.set(a.name, a.id);
+    if (assets.length < 100) break;
+  }
+
+  const failed = [];
+  await mapLimit(wanted, 3, async (hash) => {
+    try {
+      const cachePath = objectCachePath(hash);
+      if (!fsSync.existsSync(cachePath)) {
+        const id = assetByName.get(hash);
+        if (!id) {
+          missing.push(hash);
+          return;
+        }
+        await ensureObjectWithGithubRetry(hash, `https://api.github.com/repos/${owner}/${repo}/releases/assets/${id}`, {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/octet-stream",
+          "User-Agent": "ALaunchi/1.0",
+        });
+      }
+      const st = await fs.stat(cachePath);
+      if (st.size > CF_FINGERPRINT_MAX_BYTES) return; // too big to be a mod; left unchecked like the local scan
+      fingerprints[hash] = curseForgeFingerprint(await fs.readFile(cachePath));
+    } catch (e) {
+      failed.push(`${hash.slice(0, 12)}…: ${e?.message || e}`);
+    }
+  });
+  if (failed.length > 0) {
+    throw new Error(tm("No se pudieron leer {n} archivo(s) ya publicados para revisarlos en CurseForge:", { n: failed.length }) + "\n" + failed.slice(0, 10).join("\n"));
+  }
+  return { fingerprints, missing };
 });
 
 // Structure files (Litematica exports to schematics/, WorldEdit/FAWE to
@@ -4210,10 +4490,36 @@ ipcMain.handle("mc:set-mod-enabled", async (_, { modpackId, path: relPath, enabl
   return { success: true };
 });
 
+// Where content may be downloaded into an instance from. Mods (code that runs
+// with the game) and resource/shader packs only from the sites we share by
+// reference and our own Storage (chat, Biblioteca de mods); anything else
+// (schematics come from several third-party sites) at least over https.
+const INSTANCE_CONTENT_HOSTS = new Set([
+  "cdn.modrinth.com",
+  "edge.forgecdn.net",
+  "mediafilez.forgecdn.net",
+  "firebasestorage.googleapis.com",
+  "storage.googleapis.com",
+]);
+function assertInstanceDownloadAllowed(url, relPath) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    throw new Error(tm("URL de descarga no válida."));
+  }
+  if (u.protocol !== "https:") throw new Error(tm("Solo se descarga contenido por https."));
+  const top = String(relPath || "").replace(/\\/g, "/").split("/")[0].toLowerCase();
+  if (["mods", "resourcepacks", "shaderpacks"].includes(top) && !INSTANCE_CONTENT_HOSTS.has(u.hostname)) {
+    throw new Error(tm("Origen de descarga no permitido: {host}", { host: u.hostname }));
+  }
+}
+
 ipcMain.handle("mc:update-instance-file", async (_, { modpackId, oldPath, newPath, url, sha1 }) => {
   const instanceDir = instanceDirFor(modpackId);
   const target = safeJoin(instanceDir, newPath);
   const oldTarget = safeJoin(instanceDir, oldPath);
+  assertInstanceDownloadAllowed(url, newPath);
   await fs.mkdir(path.dirname(target), { recursive: true });
   const tmpPath = `${target}.tmp.${process.pid}.${Date.now().toString(36)}`;
   try {
@@ -4233,6 +4539,35 @@ ipcMain.handle("mc:update-instance-file", async (_, { modpackId, oldPath, newPat
   return { success: true, newPath };
 });
 
+// Bytes of a content file (mod/shader/resource pack) from one of the allowed CDNs,
+// for the admin file manager's "Añadir contenido": CurseForge's CDN sends no CORS
+// headers, so the renderer can't fetch it itself. Same hosts as instance downloads.
+const CONTENT_FETCH_MAX_BYTES = 512 * 1024 * 1024;
+ipcMain.handle("content:fetch-bytes", async (_, { url, sha1 }) => {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    throw new Error(tm("URL de descarga no válida."));
+  }
+  if (u.protocol !== "https:" || !INSTANCE_CONTENT_HOSTS.has(u.hostname)) {
+    throw new Error(tm("Origen de descarga no permitido: {host}", { host: u.hostname }));
+  }
+  const tmpPath = path.join(os.tmpdir(), `alaunchi-content-${process.pid}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`);
+  try {
+    await downloadFile(url, tmpPath, null);
+    const stat = await fs.stat(tmpPath);
+    if (stat.size > CONTENT_FETCH_MAX_BYTES) throw new Error(tm("El archivo es demasiado grande."));
+    const buf = await fs.readFile(tmpPath);
+    if (sha1 && crypto.createHash("sha1").update(buf).digest("hex") !== String(sha1).toLowerCase()) {
+      throw new Error(tm("Hash mismatch al descargar el archivo."));
+    }
+    return buf;
+  } finally {
+    await fs.unlink(tmpPath).catch(() => {});
+  }
+});
+
 // Reads a file already inside an instance as base64 — used to share content
 // (mods/shaders/textures/emotes) in chat, uploading the sender's own local copy.
 ipcMain.handle("mc:read-instance-file", async (_, { modpackId, path: relPath }) => {
@@ -4242,23 +4577,40 @@ ipcMain.handle("mc:read-instance-file", async (_, { modpackId, path: relPath }) 
   return { base64: buf.toString("base64") };
 });
 
-ipcMain.handle("mc:download-instance-file", async (_, { modpackId, path: relPath, url, sha1 }) => {
+// ── Duplicate guard for content downloads (electron/content-dedupe.js) ──────
+// With `dedupe`, a download is dropped when the folder already has the same file or,
+// for mods, a jar declaring the same mod id — whatever site each one came from.
+const contentDedupe = createContentDedupe({ cachedSha1, hashFileSha1, jarOwnIds, maxCache: SHA1_CACHE_MAX });
+
+ipcMain.handle("mods:jar-ids", async (_, { modpackId }) => contentDedupe.instanceJarIds(instanceDirFor(assertSafeInstanceId(modpackId))));
+
+ipcMain.handle("mc:download-instance-file", async (_, { modpackId, path: relPath, url, sha1, dedupe }) => {
   const instanceDir = instanceDirFor(modpackId);
   const target = safeJoin(instanceDir, relPath);
+  assertInstanceDownloadAllowed(url, relPath);
   await fs.mkdir(path.dirname(target), { recursive: true });
-  const tmpPath = `${target}.tmp.${process.pid}.${Date.now().toString(36)}`;
+  // Already there with these exact bytes under this name: nothing to download.
+  if (dedupe && sha1) {
+    const there = await fs.stat(target).then((s) => cachedSha1(target, s), () => null);
+    if (there === sha1) return { success: true, skipped: "same-file", existingPath: relPath };
+  }
+  const tmpPath = `${target}.tmp.${process.pid}.${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   try {
     await downloadFile(url, tmpPath, null);
     if (sha1) {
       const actual = await hashFileSha1(tmpPath);
       if (actual !== sha1) throw new Error(tm("Hash mismatch al descargar el archivo."));
     }
-    await fs.rename(tmpPath, target);
+    if (!dedupe) {
+      await fs.rename(tmpPath, target);
+      return { success: true };
+    }
+    const dup = await contentDedupe.placeUnlessDuplicate(modpackId, instanceDir, relPath, tmpPath, target, sha1);
+    return dup ? { success: true, ...dup } : { success: true };
   } catch (e) {
     await fs.unlink(tmpPath).catch(() => {});
     throw e;
   }
-  return { success: true };
 });
 
 // Content-type detection for a file the renderer is about to add to an instance
@@ -4299,12 +4651,41 @@ const SCHEMATIC_ASSET_PREFIXES = [
   "assets/minecraft/blockstates/",
   "assets/minecraft/models/block/",
   "assets/minecraft/textures/block/",
+  // Block entities deepslate draws itself (SpecialRenderers): chests, signs,
+  // beds, shulker boxes, banners, bells, conduits, pots, copper golem statues
+  // and mob heads. Without them they came out in the magenta/black "missing" texture.
+  ...[
+    "chest/",
+    "signs/",
+    "bed/",
+    "shulker/",
+    "banner/",
+    "banner_base.png",
+    "bell/",
+    "conduit/",
+    "decorated_pot/",
+    "copper_golem/",
+    "skeleton/",
+    "zombie/zombie.png",
+    "creeper/creeper.png",
+    "piglin/piglin.png",
+    "enderdragon/dragon.png",
+    "player/wide/steve.png",
+  ].map((p) => `assets/minecraft/textures/entity/${p}`),
 ];
+/** Bump when SCHEMATIC_ASSET_PREFIXES grows: older caches get re-extracted. */
+const SCHEMATIC_ASSETS_VERSION = 2;
 
 async function ensureSchematicAssetsCached(mcVersion, onProgress) {
   const dir = path.join(SCHEMATIC_CACHE_DIR, mcVersion);
   const marker = path.join(dir, "_complete.json");
-  if (fsSync.existsSync(marker)) return dir;
+  if (fsSync.existsSync(marker)) {
+    try {
+      if ((JSON.parse(fsSync.readFileSync(marker, "utf8")).assetsVersion ?? 1) >= SCHEMATIC_ASSETS_VERSION) return dir;
+    } catch {
+      /* unreadable marker: extract again */
+    }
+  }
 
   onProgress?.({ stage: "downloading_client", progress: 0 });
   const { clientJarPath } = await ensureClientJar(mcVersion, (progress) =>
@@ -4326,7 +4707,10 @@ async function ensureSchematicAssetsCached(mcVersion, onProgress) {
     if (done % 200 === 0) onProgress?.({ stage: "extracting", progress: Math.round((done / entries.length) * 100) });
   }
 
-  await fs.writeFile(marker, JSON.stringify({ mcVersion, extractedAt: Date.now(), fileCount: entries.length }));
+  await fs.writeFile(
+    marker,
+    JSON.stringify({ mcVersion, extractedAt: Date.now(), fileCount: entries.length, assetsVersion: SCHEMATIC_ASSETS_VERSION })
+  );
   return dir;
 }
 
@@ -4347,11 +4731,16 @@ async function readSchematicAssetBundle(dir) {
     models[`minecraft:block/${path.basename(name, ".json")}`] = JSON.parse(await fs.readFile(path.join(modelsDir, name), "utf8"));
   }
 
-  const texturesDir = path.join(dir, "textures", "block");
-  for (const name of await fs.readdir(texturesDir).catch(() => [])) {
-    if (!name.endsWith(".png")) continue;
-    const buf = await fs.readFile(path.join(texturesDir, name));
-    textures[`minecraft:block/${path.basename(name, ".png")}`] = buf.toString("base64");
+  // textures/block/*.png and textures/entity/**.png, keyed like deepslate asks
+  // for them ("minecraft:block/stone", "minecraft:entity/chest/normal").
+  for (const kind of ["block", "entity"]) {
+    const root = path.join(dir, "textures", kind);
+    const entries = await fs.readdir(root, { recursive: true }).catch(() => []);
+    for (const rel of entries) {
+      if (!rel.endsWith(".png")) continue;
+      const buf = await fs.readFile(path.join(root, rel));
+      textures[`minecraft:${kind}/${rel.replace(/\\/g, "/").replace(/\.png$/, "")}`] = buf.toString("base64");
+    }
   }
 
   return { blockstates, models, textures };
@@ -4364,6 +4753,140 @@ ipcMain.handle("mc:get-schematic-assets", async (event, { mcVersion }) => {
   );
   win?.webContents.send("schematic-assets-progress", { mcVersion, stage: "ready", progress: 100 });
   return readSchematicAssetBundle(dir);
+});
+
+// Modded blocks in a schematic: their blockstates, models and textures come
+// from the jars in the instance's own mods/ folder (never downloaded or kept
+// anywhere else — same rule as the vanilla assets). Only what the given blocks
+// need is read: blockstate → its models → their parents → their textures.
+// Jars are opened with the small zip reader from crash-diagnosis.js (central
+// directory + the entries asked for), never loaded whole.
+const { openZipFile: openModZip } = require("./crash-diagnosis")._internal;
+const SCHEMATIC_MOD_MAX_BLOCKS = 2000;
+const SCHEMATIC_MOD_MAX_TEXTURE_BYTES = 48 * 1024 * 1024;
+/** instanceDir → { key, index: Map<namespace, jarPath[]> }, rebuilt when mods/ changes. */
+const schematicModIndexCache = new Map();
+
+async function schematicModIndex(instanceDir) {
+  const modsDir = path.join(instanceDir, "mods");
+  const names = (await fs.readdir(modsDir).catch(() => [])).filter((n) => n.toLowerCase().endsWith(".jar")).sort();
+  const stats = await Promise.all(names.map((n) => fs.stat(path.join(modsDir, n)).catch(() => null)));
+  const key = names.map((n, i) => `${n}:${stats[i]?.size}:${stats[i]?.mtimeMs}`).join("|");
+  const cached = schematicModIndexCache.get(instanceDir);
+  if (cached?.key === key) return cached.index;
+
+  const index = new Map();
+  let next = 0;
+  const worker = async () => {
+    while (next < names.length) {
+      const file = path.join(modsDir, names[next++]);
+      let zip = null;
+      try {
+        zip = await openModZip(file);
+        const namespaces = new Set();
+        for (const entry of zip.entries.keys()) {
+          const m = /^assets\/([^/]+)\/(?:blockstates|models|textures)\//.exec(entry);
+          if (m && m[1] !== "minecraft") namespaces.add(m[1]);
+        }
+        for (const ns of namespaces) {
+          if (!index.has(ns)) index.set(ns, []);
+          index.get(ns).push(file);
+        }
+      } catch {
+        /* damaged or zip64 jar: its blocks just aren't drawn */
+      } finally {
+        await zip?.close().catch(() => {});
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: 8 }, worker));
+  schematicModIndexCache.set(instanceDir, { key, index });
+  return index;
+}
+
+/** "ns:path" (or a bare "path", which means minecraft) → [ns, path]. */
+function splitResourceId(id) {
+  const i = id.indexOf(":");
+  return i < 0 ? ["minecraft", id] : [id.slice(0, i), id.slice(i + 1)];
+}
+
+ipcMain.handle("mc:get-schematic-mod-assets", async (_, { modpackId, blocks }) => {
+  const out = { blockstates: {}, models: {}, textures: {} };
+  if (!Array.isArray(blocks) || blocks.length === 0) return out;
+  const index = await schematicModIndex(instanceDirFor(modpackId));
+  if (index.size === 0) return out;
+
+  const opened = new Map(); // jar path → zip
+  const readAsset = async (ns, rel) => {
+    for (const jar of index.get(ns) || []) {
+      let zip = opened.get(jar);
+      if (zip === undefined) {
+        zip = await openModZip(jar).catch(() => null);
+        opened.set(jar, zip);
+      }
+      if (!zip) continue;
+      const buf = await zip.read(`assets/${ns}/${rel}`).catch(() => null);
+      if (buf) return buf;
+    }
+    return null;
+  };
+  const readJson = async (ns, rel) => {
+    const buf = await readAsset(ns, rel);
+    if (!buf) return null;
+    try {
+      return JSON.parse(buf.toString("utf8").replace(/^﻿/, ""));
+    } catch {
+      return null;
+    }
+  };
+
+  try {
+    const modelQueue = [];
+    for (const block of blocks.slice(0, SCHEMATIC_MOD_MAX_BLOCKS)) {
+      if (typeof block !== "string") continue;
+      const [ns, name] = splitResourceId(block);
+      if (ns === "minecraft" || !index.has(ns) || !/^[a-z0-9_.\-/]+$/.test(name)) continue;
+      const json = await readJson(ns, `blockstates/${name}.json`);
+      if (!json || typeof json !== "object") continue;
+      out.blockstates[`${ns}:${name}`] = json;
+      const take = (v) => {
+        for (const m of Array.isArray(v) ? v : [v]) if (m && typeof m.model === "string") modelQueue.push(m.model);
+      };
+      if (json.variants && typeof json.variants === "object") Object.values(json.variants).forEach(take);
+      if (Array.isArray(json.multipart)) json.multipart.forEach((part) => take(part?.apply));
+    }
+
+    const seenModels = new Set();
+    const textureIds = new Set();
+    while (modelQueue.length > 0) {
+      const [ns, p] = splitResourceId(modelQueue.pop());
+      const id = `${ns}:${p}`;
+      // Vanilla models are already in the vanilla bundle.
+      if (seenModels.has(id) || ns === "minecraft" || !index.has(ns) || !/^[a-z0-9_.\-/]+$/.test(p)) continue;
+      seenModels.add(id);
+      const json = await readJson(ns, `models/${p}.json`);
+      if (!json || typeof json !== "object") continue;
+      out.models[id] = json;
+      if (typeof json.parent === "string") modelQueue.push(json.parent);
+      for (const tex of Object.values(json.textures || {})) {
+        if (typeof tex === "string" && !tex.startsWith("#")) textureIds.add(tex);
+      }
+    }
+
+    let textureBytes = 0;
+    for (const tex of textureIds) {
+      const [ns, p] = splitResourceId(tex);
+      if (ns === "minecraft" || !index.has(ns) || !/^[a-z0-9_.\-/]+$/.test(p)) continue;
+      const buf = await readAsset(ns, `textures/${p}.png`);
+      if (!buf) continue;
+      textureBytes += buf.length;
+      if (textureBytes > SCHEMATIC_MOD_MAX_TEXTURE_BYTES) break;
+      out.textures[`${ns}:${p}`] = buf.toString("base64");
+    }
+  } finally {
+    await Promise.all([...opened.values()].map((z) => z?.close().catch(() => {})));
+  }
+  return out;
 });
 
 // The 12 frames of Minecraft's falling cherry-blossom particle, pulled from a
@@ -7083,6 +7606,209 @@ app.on("will-quit", () => {
   for (const id of Array.from(liveServerConnections.keys())) {
     disconnectServerConnection(id).catch(() => {});
   }
+});
+
+// ── DatHost: turn a hosted server on/off and see its status ─────────────────
+// Only power and status — files still go through the FTP/SFTP side above.
+// DatHost's API has no keys: HTTP basic with the account's email + password, so
+// the password is encrypted here (safeStorage, never plaintext) and never leaves
+// main. A server entry links to one DatHost server by its id (`dathostServerId`).
+// An account made with Google sign-in has no password: then a second DatHost
+// account (email + password) is invited to it ("Shared Account Access", which can
+// start/stop servers but not see billing) and every call carries
+// `Account-Email: <the main account>` (`ownerEmail`).
+const DATHOST_FILE = path.join(APP_DATA_DIR, "dathost.json");
+const DATHOST_API = "https://dathost.com/api/0.1";
+
+async function readDathostAccount() {
+  try {
+    const parsed = JSON.parse(await fs.readFile(DATHOST_FILE, "utf-8"));
+    return parsed?.email && parsed?.encryptedPassword ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function assertDathostServerId(id) {
+  if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new Error(tm("Servidor de DatHost no válido."));
+  return id;
+}
+
+async function dathostRequest(method, apiPath, { email, password, ownerEmail, body } = {}) {
+  let creds = email && password ? { email, password, ownerEmail: ownerEmail || null } : null;
+  if (!creds) {
+    const account = await readDathostAccount();
+    if (!account) throw new Error(tm("No hay ninguna cuenta de DatHost conectada."));
+    creds = { email: account.email, password: decryptPassword(account.encryptedPassword), ownerEmail: account.ownerEmail || null };
+  }
+  const headers = { Authorization: `Basic ${Buffer.from(`${creds.email}:${creds.password}`).toString("base64")}` };
+  if (creds.ownerEmail) headers["Account-Email"] = creds.ownerEmail;
+  let res;
+  try {
+    res = await fetch(`${DATHOST_API}${apiPath}`, {
+      method,
+      headers,
+      body,
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch (e) {
+    throw new Error(tm("No se pudo conectar con DatHost: {message}", { message: e.message }));
+  }
+  if (res.status === 401) throw new Error(tm("DatHost no acepta el email o la contraseña."));
+  if (res.status === 403) {
+    throw new Error(
+      creds.ownerEmail
+        ? tm("DatHost no deja a {email} usar la cuenta {owner}: invítala en Acceso compartido de esa cuenta.", { email: creds.email, owner: creds.ownerEmail })
+        : tm("DatHost no acepta el email o la contraseña.")
+    );
+  }
+  if (res.status === 404) throw new Error(tm("Ese servidor ya no existe en DatHost."));
+  if (res.status === 409) throw new Error(tm("DatHost aún está aplicando un cambio en el servidor. Prueba en un momento."));
+  if (res.status === 400) throw new Error(tm("DatHost no deja encenderlo: revisa la suscripción del servidor."));
+  if (res.status === 503) throw new Error(tm("DatHost está en mantenimiento o sin máquinas libres ahora mismo."));
+  if (res.status === 507) throw new Error(tm("El servidor ha llegado a su límite de almacenamiento en DatHost."));
+  if (!res.ok) throw new Error(tm("DatHost respondió con un error ({status}).", { status: res.status }));
+  const text = await res.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    // Not JSON (the console backlog isn't documented as either): the text itself.
+    return text;
+  }
+}
+
+/** What the renderer gets of a DatHost server: status only, nothing account-related. */
+function dathostServerView(s) {
+  return {
+    id: String(s.id),
+    name: String(s.name ?? ""),
+    game: String(s.game ?? ""),
+    on: !!s.on,
+    booting: !!s.booting,
+    playersOnline: Number(s.players_online ?? 0),
+    address: s.custom_domain || s.ip || s.raw_ip || "",
+    port: Number(s.ports?.game ?? 0) || null,
+    error: s.server_error ? String(s.server_error) : null,
+    maintenance: !!s.ongoing_maintenance,
+    diskUsageBytes: Number(s.disk_usage_bytes ?? 0) || null,
+    maxDiskGb: Number(s.max_disk_usage_gb ?? 0) || null,
+  };
+}
+
+/** DatHost's graph points ({timestamp, value}); the timestamp's unit isn't
+ *  documented, so seconds are told apart from milliseconds by size. */
+function dathostGraph(points) {
+  if (!Array.isArray(points)) return [];
+  return points
+    .map((p) => {
+      const ts = Number(p?.timestamp);
+      return { t: ts < 1e12 ? ts * 1000 : ts, v: Number(p?.value ?? 0) };
+    })
+    .filter((p) => Number.isFinite(p.t) && Number.isFinite(p.v))
+    .sort((a, b) => a.t - b.t);
+}
+
+/** The console backlog as lines, whatever shape DatHost sends it in. */
+function dathostConsoleLines(raw) {
+  let lines;
+  if (typeof raw === "string") lines = raw.split(/\r?\n/);
+  else if (Array.isArray(raw)) lines = raw;
+  else if (raw && Array.isArray(raw.lines)) lines = raw.lines;
+  else if (raw && typeof raw.lines === "string") lines = raw.lines.split(/\r?\n/);
+  else lines = [];
+  return lines.map((l) => (typeof l === "string" ? l : typeof l?.line === "string" ? l.line : JSON.stringify(l))).filter((l, i, a) => l !== "" || i < a.length - 1);
+}
+
+ipcMain.handle("dathost:get-account", async () => {
+  const account = await readDathostAccount();
+  return account ? { email: account.email, ownerEmail: account.ownerEmail || null } : null;
+});
+
+ipcMain.handle("dathost:set-account", async (_, { email, password, ownerEmail }) => {
+  email = String(email || "").trim();
+  password = String(password || "");
+  ownerEmail = String(ownerEmail || "").trim() || null;
+  if (ownerEmail && ownerEmail.toLowerCase() === email.toLowerCase()) ownerEmail = null;
+  if (!email || !password) throw new Error(tm("Escribe el email y la contraseña de DatHost."));
+  // Only saved once DatHost has accepted them — and, with shared access, once the
+  // invited account can really see the main one's servers.
+  await dathostRequest("GET", ownerEmail ? "/game-servers" : "/account", { email, password, ownerEmail });
+  await fs.writeFile(DATHOST_FILE, JSON.stringify({ email, ownerEmail, encryptedPassword: encryptPassword(password) }));
+  return { email, ownerEmail };
+});
+
+ipcMain.handle("dathost:clear-account", async () => {
+  await fs.unlink(DATHOST_FILE).catch(() => {});
+  const servers = await readServers();
+  if (servers.some((s) => s.dathostServerId)) {
+    await writeServers(servers.map(({ dathostServerId, ...rest }) => rest));
+  }
+  return { success: true };
+});
+
+ipcMain.handle("dathost:list-servers", async () => {
+  const list = await dathostRequest("GET", "/game-servers");
+  return Array.isArray(list) ? list.map(dathostServerView) : [];
+});
+
+ipcMain.handle("dathost:server-status", async (_, { serverId }) => {
+  const id = assertDathostServerId(serverId);
+  // The single-item GET is the one that refreshes `booting`.
+  const server = dathostServerView(await dathostRequest("GET", `/game-servers/${encodeURIComponent(id)}`));
+  let players = [];
+  if (server.on && server.playersOnline > 0) {
+    const metrics = await dathostRequest("GET", `/game-servers/${encodeURIComponent(id)}/metrics`).catch(() => null);
+    players = Array.isArray(metrics?.players_online) ? metrics.players_online.map((p) => String(p?.name ?? "")).filter(Boolean) : [];
+  }
+  return { ...server, players };
+});
+
+ipcMain.handle("dathost:power", async (_, { serverId, action }) => {
+  const id = assertDathostServerId(serverId);
+  // DatHost's "start" reboots a server that is already on.
+  if (action !== "start" && action !== "stop" && action !== "restart") throw new Error(tm("Acción no válida."));
+  await dathostRequest("POST", `/game-servers/${encodeURIComponent(id)}/${action === "stop" ? "stop" : "start"}`);
+  return { success: true };
+});
+
+ipcMain.handle("dathost:console-read", async (_, { serverId, maxLines }) => {
+  const id = assertDathostServerId(serverId);
+  const n = Math.min(Math.max(Number(maxLines) || 500, 1), 5000);
+  return { lines: dathostConsoleLines(await dathostRequest("GET", `/game-servers/${encodeURIComponent(id)}/console?max_lines=${n}`)) };
+});
+
+ipcMain.handle("dathost:console-send", async (_, { serverId, line }) => {
+  const id = assertDathostServerId(serverId);
+  line = String(line ?? "").replace(/^\//, "").trim();
+  if (!line) throw new Error(tm("Escribe un comando."));
+  if (line.length > 1000 || /[\r\n]/.test(line)) throw new Error(tm("Ese comando no es válido."));
+  const body = new FormData();
+  body.append("line", line);
+  await dathostRequest("POST", `/game-servers/${encodeURIComponent(id)}/console`, { body });
+  return { success: true };
+});
+
+ipcMain.handle("dathost:metrics", async (_, { serverId }) => {
+  const id = assertDathostServerId(serverId);
+  const m = await dathostRequest("GET", `/game-servers/${encodeURIComponent(id)}/metrics`);
+  return {
+    memory: dathostGraph(m?.memory_usage_bytes_graph),
+    players: dathostGraph(m?.players_online_graph),
+  };
+});
+
+ipcMain.handle("servers:set-dathost", async (_, { id, dathostServerId }) => {
+  const servers = await readServers();
+  const idx = servers.findIndex((s) => s.id === id);
+  if (idx === -1) throw new Error(tm("Servidor no encontrado."));
+  if (dathostServerId) servers[idx] = { ...servers[idx], dathostServerId: assertDathostServerId(dathostServerId) };
+  else {
+    const { dathostServerId: _old, ...rest } = servers[idx];
+    servers[idx] = rest;
+  }
+  await writeServers(servers);
+  return redactServer(servers[idx]);
 });
 
 ipcMain.handle("servers:list", async () => (await readServers()).map(redactServer));

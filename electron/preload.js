@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   installSnapshot: (args) => ipcRenderer.invoke("mc:install-snapshot", args),
   listInstanceFiles: (args) => ipcRenderer.invoke("mc:list-instance-files", args),
   curseForgeFingerprints: (args) => ipcRenderer.invoke("curseforge:fingerprints", args),
+  curseForgeFingerprintObjects: (args) => ipcRenderer.invoke("curseforge:fingerprint-objects", args),
   deleteInstanceFile: (args) => ipcRenderer.invoke("mc:delete-instance-file", args),
   renameInstanceFile: (args) => ipcRenderer.invoke("mc:rename-instance-file", args),
   setModEnabled: (args) => ipcRenderer.invoke("mc:set-mod-enabled", args),
@@ -43,6 +44,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   diagnoseCrash: (args) => ipcRenderer.invoke("crash:diagnose", args),
   applyCrashFix: (args) => ipcRenderer.invoke("crash:apply-fix", args),
   getDeclaredModDeps: (args) => ipcRenderer.invoke("mods:declared-deps", args),
+  getModJarIds: (args) => ipcRenderer.invoke("mods:jar-ids", args),
   translateGoogle: (args) => ipcRenderer.invoke("translate:google", args),
   onCrashDiagnoseProgress: (callback) => {
     const handler = (_, data) => callback(data);
@@ -57,10 +59,12 @@ contextBridge.exposeInMainWorld("electronAPI", {
   updateInstanceFile: (args) => ipcRenderer.invoke("mc:update-instance-file", args),
   downloadInstanceFile: (args) => ipcRenderer.invoke("mc:download-instance-file", args),
   readInstanceFile: (args) => ipcRenderer.invoke("mc:read-instance-file", args),
+  fetchContentBytes: (args) => ipcRenderer.invoke("content:fetch-bytes", args),
   classifyDroppedFile: (args) => ipcRenderer.invoke("mc:classify-dropped-file", args),
   writeInstanceFile: (args) => ipcRenderer.invoke("mc:write-instance-file", args),
   listSchematics: (args) => ipcRenderer.invoke("mc:list-schematics", args),
   getSchematicAssets: (args) => ipcRenderer.invoke("mc:get-schematic-assets", args),
+  getSchematicModAssets: (args) => ipcRenderer.invoke("mc:get-schematic-mod-assets", args),
   searchSchematicsOnline: (args) => ipcRenderer.invoke("mc:search-schematics-online", args),
   getSchematicPost: (args) => ipcRenderer.invoke("mc:get-schematic-post", args),
   getSchematicFiles: (args) => ipcRenderer.invoke("mc:get-schematic-files", args),
@@ -92,6 +96,10 @@ contextBridge.exposeInMainWorld("electronAPI", {
   chooseCurseForgeFolder: () => ipcRenderer.invoke("curseforge:choose-folder"),
   importCurseForgeInstance: (args) => ipcRenderer.invoke("curseforge:import", args),
   installModrinthModpack: (args) => ipcRenderer.invoke("modrinth:install-modpack", args),
+  readCurseForgeModpack: (args) => ipcRenderer.invoke("curseforge:read-modpack", args),
+  locateCurseForgeFiles: (args) => ipcRenderer.invoke("curseforge:locate-files", args),
+  discardCurseForgeModpack: (args) => ipcRenderer.invoke("curseforge:discard-modpack", args),
+  installCurseForgeModpack: (args) => ipcRenderer.invoke("curseforge:install-modpack", args),
   changeModrinthModpackVersion: (args) => ipcRenderer.invoke("modrinth:change-modpack-version", args),
   onModrinthInstallProgress: (callback) => {
     const handler = (_, data) => callback(data);
@@ -237,6 +245,16 @@ contextBridge.exposeInMainWorld("electronAPI", {
   deleteServerDirectory: (args) => ipcRenderer.invoke("servers:delete-directory", args),
   createServerDirectory: (args) => ipcRenderer.invoke("servers:create-directory", args),
   renameServerPath: (args) => ipcRenderer.invoke("servers:rename", args),
+  setServerDathost: (args) => ipcRenderer.invoke("servers:set-dathost", args),
+  dathostGetAccount: () => ipcRenderer.invoke("dathost:get-account"),
+  dathostSetAccount: (args) => ipcRenderer.invoke("dathost:set-account", args),
+  dathostClearAccount: () => ipcRenderer.invoke("dathost:clear-account"),
+  dathostListServers: () => ipcRenderer.invoke("dathost:list-servers"),
+  dathostServerStatus: (args) => ipcRenderer.invoke("dathost:server-status", args),
+  dathostPower: (args) => ipcRenderer.invoke("dathost:power", args),
+  dathostConsoleRead: (args) => ipcRenderer.invoke("dathost:console-read", args),
+  dathostConsoleSend: (args) => ipcRenderer.invoke("dathost:console-send", args),
+  dathostMetrics: (args) => ipcRenderer.invoke("dathost:metrics", args),
 
   // In-game overlay (overlay.html) + its settings
   getOverlayState: () => ipcRenderer.invoke("overlay:get-state"),

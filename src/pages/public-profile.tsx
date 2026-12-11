@@ -1,4 +1,5 @@
 import { Hint } from "@/components/hint";
+import { useSideNav } from "@/lib/side-nav";
 import { useEffect, useState } from "react";
 import { useLocation, useParams } from "wouter";
 import { Boxes, Clock, Download, Gamepad2, Heart, Home as HomeIcon, Loader2, Lock, MessageSquare, Play, Square, UserMinus, UserPlus } from "lucide-react";
@@ -315,7 +316,8 @@ export default function PublicProfile() {
 
   const handleOpenChat = () => {
     openChat(targetUuid);
-    setLocation("/hub");
+    // With the sidebar on, the chat opens right here.
+    if (!useSideNav.getState().enabled) setLocation("/hub");
   };
 
   return (

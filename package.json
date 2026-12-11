@@ -6,7 +6,7 @@
   "type": "module",
   "main": "electron/main.js",
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && node scripts/check-cf-fingerprint.mjs",
     "electron:dev": "concurrently -k --names \"VITE,ELECTRON\" -c \"cyan,yellow\" \"vite\" \"wait-on http://127.0.0.1:5173 && cross-env NODE_ENV=development electron .\"",
     "electron:dev:navidad": "cross-env VITE_DEV_CHRISTMAS=1 npm run electron:dev",
     "build:splash": "esbuild scripts/splash/entry.js --bundle --minify --format=iife --target=chrome120 --legal-comments=inline --loader:.png=dataurl --outfile=electron/splash-effects.js",

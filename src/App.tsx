@@ -61,6 +61,7 @@ function prefetchLazyPages() {
   prefetchHeavyChunks();
 }
 import { Titlebar } from "@/components/titlebar";
+import { AppSidebar } from "@/components/app-sidebar";
 import { Snowfall } from "@/components/christmas-decorations";
 import { OnboardingTour } from "@/components/onboarding-tour";
 import { OnlineTour } from "@/components/online-tour";
@@ -368,10 +369,15 @@ function App() {
             <OptionalGroupsDialog />
             <CrashWatcher />
             <InstanceJoinWatcher />
-            <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
-              <ErrorBoundary>
-                {appReady ? <Router /> : <AppSplash />}
-              </ErrorBoundary>
+            <div className="flex-1 min-h-0 flex">
+              {/* Barra lateral (prueba de diseño, lib/side-nav.ts): renders
+                  nothing when it's off, signed out or on the login screen. */}
+              {appReady && <AppSidebar />}
+              <div className="flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-hidden">
+                <ErrorBoundary>
+                  {appReady ? <Router /> : <AppSplash />}
+                </ErrorBoundary>
+              </div>
             </div>
           </div>
         </WouterRouter>

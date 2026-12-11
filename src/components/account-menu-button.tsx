@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { AnimatePresence, motion } from "framer-motion";
-import { Shirt, Settings, Users, Globe, Server, ChevronLeft, ChevronDown, ChevronRight, BookMarked, Trophy, Medal, type LucideIcon } from "lucide-react";
+import { Shirt, Settings, Users, Globe, Server, ChevronLeft, ChevronDown, ChevronRight, ChevronUp, BookMarked, Trophy, Medal, type LucideIcon } from "lucide-react";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 // Loaded on demand (three.js) — see components/lazy-heavy.tsx.
 import { SkinManagerPanel } from "@/components/lazy-heavy";
@@ -30,6 +30,7 @@ import { useDevDecoOverride } from "@/lib/dev-deco-override";
 import { DecoratedIcon, useLiveIconColors, useLiveIconDecoration } from "@/components/icon-decoration";
 import { useDismissOnOutsideClick } from "@/hooks/use-dismiss-on-outside-click";
 import { cn } from "@/lib/utils";
+import { useSideNavOn } from "@/lib/side-nav";
 
 import { t } from "@/i18n";
 // DEV ONLY: decoration picked in Personalizar → Pruebas, drawn around your head
@@ -41,6 +42,10 @@ const DevDecoratedHead = import.meta.env.DEV
 interface AccountMenuButtonProps {
   uuid: string | null;
   username: string | null;
+  /** "sidebar": at the bottom of the app's sidebar (lib/side-nav.ts) — full
+   *  width, with your status under the name; `collapsed` leaves just the head. */
+  variant?: "footer" | "sidebar";
+  collapsed?: boolean;
 }
 
 // Opening/closing: a short fade with a small rise, transform + opacity only so
@@ -99,7 +104,7 @@ const MENU_BODY_H = "h-[428px]";
  *  (your character, Personalizar, Perfil/Amigos/Instancias online/Configuración), coordinated
  *  with the other footer popups (presence, chat) via useHeaderOverlay so only
  *  one is ever open at a time. */
-export function AccountMenuButton({ uuid, username }: AccountMenuButtonProps) {
+export function AccountMenuButton({ uuid, username, variant = "footer", collapsed = false }: AccountMenuButtonProps) {
   const [, setLocation] = useLocation();
   const myHeadUrl = usePlayerHeadUrl(uuid);
   const mySkinUrl = usePlayerSkinUrl(uuid);
@@ -116,6 +121,7 @@ export function AccountMenuButton({ uuid, username }: AccountMenuButtonProps) {
   // Which screen the panel shows (menu / skin manager / friends) — in the
   // shared store so the players panel can open it straight on "friends".
   const profileView = useHeaderOverlay((s) => s.profileView);
+  const sideNavOn = useSideNavOn();
   const setProfileView = useHeaderOverlay((s) => s.setProfileView);
   const viewedUserUuid = useHeaderOverlay((s) => s.viewedUserUuid);
   const userProfileFrom = useHeaderOverlay((s) => s.userProfileFrom);
@@ -296,12 +302,15 @@ export function AccountMenuButton({ uuid, username }: AccountMenuButtonProps) {
                       <MenuTile icon={Server} label={t("Servers")} onClick={() => setProfileView("servers")} />
                       <MenuTile icon={BookMarked} label={t("Biblioteca")} onClick={() => setProfileView("library")} />
                       {LEAGUES_ENABLED && <MenuTile icon={Trophy} label={t("Liga")} onClick={() => setProfileView("league")} />}
-                      <MenuTile
-                        icon={Settings}
-                        label={t("Configuración")}
-                        onClick={() => go("/settings")}
-                        className={LEAGUES_ENABLED ? undefined : "col-span-2"}
-                      />
+                      {/* With the sidebar on, Ajustes is at its bottom (lib/side-nav.ts). */}
+                      {!sideNavOn && (
+                        <MenuTile
+                          icon={Settings}
+                          label={t("Configuración")}
+                          onClick={() => go("/settings")}
+                          className={LEAGUES_ENABLED ? undefined : "col-span-2"}
+                        />
+                      )}
                     </div>
                   </div>
                 </motion.div>
@@ -546,33 +555,118 @@ export function AccountMenuButton({ uuid, username }: AccountMenuButtonProps) {
             </div>
           </motion.div>
       )}
-      <button
-        ref={buttonRef}
-        type="button"
-        data-tour="account-button"
-        onClick={() => setProfileOpen((v) => !v)}
-        // Accent-tinted, like Actividad: these two are yours, not the instance's.
-        // Hidden under the open panel so it doesn't show through while it fades.
+      {variant === "sidebar" ? (
+        <SidebarAccountButton
+          buttonRef={buttonRef}
+          open={profileOpen}
+          collapsed={collapsed}
+          away={away}
+          username={username}
+          onClick={() => setProfileOpen((v) => !v)}
+          head={
+            <HeadAvatar headUrl={myHeadUrl} username={username} size={30} radius={2} decoration={iconDecoration} colors={iconColors}>
+              <Avatar className="h-[30px] w-[30px] rounded-[2px] border border-white/10">
+                {myHeadUrl && <AvatarImage src={myHeadUrl} alt={username ?? ""} className="rounded-[inherit]" />}
+                <AvatarFallback className="rounded-[inherit] bg-accent/20 text-accent text-xs font-bold">
+                  {username?.charAt(0)?.toUpperCase() ?? "?"}
+                </AvatarFallback>
+              </Avatar>
+            </HeadAvatar>
+          }
+        />
+      ) : (
+        <button
+          ref={buttonRef}
+          type="button"
+          data-tour="account-button"
+          onClick={() => setProfileOpen((v) => !v)}
+          // Accent-tinted, like Actividad: these two are yours, not the instance's.
+          // Hidden under the open panel so it doesn't show through while it fades.
+          className={cn(
+            "relative z-40 flex items-center gap-2 px-3 py-1.5 rounded-md bg-accent/15 backdrop-blur-md border border-transparent hover:bg-accent/25 transition-[background-color,opacity] duration-150",
+            profileOpen && "opacity-0",
+          )}
+        >
+          {/* Same corner proportion as the menu's 48px icon (6px = 12.5%), so the
+              small head doesn't look rounder than the big one. */}
+          <HeadAvatar headUrl={myHeadUrl} username={username} size={24} radius={3} decoration={iconDecoration} colors={iconColors}>
+            <Avatar className="h-6 w-6 rounded-[3px] border border-white/10">
+              {myHeadUrl && <AvatarImage src={myHeadUrl} alt={username ?? ""} className="rounded-[inherit]" />}
+              <AvatarFallback className="rounded-[inherit] bg-accent/20 text-accent text-xs font-bold">
+                {username?.charAt(0)?.toUpperCase() ?? "?"}
+              </AvatarFallback>
+            </Avatar>
+          </HeadAvatar>
+          <span className="text-sm font-medium text-white" data-testid="text-username">
+            {username}
+          </span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** The account button at the bottom of the app's sidebar: head, name and your
+ *  status (En línea / Ausente) — just the head while the bar is folded. */
+function SidebarAccountButton({
+  buttonRef,
+  open,
+  collapsed,
+  away,
+  username,
+  head,
+  onClick,
+}: {
+  buttonRef: React.MutableRefObject<HTMLButtonElement | null>;
+  open: boolean;
+  collapsed: boolean;
+  away: boolean;
+  username: string | null;
+  head: React.ReactNode;
+  onClick: () => void;
+}) {
+  // Same padding folded or not (7px centres the 30px head in the 44px folded
+  // row), so the head stays put while the bar opens and the name fades in.
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      data-tour="account-button"
+      onClick={onClick}
+      aria-label={username ?? t("Mi cuenta")}
+      className={cn(
+        "group relative z-40 w-full h-12 flex items-center gap-2.5 px-[6px] rounded-md border border-white/[0.06] bg-accent/[0.08] hover:bg-accent/[0.16] hover:border-accent/25 transition-[background-color,border-color,opacity] duration-150 overflow-hidden",
+        open && "opacity-0",
+      )}
+    >
+      <span className="relative shrink-0">
+        {head}
+        {/* Status dot on the head's corner. */}
+        <span
+          aria-hidden
+          className={cn(
+            "absolute -bottom-1 -right-1 z-10 h-2.5 w-2.5 rounded-full ring-2 ring-background",
+            away ? "bg-amber-400" : "bg-green-400",
+          )}
+        />
+      </span>
+      <span
         className={cn(
-          "relative z-40 flex items-center gap-2 px-3 py-1.5 rounded-md bg-accent/15 backdrop-blur-md border border-transparent hover:bg-accent/25 transition-[background-color,opacity] duration-150",
-          profileOpen && "opacity-0",
+          "flex-1 min-w-0 flex items-center gap-2 whitespace-nowrap transition-opacity duration-150",
+          collapsed ? "opacity-0" : "opacity-100 delay-75",
         )}
       >
-        {/* Same corner proportion as the menu's 48px icon (6px = 12.5%), so the
-            small head doesn't look rounder than the big one. */}
-        <HeadAvatar headUrl={myHeadUrl} username={username} size={24} radius={3} decoration={iconDecoration} colors={iconColors}>
-          <Avatar className="h-6 w-6 rounded-[3px] border border-white/10">
-            {myHeadUrl && <AvatarImage src={myHeadUrl} alt={username ?? ""} className="rounded-[inherit]" />}
-            <AvatarFallback className="rounded-[inherit] bg-accent/20 text-accent text-xs font-bold">
-              {username?.charAt(0)?.toUpperCase() ?? "?"}
-            </AvatarFallback>
-          </Avatar>
-        </HeadAvatar>
-        <span className="text-sm font-medium text-white" data-testid="text-username">
-          {username}
+        <span className="flex-1 min-w-0 text-left leading-tight">
+          <span className="block truncate text-sm font-semibold text-white" data-testid="text-username">
+            {username}
+          </span>
+          <span className={cn("block truncate text-[11px]", away ? "text-amber-400/90" : "text-muted-foreground")}>
+            {away ? t("Ausente") : t("En línea")}
+          </span>
         </span>
-      </button>
-    </div>
+        <ChevronUp className="h-4 w-4 shrink-0 text-gray-400 group-hover:text-white transition-colors" />
+      </span>
+    </button>
   );
 }
 

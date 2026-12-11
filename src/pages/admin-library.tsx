@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { Library, Loader2, Package, Plus } from "lucide-react";
+import { ALaunchiLogo } from "@/components/source-logos";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { LoaderIcon } from "@/components/loader-icon";
@@ -23,7 +24,7 @@ function summarizeBuilds(builds: LibraryBuild[]): { mcVersion: string; loaders: 
     .map(([mcVersion, list]) => ({ mcVersion, loaders: list.map((b) => b.loader) }));
 }
 
-/** Admin → Biblioteca de mods: the group's own mods, only for the library owner. */
+/** Admin → Mods de ALaunchi: the group's own mods, only for the library owner. */
 export default function AdminLibrary() {
   const { isAuthenticated, uuid, email, username } = useAuth();
   const isOwner = isModLibraryOwner(uuid);
@@ -65,7 +66,7 @@ export default function AdminLibrary() {
             {/* "Volver" lives in the titlebar, same as every other page. */}
             <div className="relative flex items-center gap-3">
               <div className="min-w-0 flex-1">
-                <h1 className="text-xl font-bold leading-tight">{t("Biblioteca de mods")}</h1>
+                <h1 className="text-xl font-bold leading-tight flex items-center gap-2"><ALaunchiLogo className="h-5 w-5" />{t("Mods de ALaunchi")}</h1>
                 <p className="text-xs text-muted-foreground">
                   {mods === null ? t("Cargando…") : tn(mods.length, "{n} mod propio", "{n} mods propios")}
                 </p>

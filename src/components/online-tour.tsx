@@ -128,7 +128,7 @@ function buildSteps(multiple: boolean): TourStep[] {
       chapter: CH_PANELS,
       target: "online-content",
       title: t("Contenido"),
-      body: t("Abre el gestor de la instancia: mods, shaders, resource packs, capturas y más, con búsqueda e instalación desde Modrinth y la Biblioteca. Los paneles de Novedades, Participantes y el chat también se pueden colocar ahí, arrastrándolos a otra columna."),
+      body: t("Abre el gestor de la instancia: mods, shaders, resource packs, capturas y más, con búsqueda e instalación desde Modrinth, CurseForge y los mods de ALaunchi. Los paneles de Novedades, Participantes y el chat también se pueden colocar ahí, arrastrándolos a otra columna."),
       enter: closeMenu,
     },
   ];

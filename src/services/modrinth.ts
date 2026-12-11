@@ -308,6 +308,34 @@ export async function getVersionsByIds(versionIds: string[]): Promise<ModrinthUp
   }
 }
 
+/** The Modrinth version (dependencies included) of each file, by sha1, in one
+ *  request per 500 — for a file that arrived without its version data (a mod
+ *  installed from the chat). Unknown hashes are absent; never throws. */
+export async function getVersionsByHashes(sha1s: string[]): Promise<Map<string, { projectId: string; version: ModrinthUpdate }>> {
+  const unique = Array.from(new Set(sha1s.filter((h) => /^[0-9a-f]{40}$/i.test(h)).map((h) => h.toLowerCase())));
+  const out = new Map<string, { projectId: string; version: ModrinthUpdate }>();
+  for (let i = 0; i < unique.length; i += 500) {
+    const chunk = unique.slice(i, i + 500);
+    try {
+      const res = await fetch(`${API}/version_files`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hashes: chunk, algorithm: "sha1" }),
+      });
+      if (!res.ok) continue;
+      const data: Record<string, ModrinthVersionFull & { project_id: string }> = await res.json();
+      for (const h of chunk) {
+        const v = data[h];
+        const mapped = v ? mapVersionFull(v) : null;
+        if (v && mapped) out.set(h, { projectId: v.project_id, version: mapped });
+      }
+    } catch {
+      /* nothing known for this chunk */
+    }
+  }
+  return out;
+}
+
 /** A dependency's project title/icon, for an auto-installed mod that wasn't
  *  already in the picture (reuses the same cached lookup identifyModrinthFiles
  *  and getRequiredDependencies use internally). */

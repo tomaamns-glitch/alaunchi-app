@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Bell, Check, Droplets, Flame, Gem, Layers, Lock, Moon, Palette, Sparkles, Sun, TreePine, Trees, Volume2, type LucideIcon } from "lucide-react";
+import { Bell, Check, Droplets, Flame, Gem, Layers, Lock, Moon, Palette, PanelLeft, Sparkles, Sun, TreePine, Trees, Volume2, type LucideIcon } from "lucide-react";
 import { Hint } from "@/components/hint";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -15,6 +15,7 @@ import {
 import { isThemeLocked, useTheme, type Theme } from "@/lib/theme";
 import { useAnimatedBackground } from "@/lib/animated-background";
 import { useGlass } from "@/lib/glass";
+import { SIDE_NAV_AVAILABLE, useSideNav } from "@/lib/side-nav";
 import { useAdaptiveColor } from "@/lib/adaptive-color";
 import { useChristmasActive, useChristmasPrefs } from "@/lib/christmas";
 import { cn } from "@/lib/utils";
@@ -50,6 +51,31 @@ export function Panel({
   );
 }
 
+
+/** Barra lateral de navegación (prueba de diseño, lib/side-nav.ts). */
+export function SideNavPanel() {
+  const enabled = useSideNav((s) => s.enabled);
+  const setEnabled = useSideNav((s) => s.setEnabled);
+  if (!SIDE_NAV_AVAILABLE) return null;
+  return (
+    <Panel
+      icon={PanelLeft}
+      title={t("Barra lateral")}
+      description={
+        enabled
+          ? t("Navegación fija a la izquierda en todas las páginas. Se pliega a solo iconos con el botón de abajo.")
+          : t("Navegación clásica: el botón de la barra de título y los de cada página.")
+      }
+    >
+      <div className="flex items-center justify-between gap-3">
+        <Label htmlFor="side-nav" className="text-sm text-gray-100">
+          {t("Mostrar la barra lateral")}
+        </Label>
+        <Switch id="side-nav" checked={enabled} onCheckedChange={setEnabled} />
+      </div>
+    </Panel>
+  );
+}
 
 export function AnimatedBackgroundPanel() {
   const enabled = useAnimatedBackground((s) => s.enabled);

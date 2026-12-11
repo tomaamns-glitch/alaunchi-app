@@ -19,7 +19,9 @@ const COMPAT_CATEGORIES = new Set<ContentCategory>(["mods", "shaderpacks", "reso
  *  user owns — the candidate set both findCompatibleInstances and the
  *  "couldn't detect compatibility" manual fallback pick from. */
 export async function listAllMyInstances(): Promise<Modpack[]> {
-  await useCustomInstances.getState().loadInstances().catch(() => {});
+  // Only the first time: reloading rewrote the whole list (and re-ran the banner/icon
+  // backfills) every time the chat's "Instalar" was pressed.
+  if (!useCustomInstances.getState().loaded) await useCustomInstances.getState().loadInstances().catch(() => {});
   const catalog = useModpacks.getState().modpacks.filter((p) => p.installed);
   const custom = useCustomInstances.getState().instances;
   return [...catalog, ...custom];

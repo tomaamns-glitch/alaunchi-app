@@ -1,22 +1,22 @@
+import { useSideNavOn } from "@/lib/side-nav";
 import { motion } from "framer-motion";
 import { useSyncExternalStore } from "react";
-import { ArrowLeft, Download, LayoutGrid, List, RotateCcw, SquareStack, type LucideIcon } from "lucide-react";
-import { SiCurseforge, SiModrinth } from "react-icons/si";
+import { ArrowLeft, Download, LayoutGrid, List, Loader2, RotateCcw, SquareStack, type LucideIcon } from "lucide-react";
 import { Hint } from "@/components/hint";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { ProjectIcon } from "@/components/admin-modrinth-browser";
 import { LoaderChips } from "@/components/loader-chips";
+import { GLASS_MENU_LINE } from "@/components/content-context-menu";
 import { formatCount } from "@/services/modrinth-explore";
 
 import { t, tr } from "@/i18n";
 // Small pieces shared by both branches of Explorar (Modrinth in pages/explore.tsx,
 // CurseForge in components/explore-curseforge.tsx).
 
-/** Frosted-glass look shared by the bar's controls: blur, a light sheen from the top, a 1px inner
- *  highlight on the top edge and a soft drop shadow. */
-const GLASS =
-  "backdrop-blur-md bg-gradient-to-b from-white/[0.10] to-white/[0.02] shadow-[inset_0_1px_0_rgba(255,255,255,0.10),0_6px_16px_-8px_rgba(0,0,0,0.7)]";
+/** The bar's controls, in the app's flat style (like the Modrinth | CurseForge switch): a
+ *  translucent fill, no rim, no sheen. */
+const CONTROL = "rounded-md border border-transparent bg-white/[0.07] shadow-none";
 
 /**
  * One filter of the Explorar bar: icon + what it filters ("Versión") + the chosen value. A filter
@@ -31,6 +31,7 @@ export function FilterSelect({
   label,
   anyId = "any",
   optionIcon,
+  optionSuffix,
   accentClass = "text-accent",
   activeClass = "border-accent/35 bg-accent/10",
 }: {
@@ -42,6 +43,8 @@ export function FilterSelect({
   /** The "no filter" option; null for selects that always have a value (the order). */
   anyId?: string | null;
   optionIcon?: (id: string) => React.ReactNode;
+  /** A mark after the option's text (which site a category comes from). */
+  optionSuffix?: (id: string) => React.ReactNode;
   accentClass?: string;
   activeClass?: string;
 }) {
@@ -53,9 +56,9 @@ export function FilterSelect({
       <SelectTrigger
         aria-label={label}
         className={cn(
-          "h-9 w-auto gap-2 rounded-md border px-3 text-xs focus:ring-0 transition-colors",
-          GLASS,
-          active ? activeClass : "border-white/15 bg-white/[0.03] hover:from-white/[0.16] hover:border-white/25"
+          "h-9 w-auto gap-2 px-3 text-xs focus:ring-0 transition-colors",
+          CONTROL,
+          active ? activeClass : "hover:bg-white/[0.12]"
         )}
       >
         {/* A div, not a span: the trigger clamps direct <span> children (line-clamp), which
@@ -63,17 +66,20 @@ export function FilterSelect({
         <div className="flex items-center gap-2 min-w-0 whitespace-nowrap">
           <Icon className={cn("h-3.5 w-3.5 shrink-0", active ? accentClass : "text-muted-foreground")} />
           <span className="text-muted-foreground">{label}</span>
-          <span className="h-3.5 w-px shrink-0 bg-white/15" aria-hidden />
+          <span className="h-3.5 w-px shrink-0 bg-white/10" aria-hidden />
           {optionIcon && value !== anyId && <span className="shrink-0 flex items-center">{optionIcon(value)}</span>}
           <span className={cn("font-semibold truncate max-w-[11rem]", active ? "text-white" : "text-gray-200")}>{shown}</span>
+          {optionSuffix && value !== anyId && <span className="shrink-0 flex items-center empty:hidden">{optionSuffix(value)}</span>}
         </div>
       </SelectTrigger>
-      <SelectContent className="max-h-72 border-white/15 bg-gray-950/70 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_16px_40px_-12px_rgba(0,0,0,0.8)]">
+      {/* Same glass as the app's menus. */}
+      <SelectContent className={cn("max-h-72 border-transparent bg-gray-500/15 backdrop-blur-xl shadow-[0_8px_24px_rgba(0,0,0,0.35)]", GLASS_MENU_LINE)}>
         {options.map((o) => (
           <SelectItem key={o.id} value={o.id} className="text-xs">
             <span className="flex items-center gap-2">
               {optionIcon && o.id !== anyId && <span className="shrink-0 flex items-center">{optionIcon(o.id)}</span>}
               {o.label}
+              {optionSuffix && o.id !== anyId && <span className="shrink-0 flex items-center empty:hidden">{optionSuffix(o.id)}</span>}
             </span>
           </SelectItem>
         ))}
@@ -84,7 +90,7 @@ export function FilterSelect({
 
 /** Thin vertical line between the order and the filters. */
 export function FilterDivider() {
-  return <span className="mx-1 h-5 w-px bg-gradient-to-b from-transparent via-white/25 to-transparent" aria-hidden />;
+  return <span className="mx-1 h-5 w-px bg-white/10" aria-hidden />;
 }
 
 /** "Quitar filtros": shown only while some filter is on. */
@@ -93,10 +99,7 @@ export function ResetFilters({ onReset }: { onReset: () => void }) {
     <button
       type="button"
       onClick={onReset}
-      className={cn(
-        "h-9 flex items-center gap-1.5 rounded-md border border-white/10 px-2.5 text-xs text-muted-foreground hover:text-white hover:border-white/25 transition-colors",
-        GLASS
-      )}
+      className={cn("h-9 flex items-center gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-white hover:bg-white/[0.12] transition-colors", CONTROL)}
     >
       <RotateCcw className="h-3.5 w-3.5" />
       {t("Quitar filtros")}
@@ -107,7 +110,7 @@ export function ResetFilters({ onReset }: { onReset: () => void }) {
 /** Result count at the right end of the bar: the figure in bold, then the word. */
 export function ResultCount({ total, children }: { total: string; children?: React.ReactNode }) {
   return (
-    <span className={cn("flex items-center gap-2.5 rounded-md border border-white/15 bg-white/[0.03] px-3 h-9 text-xs text-muted-foreground", GLASS)}>
+    <span className={cn("flex items-center gap-2.5 px-3 h-9 text-xs text-muted-foreground", CONTROL)}>
       {children}
       {tr("{total} resultados", { total: <b className="font-bold text-white tabular-nums">{total}</b> })}
     </span>
@@ -138,13 +141,7 @@ export function SideBlock({ title, children }: { title: string; children: React.
   );
 }
 
-/** The sites' own marks (Simple Icons, via react-icons), in their brand colors unless a class overrides it. */
-export function ModrinthLogo({ className }: { className?: string }) {
-  return <SiModrinth className={cn("text-[#1bd96a]", className)} aria-hidden />;
-}
-export function CurseForgeBrandLogo({ className }: { className?: string }) {
-  return <SiCurseforge className={cn("text-[#F16436]", className)} aria-hidden />;
-}
+export { ModrinthLogo, CurseForgeBrandLogo, ALaunchiLogo, SourceLogo } from "@/components/source-logos";
 
 /** The section tabs of Explorar (Inicio, Modpacks, Mods…). */
 export function ExploreTabBar<T extends string>({
@@ -158,6 +155,9 @@ export function ExploreTabBar<T extends string>({
   onChange: (t: T) => void;
   indicatorClass?: string;
 }) {
+  const sideNavOn = useSideNavOn();
+  // With the sidebar on, Explorar's sections live there (lib/side-nav.ts).
+  if (sideNavOn) return null;
   return (
     <div className="flex items-center gap-1 overflow-x-auto">
       {tabs.map((t) => (
@@ -222,7 +222,7 @@ const VIEWS: { id: ExploreView; label: string; icon: LucideIcon }[] = [
 /** Three icon buttons in one glass box, next to the result count. */
 export function ViewToggle({ value, onChange }: { value: ExploreView; onChange: (v: ExploreView) => void }) {
   return (
-    <div className={cn("flex items-center gap-0.5 rounded-md border border-white/15 bg-white/[0.03] p-0.5 h-9", GLASS)} role="group" aria-label={t("Vista")}>
+    <div className={cn("flex items-center gap-0.5 p-0.5 h-9", CONTROL)} role="group" aria-label={t("Vista")}>
       {VIEWS.map(({ id, label, icon: Icon }) => (
         <Hint key={id} label={label}>
           <button
@@ -269,6 +269,8 @@ export function ExploreCard({
   loaders,
   downloads,
   downloadsIconClass = "text-accent",
+  onInstall,
+  installBusy,
 }: {
   view: ExploreView;
   onOpen: () => void;
@@ -281,8 +283,12 @@ export function ExploreCard({
   author?: React.ReactNode;
   description: string;
   loaders: string[];
-  downloads: number;
+  /** Left out where there's no counter (ALaunchi's own mods). */
+  downloads?: number;
   downloadsIconClass?: string;
+  /** The corner button; left out for what can't be installed (data packs). */
+  onInstall?: () => void;
+  installBusy?: boolean;
 }) {
   const card = "group rounded-md bg-white/[0.04] text-left hover:bg-white/[0.08] transition-colors cursor-pointer";
   const open = {
@@ -291,29 +297,54 @@ export function ExploreCard({
     onClick: onOpen,
     onKeyDown: (e: React.KeyboardEvent) => e.key === "Enter" && onOpen(),
   };
-  const dl = (
-    <span className="flex items-center gap-1 shrink-0 rounded-md border border-white/10 bg-white/[0.08] px-1.5 py-0.5 text-[11px] text-gray-200 tabular-nums" title={t("Descargas")}>
+  const dl = downloads === undefined ? null : (
+    <span className="flex items-center gap-1 shrink-0 rounded-md border border-white/10 bg-white/[0.08] px-1.5 py-0.5 text-[11px] text-gray-200 tabular-nums whitespace-nowrap" title={t("Descargas")}>
       <Download className={cn("h-3 w-3", downloadsIconClass)} /> {formatCount(downloads)}
     </span>
+  );
+  const installButton = onInstall && (
+    <button
+      type="button"
+      disabled={installBusy}
+      // The card opens the project on click and Enter: neither must reach it from here.
+      onClick={(e) => {
+        e.stopPropagation();
+        onInstall();
+      }}
+      onKeyDown={(e) => e.stopPropagation()}
+      className={cn(
+        "flex shrink-0 items-center rounded-md border border-accent/30 bg-accent/15 font-bold text-accent hover:bg-accent/25 transition-colors disabled:opacity-60",
+        // The list's rows are wide: a bigger button there.
+        view === "list" ? "h-10 gap-2 px-5 text-sm" : "h-7 gap-1.5 px-2.5 text-[11px]"
+      )}
+    >
+      {installBusy ? (
+        <Loader2 className={cn("animate-spin", view === "list" ? "h-4 w-4" : "h-3.5 w-3.5")} />
+      ) : (
+        <Download className={view === "list" ? "h-4 w-4" : "h-3.5 w-3.5"} />
+      )}
+      {t("Instalar")}
+    </button>
   );
   const titleEl = <p className={cn("font-semibold text-sm text-white truncate transition-colors", titleHoverClass)}>{title}</p>;
 
   if (view === "list") {
     return (
       <div {...open} className={cn(card, "flex items-center gap-3 px-3 py-2")}>
-        <ProjectIcon url={iconUrl} title={title} className="h-11 w-11 rounded-md shrink-0" />
+        <ProjectIcon url={iconUrl} title={title} className="h-[76px] w-[76px] rounded-md shrink-0" />
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2 min-w-0">
             {titleEl}
             {author && <span className="text-[11px] text-muted-foreground truncate shrink min-w-0">{author}</span>}
           </div>
           <p className="text-xs text-gray-300 truncate">{description}</p>
+          <div className="mt-1.5 flex">{dl}</div>
         </div>
         <div className="hidden md:flex items-center gap-1.5 text-[11px] shrink-0">
           <LoaderChips loaders={loaders} max={3} />
         </div>
-        {dl}
         {badge && <span className="shrink-0 flex items-center gap-1">{badge}</span>}
+        {installButton}
       </div>
     );
   }
@@ -323,16 +354,15 @@ export function ExploreCard({
       <div {...open} className={cn(card, "flex flex-col p-3")}>
         <div className="flex items-start gap-2">
           <ProjectIcon url={iconUrl} title={title} className="h-16 w-16 rounded-md shrink-0 shadow-lg" />
-          <div className="ml-auto flex flex-col items-end gap-1.5">
-            {badge && <span className="flex items-center gap-1">{badge}</span>}
-            {dl}
-          </div>
+          {badge && <span className="ml-auto flex items-center gap-1">{badge}</span>}
         </div>
         <div className="mt-2.5 min-w-0">{titleEl}</div>
         {author && <div className="text-[11px] text-muted-foreground truncate">{author}</div>}
         <p className="mt-1 min-h-12 text-xs leading-4 text-gray-300 line-clamp-3">{description}</p>
-        <div className="mt-auto pt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-          <LoaderChips loaders={loaders} max={3} />
+        {/* No loaders in this view: downloads on the left, Instalar in the corner. */}
+        <div className="mt-auto flex min-h-9 items-end justify-between gap-1.5 pt-2">
+          {dl}
+          {installButton}
         </div>
       </div>
     );
@@ -340,7 +370,11 @@ export function ExploreCard({
 
   return (
     <div {...open} className={cn(card, "flex gap-3 p-3")}>
-      <ProjectIcon url={iconUrl} title={title} className="h-16 w-16 rounded-md shrink-0" />
+      <div className="flex w-16 shrink-0 flex-col items-center gap-1.5">
+        <ProjectIcon url={iconUrl} title={title} className="h-16 w-16 rounded-md shrink-0" />
+        {/* As tall as the Instalar button, so both share the card's bottom line. */}
+        <div className="mt-auto flex h-7 items-center">{dl}</div>
+      </div>
       <div className="min-w-0 flex-1 flex flex-col">
         <div className="flex items-center gap-1.5 min-w-0">
           {titleEl}
@@ -348,8 +382,8 @@ export function ExploreCard({
         </div>
         {author && <div className="text-[11px] text-muted-foreground truncate">{author}</div>}
         <p className="mt-1 min-h-8 text-xs leading-4 text-gray-300 line-clamp-2">{description}</p>
-        <div className="mt-auto pt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-          <span className="order-last ml-auto">{dl}</span>
+        <div className="mt-auto pt-1.5 flex min-h-[34px] flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+          {installButton && <span className="order-last ml-auto">{installButton}</span>}
           <LoaderChips loaders={loaders} />
         </div>
       </div>

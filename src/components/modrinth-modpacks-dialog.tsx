@@ -52,7 +52,7 @@ import { fetchModrinthBanner, fetchModrinthIcon } from "@/lib/modrinth-banner";
 import { ModrinthSummary } from "@/components/modrinth-summary";
 import { ImageLightbox, listNav } from "@/components/image-lightbox";
 
-import { t, localeTag, dateLocale } from "@/i18n";
+import { t, tr, localeTag, dateLocale } from "@/i18n";
 // Modrinth's modpack categories, in Spanish.
 const CATEGORIES: { id: string; label: string; icon: LucideIcon }[] = [
   { id: "adventure", label: t("Aventura"), icon: MapIcon },
@@ -369,6 +369,8 @@ export function ModpackDetail({
   hit,
   preferredGameVersion,
   preferredLoader,
+  autoInstall,
+  onAutoInstallStarted,
   onBack,
   onInstallingChange,
   onOpenInstance,
@@ -376,6 +378,9 @@ export function ModpackDetail({
   hit: ModpackHit;
   preferredGameVersion: string | null;
   preferredLoader: string | null;
+  /** Start installing as soon as the version is picked (Explorar's card button). */
+  autoInstall?: boolean;
+  onAutoInstallStarted?: () => void;
   onBack: () => void;
   onInstallingChange: (v: boolean) => void;
   onOpenInstance: (id: string) => void;
@@ -508,6 +513,15 @@ export function ModpackDetail({
     }
   };
 
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!autoInstall || autoStarted.current || !version || !supported) return;
+    autoStarted.current = true;
+    onAutoInstallStarted?.();
+    void install();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoInstall, version, supported]);
+
   const stageText = (p: ModrinthInstallProgress | null) => {
     if (!p) return t("Preparando…");
     if (p.stage === "pack") return t("Descargando el modpack{value}", { value: p.total ? ` · ${formatBytes(p.done)} / ${formatBytes(p.total)}` : "" });
@@ -541,7 +555,10 @@ export function ModpackDetail({
           <div className="min-w-0 flex-1">
             <h3 className="text-xl font-bold text-white leading-tight">{hit.title}</h3>
             <p className="text-xs text-muted-foreground">
-              {t("de {author} · {downloads} descargas · actualizado hace", { author: hit.author, downloads: formatCount(hit.downloads) })}
+              {tr("de {author} · {downloads} descargas · actualizado hace", {
+                author: <span className="text-gray-300 underline decoration-accent/60 underline-offset-2">{hit.author}</span>,
+                downloads: formatCount(hit.downloads),
+              })}
               {formatDistanceToNow(new Date(hit.dateModified), { locale: dateLocale() })}
             </p>
             <p className="mt-1.5 text-sm text-gray-200 select-text">{hit.description}</p>
